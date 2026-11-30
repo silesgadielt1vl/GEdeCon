@@ -1,0 +1,111 @@
+/* CSS para Reemplazos de Preceptor */
+
+.list-card {
+    padding: 24px;
+    background: var(--white);
+    border-radius: 12px;
+    margin-bottom: 24px;
+}
+
+.list-card h2 {
+    font-size: 18px;
+    font-weight: 600;
+    color: #111;
+    margin-bottom: 20px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--gray-light);
+}
+
+.table-container {
+    overflow-x: auto;
+}
+
+.reemplazos-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.reemplazos-table th {
+    background: var(--gray-light);
+    padding: 12px 16px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--gray-dark);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.reemplazos-table td {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--gray-light);
+    font-size: 14px;
+    vertical-align: middle;
+}
+
+.cell-subtext {
+    font-size: 11px;
+    color: var(--gray-dark);
+    margin-top: 2px;
+}
+
+/* Badges de Roles */
+.role-badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 20px;
+}
+
+.badge-ree {
+    background: rgba(0, 135, 80, 0.1);
+    color: var(--green);
+}
+
+.badge-aus {
+    background: rgba(190, 41, 47, 0.1);
+    color: var(--red);
+}
+
+/* Indicadores de Estado */
+.status-indicator {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 8px;
+    border-radius: 4px;
+}
+
+.status-active {
+    background: var(--primary);
+    color: var(--white);
+}
+
+.status-inactive {
+    background: #e0e0e0;
+    color: var(--gray-dark);
+}
+
+.empty-table {
+    text-align: center;
+    color: var(--gray-dark);
+    padding: 40px !important;
+}
+
+/* Footer informativo */
+.info-footer {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: rgba(0, 103, 184, 0.05);
+    border: 1px solid rgba(0, 103, 184, 0.15);
+    border-radius: 8px;
+    padding: 16px;
+}
+
+.info-footer p {
+    font-size: 13px;
+    color: #444;
+    line-height: 1.4;
+}

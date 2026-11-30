@@ -1,0 +1,132 @@
+/* CSS para Alertas de Telecomunicados de Preceptor */
+
+.alerts-panel-card {
+    padding: 24px;
+    background: var(--white);
+    border-radius: 12px;
+}
+
+.alerts-panel-card h2 {
+    font-size: 18px;
+    font-weight: 600;
+    color: #111;
+    margin-bottom: 20px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--gray-light);
+}
+
+.table-container {
+    overflow-x: auto;
+}
+
+.alertas-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.alertas-table th {
+    background: var(--gray-light);
+    padding: 12px 16px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--gray-dark);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.alertas-table td {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--gray-light);
+    font-size: 14px;
+    vertical-align: middle;
+}
+
+.cell-date {
+    font-size: 13px;
+    color: var(--gray-dark);
+    width: 130px;
+}
+
+.cell-subtext {
+    font-size: 11px;
+    color: var(--gray-dark);
+    margin-top: 2px;
+}
+
+.cell-center {
+    text-align: center;
+}
+
+.text-bold {
+    font-weight: 700;
+}
+
+/* Resaltado de filas basándose en severidad de alertas */
+.alert-level-red-row {
+    background-color: rgba(190, 41, 47, 0.03);
+}
+
+.alert-level-orange-row {
+    background-color: rgba(242, 105, 0, 0.03);
+}
+
+.alert-level-yellow-row {
+    background-color: rgba(241, 196, 15, 0.04);
+}
+
+/* Badges de Niveles */
+.badge-level {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 20px;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.alert-level-red {
+    background: var(--red);
+    color: var(--white);
+}
+
+.alert-level-orange {
+    background: var(--orange);
+    color: var(--white);
+}
+
+.alert-level-yellow {
+    background: #f1c40f;
+    color: #111;
+}
+
+/* Tutor Status Badges */
+.tutor-status-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: 1px solid;
+    width: auto;
+}
+
+.status-notified {
+    background: rgba(0, 135, 80, 0.08);
+    color: var(--green);
+    border-color: rgba(0, 135, 80, 0.2);
+}
+
+.status-pending {
+    background: rgba(242, 105, 0, 0.08);
+    color: var(--orange);
+    border-color: rgba(242, 105, 0, 0.2);
+}
+
+.empty-table {
+    text-align: center;
+    color: var(--gray-dark);
+    padding: 40px !important;
+}

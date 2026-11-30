@@ -1,0 +1,272 @@
+/* CSS para Mensajería de Preceptor */
+
+.mensajeria-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+@media (min-width: 1024px) {
+    .mensajeria-layout {
+        display: grid;
+        grid-template-columns: 1.5fr 1fr;
+        align-items: start;
+    }
+}
+
+/* Panel de mensajes recibidos */
+.mensajes-panel-card {
+    background: var(--white);
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.tabs-header {
+    display: flex;
+    border-bottom: 2px solid var(--gray-light);
+    margin-bottom: 20px;
+}
+
+.tab-btn {
+    padding: 12px 20px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--gray-dark);
+    border-bottom: 3px solid transparent;
+    transition: all 0.2s ease;
+    width: auto;
+}
+
+.tab-btn.active {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+}
+
+.tab-panel {
+    display: none;
+}
+
+.tab-panel.active {
+    display: block;
+}
+
+/* Lista de mensajes tipo chat */
+.chat-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-height: 500px;
+    overflow-y: auto;
+    padding-right: 8px;
+}
+
+/* Scrollbar personalizado para el chat */
+.chat-list::-webkit-scrollbar {
+    width: 6px;
+}
+
+.chat-list::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 10px;
+}
+
+.chat-list::-webkit-scrollbar-thumb {
+    background: #ccc;
+    border-radius: 10px;
+}
+
+.chat-list::-webkit-scrollbar-thumb:hover {
+    background: #aaa;
+}
+
+/* Burbujas de mensajes */
+.message-item {
+    display: flex;
+    flex-direction: column;
+    max-width: 85%;
+    gap: 4px;
+}
+
+.msg-sent {
+    align-self: flex-end;
+}
+
+.msg-received {
+    align-self: flex-start;
+}
+
+.msg-meta {
+    font-size: 11px;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--gray-dark);
+}
+
+.msg-author {
+    font-weight: 500;
+}
+
+.role-subtext {
+    font-size: 10px;
+    font-weight: normal;
+    opacity: 0.8;
+}
+
+.msg-date {
+    white-space: nowrap;
+}
+
+.msg-bubble {
+    padding: 12px 16px;
+    border-radius: 12px;
+    font-size: 14px;
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.msg-sent .msg-bubble {
+    background: rgba(0, 103, 184, 0.08);
+    color: #0b1d4d;
+    border-radius: 12px 12px 0 12px;
+    border: 1px solid rgba(0, 103, 184, 0.15);
+}
+
+.msg-received .msg-bubble {
+    background: #f1f1f1;
+    color: #333;
+    border-radius: 12px 12px 12px 0;
+    border: 1px solid #e0e0e0;
+}
+
+/* Burbuja especial para comunicados de grupo/curso */
+.bg-group-bubble {
+    background: rgba(242, 105, 0, 0.05) !important;
+    border-color: rgba(242, 105, 0, 0.15) !important;
+    color: #444 !important;
+}
+
+.msg-sent .bg-group-bubble {
+    border-radius: 12px 12px 0 12px !important;
+}
+
+.msg-received .bg-group-bubble {
+    border-radius: 12px 12px 12px 0 !important;
+}
+
+/* Tarjeta de redactar nuevo mensaje */
+.compose-card {
+    padding: 24px;
+    background: var(--white);
+    border-radius: 12px;
+}
+
+.compose-card h2 {
+    font-size: 18px;
+    font-weight: 600;
+    color: #111;
+    margin-bottom: 20px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--gray-light);
+}
+
+.form-group-radio {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.form-group-radio label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--gray-dark);
+}
+
+.radio-options {
+    display: flex;
+    gap: 16px;
+}
+
+.radio-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #333;
+    cursor: pointer;
+}
+
+.radio-label input {
+    margin-bottom: 0;
+    width: auto;
+    cursor: pointer;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 16px;
+}
+
+.form-group label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--gray-dark);
+}
+
+.form-group select,
+.form-group textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-size: 14px;
+    font-family: inherit;
+    background: var(--white);
+}
+
+.form-group textarea {
+    resize: vertical;
+    margin-bottom: 0;
+}
+
+.btn-send {
+    width: 100%;
+    padding: 12px;
+    background: var(--primary);
+    color: var(--white);
+    font-size: 15px;
+    font-weight: 700;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    box-shadow: 0 4px 6px rgba(0, 103, 184, 0.2);
+    transition: background 0.2s ease;
+}
+
+.btn-send:hover {
+    background: #00508f;
+}
+
+/* Helper para esconder */
+.hidden {
+    display: none !important;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 30px;
+    color: var(--gray-dark);
+    font-size: 14px;
+    background: #fafafa;
+    border-radius: 8px;
+    border: 1px dashed #ccc;
+}

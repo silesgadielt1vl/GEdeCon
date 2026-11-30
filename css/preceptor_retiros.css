@@ -1,0 +1,177 @@
+/* CSS para Registrar Retiros Anticipados de Preceptor */
+
+.retiros-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+@media (min-width: 1024px) {
+    .retiros-layout {
+        display: grid;
+        grid-template-columns: 1fr 1.5fr;
+        align-items: start;
+    }
+}
+
+.form-card {
+    padding: 24px;
+    background: var(--white);
+    border-radius: 12px;
+}
+
+.form-card h2,
+.table-card h2 {
+    font-size: 18px;
+    font-weight: 600;
+    color: #111;
+    margin-bottom: 20px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--gray-light);
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 16px;
+}
+
+.form-group label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--gray-dark);
+}
+
+.form-group select,
+.form-group input {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-size: 14px;
+    font-family: inherit;
+    background: var(--white);
+    margin-bottom: 0;
+}
+
+.form-group select:disabled {
+    background: var(--gray-light);
+    color: #888;
+    cursor: not-allowed;
+}
+
+.help-text {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--gray-dark);
+    margin-top: 2px;
+}
+
+.btn-submit {
+    width: 100%;
+    padding: 12px;
+    background: var(--orange);
+    color: var(--white);
+    font-size: 15px;
+    font-weight: 700;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    box-shadow: 0 4px 6px rgba(242, 105, 0, 0.2);
+    transition: background 0.2s ease;
+}
+
+.btn-submit:hover {
+    background: #d15a00;
+}
+
+/* Caja de alertas */
+.alert-box {
+    padding: 12px 16px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.alert-success {
+    background: rgba(0, 135, 80, 0.1);
+    color: var(--green);
+    border: 1px solid rgba(0, 135, 80, 0.2);
+}
+
+.alert-error {
+    background: rgba(190, 41, 47, 0.1);
+    color: var(--red);
+    border: 1px solid rgba(190, 41, 47, 0.2);
+}
+
+/* Tabla de retiros */
+.table-card {
+    padding: 24px;
+    background: var(--white);
+    border-radius: 12px;
+}
+
+.table-container {
+    overflow-x: auto;
+}
+
+.retiros-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.retiros-table th {
+    background: var(--gray-light);
+    padding: 12px 16px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--gray-dark);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.retiros-table td {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--gray-light);
+    font-size: 14px;
+    vertical-align: middle;
+}
+
+.cell-time {
+    font-weight: 700;
+    color: var(--primary);
+    width: 70px;
+}
+
+.cell-subtext {
+    font-size: 11px;
+    color: var(--gray-dark);
+    margin-top: 2px;
+}
+
+.parentesco-badge {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--white);
+    background: var(--navy-sidebar);
+    padding: 2px 6px;
+    border-radius: 4px;
+    margin-top: 2px;
+}
+
+.cell-motivo {
+    color: #555;
+    font-style: italic;
+    font-size: 13px;
+}
+
+.empty-table {
+    text-align: center;
+    color: var(--gray-dark);
+    padding: 30px !important;
+}

@@ -1,0 +1,12 @@
+# Configuración local sensible (credenciales de hosting/entorno)
+config.local.php
+
+# Archivos subidos por usuarios (se conserva la protección .htaccess)
+uploads/certificados/*
+!uploads/certificados/.htaccess
+
+# Editor y sistema operativo
+.vscode/
+.DS_Store
+Thumbs.db
+*.log

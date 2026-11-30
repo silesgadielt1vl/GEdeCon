@@ -1,0 +1,41 @@
+/* Formulario de Crear Tutor — unificado con css/style.css */
+
+.form-section {
+    background: var(--white);
+    border: 1px solid #E9EEF5;
+    border-radius: var(--radius-lg);
+    padding: 22px 24px;
+    margin-bottom: 18px;
+    box-shadow: var(--shadow-card);
+}
+
+.form-section h3 {
+    color: var(--primary);
+    font-size: 15px;
+    font-weight: 700;
+    margin: 0 0 16px 0;
+    border-bottom: 1px solid var(--gray-light);
+    padding-bottom: 10px;
+}
+
+.req {
+    color: var(--red);
+}
+
+.btn-guardar {
+    width: auto;
+    background: var(--primary);
+    color: var(--white);
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 12px 26px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: 6px;
+    transition: background 0.2s ease;
+}
+
+.btn-guardar:hover {
+    background: var(--primary-dark);
+}

@@ -1,0 +1,1104 @@
+<?php
+
+require_once("../auth.php");
+require_once("../conexion.php");
+require_once("../includes/auditoria_helper.php");
+
+/*
+ * Solo Administradores y Directivos pueden dar de alta alumnos.
+ */
+protegerRol(["Administrador", "Directivo"]);
+
+$rolActual = $_SESSION["rol"];
+$sidebar = ($rolActual === "Administrador")
+    ? "../includes/sidebar_admin.php"
+    : "../includes/sidebar_directivo.php";
+
+$mensaje = "";
+$tipo_mensaje = "";
+
+
+/*
+ * Obtener el ID de un rol por su nombre.
+ *
+ * Evitamos escribir IDs como "4", "5" o "6" directamente
+ * porque esos valores pueden cambiar en la base de datos.
+ */
+function obtenerRolId($conn, $nombreRol)
+{
+    $stmt = mysqli_prepare(
+        $conn,
+        "SELECT id
+         FROM roles
+         WHERE nombre = ?
+         LIMIT 1"
+    );
+
+    mysqli_stmt_bind_param($stmt, "s", $nombreRol);
+    mysqli_stmt_execute($stmt);
+
+    $resultado = mysqli_stmt_get_result($stmt);
+
+    if (!$resultado || mysqli_num_rows($resultado) === 0) {
+        mysqli_stmt_close($stmt);
+        throw new Exception("No se encontró el rol: " . $nombreRol);
+    }
+
+    $rol = mysqli_fetch_assoc($resultado);
+
+    mysqli_stmt_close($stmt);
+
+    return (int)$rol["id"];
+}
+
+
+/*
+ * Procesar el formulario.
+ */
+if (isset($_POST["guardar"])) {
+
+    mysqli_begin_transaction($conn);
+
+    try {
+
+        /*
+         * ==========================
+         * DATOS DEL ALUMNO
+         * ==========================
+         */
+
+        $username = trim($_POST["username"] ?? "");
+        $password = $_POST["password"] ?? "";
+        $email = trim($_POST["email"] ?? "");
+        $nombre = trim($_POST["nombre"] ?? "");
+        $apellido = trim($_POST["apellido"] ?? "");
+        $dni = trim($_POST["dni"] ?? "");
+        $fecha_nacimiento = $_POST["fecha_nacimiento"] ?? "";
+        $legajo = trim($_POST["legajo"] ?? "");
+        $curso_id = (int)($_POST["curso_id"] ?? 0);
+
+
+        /*
+         * Validaciones básicas del alumno.
+         */
+        if (
+            $username === "" ||
+            $password === "" ||
+            $email === "" ||
+            $nombre === "" ||
+            $apellido === "" ||
+            $dni === "" ||
+            $fecha_nacimiento === "" ||
+            $legajo === "" ||
+            $curso_id <= 0
+        ) {
+            throw new Exception(
+                "Complete todos los campos obligatorios del alumno."
+            );
+        }
+
+
+        /*
+         * Comprobar que el curso seleccionado exista y esté activo.
+         */
+        $stmtCurso = mysqli_prepare(
+            $conn,
+            "SELECT id
+             FROM cursos
+             WHERE id = ?
+               AND activo = 1
+             LIMIT 1"
+        );
+
+        mysqli_stmt_bind_param(
+            $stmtCurso,
+            "i",
+            $curso_id
+        );
+
+        mysqli_stmt_execute($stmtCurso);
+
+        $resultadoCurso = mysqli_stmt_get_result($stmtCurso);
+
+        if (
+            !$resultadoCurso ||
+            mysqli_num_rows($resultadoCurso) === 0
+        ) {
+            mysqli_stmt_close($stmtCurso);
+
+            throw new Exception(
+                "El curso seleccionado no existe o está inactivo."
+            );
+        }
+
+        mysqli_stmt_close($stmtCurso);
+
+
+        /*
+         * Comprobar que el username no esté ocupado.
+         */
+        $stmtUsuario = mysqli_prepare(
+            $conn,
+            "SELECT id
+             FROM usuarios
+             WHERE username = ?
+             LIMIT 1"
+        );
+
+        mysqli_stmt_bind_param(
+            $stmtUsuario,
+            "s",
+            $username
+        );
+
+        mysqli_stmt_execute($stmtUsuario);
+
+        $resultadoUsuario = mysqli_stmt_get_result($stmtUsuario);
+
+        if (
+            $resultadoUsuario &&
+            mysqli_num_rows($resultadoUsuario) > 0
+        ) {
+            mysqli_stmt_close($stmtUsuario);
+
+            throw new Exception(
+                "El nombre de usuario ya está registrado."
+            );
+        }
+
+        mysqli_stmt_close($stmtUsuario);
+
+
+        /*
+         * Obtener el rol correcto desde la BD.
+         */
+        $rolAlumnoId = obtenerRolId($conn, "Alumno");
+
+
+        /*
+         * Generar hash seguro de la contraseña.
+         */
+        $password_hash = password_hash(
+            $password,
+            PASSWORD_DEFAULT
+        );
+
+
+        /*
+         * Crear usuario del alumno.
+         */
+        $stmtUsuarioAlumno = mysqli_prepare(
+            $conn,
+            "INSERT INTO usuarios
+                (
+                    username,
+                    password_hash,
+                    email,
+                    nombre,
+                    apellido,
+                    dni,
+                    rol_id,
+                    activo
+                )
+             VALUES (?, ?, ?, ?, ?, ?, ?, 1)"
+        );
+
+        mysqli_stmt_bind_param(
+            $stmtUsuarioAlumno,
+            "ssssssi",
+            $username,
+            $password_hash,
+            $email,
+            $nombre,
+            $apellido,
+            $dni,
+            $rolAlumnoId
+        );
+
+        if (!mysqli_stmt_execute($stmtUsuarioAlumno)) {
+
+            $error = mysqli_stmt_error($stmtUsuarioAlumno);
+
+            mysqli_stmt_close($stmtUsuarioAlumno);
+
+            throw new Exception(
+                "Error al crear el usuario del alumno: " . $error
+            );
+        }
+
+        $usuario_alumno_id = mysqli_insert_id($conn);
+
+        mysqli_stmt_close($stmtUsuarioAlumno);
+
+
+        /*
+         * Crear registro específico del alumno.
+         *
+         * IMPORTANTE:
+         * curso_id ya NO se guarda en alumnos.
+         */
+        $estadoAlumno = "Activo";
+
+        $stmtAlumno = mysqli_prepare(
+            $conn,
+            "INSERT INTO alumnos
+                (
+                    usuario_id,
+                    legajo,
+                    fecha_nacimiento,
+                    estado
+                )
+             VALUES (?, ?, ?, ?)"
+        );
+
+        mysqli_stmt_bind_param(
+            $stmtAlumno,
+            "isss",
+            $usuario_alumno_id,
+            $legajo,
+            $fecha_nacimiento,
+            $estadoAlumno
+        );
+
+        if (!mysqli_stmt_execute($stmtAlumno)) {
+
+            $error = mysqli_stmt_error($stmtAlumno);
+
+            mysqli_stmt_close($stmtAlumno);
+
+            throw new Exception(
+                "Error al crear el registro del alumno: " . $error
+            );
+        }
+
+        $alumno_id = mysqli_insert_id($conn);
+
+        mysqli_stmt_close($stmtAlumno);
+
+
+        /*
+         * Crear la relación entre alumno y curso.
+         *
+         * Esta tabla permite conservar el historial de cursos
+         * del alumno durante los distintos ciclos lectivos.
+         */
+        $esActual = 1;
+
+        $stmtAlumnoCurso = mysqli_prepare(
+            $conn,
+            "INSERT INTO alumno_curso
+                (
+                    alumno_id,
+                    curso_id,
+                    fecha_inicio,
+                    es_actual
+                )
+             VALUES (?, ?, CURDATE(), ?)"
+        );
+
+        mysqli_stmt_bind_param(
+            $stmtAlumnoCurso,
+            "iii",
+            $alumno_id,
+            $curso_id,
+            $esActual
+        );
+
+        if (!mysqli_stmt_execute($stmtAlumnoCurso)) {
+
+            $error = mysqli_stmt_error($stmtAlumnoCurso);
+
+            mysqli_stmt_close($stmtAlumnoCurso);
+
+            throw new Exception(
+                "Error al asignar el alumno al curso: " . $error
+            );
+        }
+
+        mysqli_stmt_close($stmtAlumnoCurso);
+
+
+        /*
+         * ==========================
+         * TUTOR
+         * ==========================
+         *
+         * El tutor es opcional.
+         */
+        if (
+            isset($_POST["agregar_tutor"]) &&
+            $_POST["agregar_tutor"] == "1"
+        ) {
+
+            $username_tutor = trim(
+                $_POST["username_tutor"] ?? ""
+            );
+
+            $password_tutor = $_POST["password_tutor"] ?? "";
+
+            $email_tutor = trim(
+                $_POST["email_tutor"] ?? ""
+            );
+
+            $nombre_tutor = trim(
+                $_POST["nombre_tutor"] ?? ""
+            );
+
+            $apellido_tutor = trim(
+                $_POST["apellido_tutor"] ?? ""
+            );
+
+            $dni_tutor = trim(
+                $_POST["dni_tutor"] ?? ""
+            );
+
+            $telefono = trim(
+                $_POST["telefono"] ?? ""
+            );
+
+            $direccion = trim(
+                $_POST["direccion"] ?? ""
+            );
+
+            $parentesco = trim(
+                $_POST["parentesco"] ?? ""
+            );
+
+            $autorizado_retiro =
+                isset($_POST["autorizado_retiro"])
+                ? 1
+                : 0;
+
+
+            /*
+             * Validar datos obligatorios del tutor.
+             */
+            if (
+                $username_tutor === "" ||
+                $password_tutor === "" ||
+                $email_tutor === "" ||
+                $nombre_tutor === "" ||
+                $apellido_tutor === "" ||
+                $dni_tutor === "" ||
+                $parentesco === ""
+            ) {
+                throw new Exception(
+                    "Complete todos los campos obligatorios del tutor."
+                );
+            }
+
+
+            /*
+             * Comprobar que el username del tutor no exista.
+             */
+            $stmtCheckTutor = mysqli_prepare(
+                $conn,
+                "SELECT id
+                 FROM usuarios
+                 WHERE username = ?
+                 LIMIT 1"
+            );
+
+            mysqli_stmt_bind_param(
+                $stmtCheckTutor,
+                "s",
+                $username_tutor
+            );
+
+            mysqli_stmt_execute($stmtCheckTutor);
+
+            $resultadoTutor = mysqli_stmt_get_result(
+                $stmtCheckTutor
+            );
+
+            if (
+                $resultadoTutor &&
+                mysqli_num_rows($resultadoTutor) > 0
+            ) {
+                mysqli_stmt_close($stmtCheckTutor);
+
+                throw new Exception(
+                    "El nombre de usuario del tutor ya está registrado."
+                );
+            }
+
+            mysqli_stmt_close($stmtCheckTutor);
+
+
+            /*
+             * Obtener el rol Tutor desde la BD.
+             */
+            $rolTutorId = obtenerRolId(
+                $conn,
+                "Tutor"
+            );
+
+
+            /*
+             * Generar hash de la contraseña del tutor.
+             */
+            $password_hash_tutor = password_hash(
+                $password_tutor,
+                PASSWORD_DEFAULT
+            );
+
+
+            /*
+             * Crear usuario del tutor.
+             */
+            $stmtUsuarioTutor = mysqli_prepare(
+                $conn,
+                "INSERT INTO usuarios
+                    (
+                        username,
+                        password_hash,
+                        email,
+                        nombre,
+                        apellido,
+                        dni,
+                        rol_id,
+                        activo
+                    )
+                 VALUES (?, ?, ?, ?, ?, ?, ?, 1)"
+            );
+
+            mysqli_stmt_bind_param(
+                $stmtUsuarioTutor,
+                "ssssssi",
+                $username_tutor,
+                $password_hash_tutor,
+                $email_tutor,
+                $nombre_tutor,
+                $apellido_tutor,
+                $dni_tutor,
+                $rolTutorId
+            );
+
+            if (!mysqli_stmt_execute($stmtUsuarioTutor)) {
+
+                $error = mysqli_stmt_error(
+                    $stmtUsuarioTutor
+                );
+
+                mysqli_stmt_close($stmtUsuarioTutor);
+
+                throw new Exception(
+                    "Error al crear el usuario del tutor: " . $error
+                );
+            }
+
+            $usuario_tutor_id = mysqli_insert_id($conn);
+
+            mysqli_stmt_close($stmtUsuarioTutor);
+
+
+            /*
+             * Crear registro específico del tutor.
+             */
+            $stmtTutor = mysqli_prepare(
+                $conn,
+                "INSERT INTO tutores
+                    (
+                        usuario_id,
+                        telefono,
+                        direccion
+                    )
+                 VALUES (?, ?, ?)"
+            );
+
+            mysqli_stmt_bind_param(
+                $stmtTutor,
+                "iss",
+                $usuario_tutor_id,
+                $telefono,
+                $direccion
+            );
+
+            if (!mysqli_stmt_execute($stmtTutor)) {
+
+                $error = mysqli_stmt_error($stmtTutor);
+
+                mysqli_stmt_close($stmtTutor);
+
+                throw new Exception(
+                    "Error al crear el registro del tutor: " . $error
+                );
+            }
+
+            $tutor_id = mysqli_insert_id($conn);
+
+            mysqli_stmt_close($stmtTutor);
+
+
+            /*
+             * Vincular tutor y alumno.
+             */
+            $stmtAlumnoTutor = mysqli_prepare(
+                $conn,
+                "INSERT INTO alumno_tutor
+                    (
+                        alumno_id,
+                        tutor_id,
+                        parentesco,
+                        autorizado_retiro
+                    )
+                 VALUES (?, ?, ?, ?)"
+            );
+
+            mysqli_stmt_bind_param(
+                $stmtAlumnoTutor,
+                "iisi",
+                $alumno_id,
+                $tutor_id,
+                $parentesco,
+                $autorizado_retiro
+            );
+
+            if (!mysqli_stmt_execute($stmtAlumnoTutor)) {
+
+                $error = mysqli_stmt_error(
+                    $stmtAlumnoTutor
+                );
+
+                mysqli_stmt_close($stmtAlumnoTutor);
+
+                throw new Exception(
+                    "Error al vincular el alumno con el tutor: " . $error
+                );
+            }
+
+            mysqli_stmt_close($stmtAlumnoTutor);
+        }
+
+
+        /*
+         * Todas las operaciones fueron exitosas.
+         */
+        registrarAuditoria($conn, 'ALTA_ALUMNO', 'alumnos', $alumno_id, "Alta de alumno $apellido, $nombre (legajo $legajo) en curso #$curso_id");
+        mysqli_commit($conn);
+
+        $redirectSelf = basename($_SERVER["PHP_SELF"]);
+        header("Location: " . $redirectSelf . "?ok=1");
+        exit;
+
+
+    } catch (Exception $e) {
+
+        /*
+         * Si cualquier operación falló, se deshace
+         * todo lo realizado durante esta alta.
+         */
+        mysqli_rollback($conn);
+
+        $mensaje = $e->getMessage();
+        $tipo_mensaje = "error";
+    }
+}
+
+
+/*
+ * Mensaje después de guardar correctamente.
+ */
+if (
+    isset($_GET["ok"]) &&
+    $_GET["ok"] == 1
+) {
+
+    $mensaje = "Alumno guardado exitosamente.";
+    $tipo_mensaje = "success";
+}
+
+
+/*
+ * Obtener cursos activos para el formulario.
+ */
+$sql_cursos = "
+    SELECT
+        id,
+        anio,
+        division,
+        especialidad,
+        ciclo_lectivo
+    FROM cursos
+    WHERE activo = 1
+    ORDER BY
+        anio,
+        division,
+        especialidad
+";
+
+$resultado_cursos = mysqli_query(
+    $conn,
+    $sql_cursos
+);
+
+?>
+
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>Alta de Alumno</title>
+
+    <?php include("../includes/pwa-meta.php"); ?>
+
+    <link
+        rel="stylesheet"
+        href="../css/style.css?v=20261130"
+    >
+
+    <link
+        rel="stylesheet"
+        href="../css/alta_alumno.css"
+    >
+
+</head>
+
+<body>
+
+<div class="container">
+
+    <?php include($sidebar); ?>
+
+    <div class="main">
+
+        <div class="page-header">
+            <h1>Alta de Alumno</h1>
+            <p>Registrá un nuevo alumno, asignalo a su curso actual y opcionalmente vinculá un tutor.</p>
+        </div>
+
+
+        <?php if ($mensaje): ?>
+
+            <div class="alert-<?php echo htmlspecialchars($tipo_mensaje); ?>">
+
+                <?php
+                echo htmlspecialchars(
+                    $mensaje,
+                    ENT_QUOTES,
+                    "UTF-8"
+                );
+                ?>
+
+            </div>
+
+        <?php endif; ?>
+
+
+        <form method="POST">
+
+            <div class="form-section">
+
+                <h3>Datos de acceso del alumno</h3>
+
+                <div class="form-grid">
+
+                    <div class="form-group">
+
+                        <label>Usuario</label>
+
+                        <input
+                            type="text"
+                            name="username"
+                            required
+                        >
+
+                    </div>
+
+
+                    <div class="form-group">
+
+                        <label>Contraseña</label>
+
+                        <input
+                            type="password"
+                            name="password"
+                            required
+                        >
+
+                    </div>
+
+                </div>
+
+
+                <div class="form-group">
+
+                    <label>Email</label>
+
+                    <input
+                        type="email"
+                        name="email"
+                        required
+                    >
+
+                </div>
+
+            </div>
+
+
+            <div class="form-section">
+
+                <h3>Datos personales del alumno</h3>
+
+                <div class="form-grid">
+
+                    <div class="form-group">
+
+                        <label>Nombre</label>
+
+                        <input
+                            type="text"
+                            name="nombre"
+                            required
+                        >
+
+                    </div>
+
+
+                    <div class="form-group">
+
+                        <label>Apellido</label>
+
+                        <input
+                            type="text"
+                            name="apellido"
+                            required
+                        >
+
+                    </div>
+
+                </div>
+
+
+                <div class="form-grid">
+
+                    <div class="form-group">
+
+                        <label>DNI</label>
+
+                        <input
+                            type="text"
+                            name="dni"
+                            required
+                        >
+
+                    </div>
+
+
+                    <div class="form-group">
+
+                        <label>Fecha de Nacimiento</label>
+
+                        <input
+                            type="date"
+                            name="fecha_nacimiento"
+                            required
+                        >
+
+                    </div>
+
+                </div>
+
+
+                <div class="form-group">
+
+                    <label>Legajo</label>
+
+                    <input
+                        type="text"
+                        name="legajo"
+                        required
+                    >
+
+                </div>
+
+            </div>
+
+
+            <div class="form-section">
+
+                <h3>Curso</h3>
+
+                <div class="form-group">
+
+                    <label>Curso</label>
+
+                    <select
+                        name="curso_id"
+                        required
+                    >
+
+                        <option value="">
+                            Seleccionar curso
+                        </option>
+
+                        <?php while (
+                            $curso = mysqli_fetch_assoc(
+                                $resultado_cursos
+                            )
+                        ): ?>
+
+                            <option
+                                value="<?php echo $curso["id"]; ?>"
+                            >
+
+                                <?php
+                                echo htmlspecialchars(
+                                    $curso["anio"] .
+                                    "° " .
+                                    $curso["division"] .
+                                    " - " .
+                                    $curso["especialidad"] .
+                                    " (" .
+                                    $curso["ciclo_lectivo"] .
+                                    ")",
+                                    ENT_QUOTES,
+                                    "UTF-8"
+                                );
+                                ?>
+
+                            </option>
+
+                        <?php endwhile; ?>
+
+                    </select>
+
+                </div>
+
+            </div>
+
+
+            <div class="checkbox-row">
+
+                <input
+                    type="checkbox"
+                    id="agregar_tutor_check"
+                    name="agregar_tutor"
+                    value="1"
+                >
+
+                <label for="agregar_tutor_check">
+                    Agregar tutor
+                </label>
+
+            </div>
+
+
+            <div
+                class="tutor-section"
+                id="tutor_section"
+            >
+
+                <h3>Datos del tutor</h3>
+
+
+                <div class="form-grid">
+
+                    <div class="form-group">
+
+                        <label>Usuario del tutor</label>
+
+                        <input
+                            type="text"
+                            name="username_tutor"
+                        >
+
+                    </div>
+
+
+                    <div class="form-group">
+
+                        <label>Contraseña del tutor</label>
+
+                        <input
+                            type="password"
+                            name="password_tutor"
+                        >
+
+                    </div>
+
+                </div>
+
+
+                <div class="form-group">
+
+                    <label>Email del tutor</label>
+
+                    <input
+                        type="email"
+                        name="email_tutor"
+                    >
+
+                </div>
+
+
+                <div class="form-grid">
+
+                    <div class="form-group">
+
+                        <label>Nombre del tutor</label>
+
+                        <input
+                            type="text"
+                            name="nombre_tutor"
+                        >
+
+                    </div>
+
+
+                    <div class="form-group">
+
+                        <label>Apellido del tutor</label>
+
+                        <input
+                            type="text"
+                            name="apellido_tutor"
+                        >
+
+                    </div>
+
+                </div>
+
+
+                <div class="form-grid">
+
+                    <div class="form-group">
+
+                        <label>DNI del tutor</label>
+
+                        <input
+                            type="text"
+                            name="dni_tutor"
+                        >
+
+                    </div>
+
+
+                    <div class="form-group">
+
+                        <label>Teléfono</label>
+
+                        <input
+                            type="text"
+                            name="telefono"
+                        >
+
+                    </div>
+
+                </div>
+
+
+                <div class="form-group">
+
+                    <label>Dirección</label>
+
+                    <input
+                        type="text"
+                        name="direccion"
+                    >
+
+                </div>
+
+
+                <div class="form-grid">
+
+                    <div class="form-group">
+
+                        <label>Parentesco</label>
+
+                        <select name="parentesco">
+
+                            <option value="Madre">
+                                Madre
+                            </option>
+
+                            <option value="Padre">
+                                Padre
+                            </option>
+
+                            <option value="Tutor Legal">
+                                Tutor Legal
+                            </option>
+
+                            <option value="Otro">
+                                Otro
+                            </option>
+
+                        </select>
+
+                    </div>
+
+
+                    <div
+                        class="checkbox-row"
+                        style="margin: 0; padding: 10px 0;"
+                    >
+
+                        <input
+                            type="checkbox"
+                            id="autorizado_retiro"
+                            name="autorizado_retiro"
+                            value="1"
+                            checked
+                        >
+
+                        <label for="autorizado_retiro">
+                            Autorizado para retiro
+                        </label>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <button
+                type="submit"
+                name="guardar"
+                class="btn-guardar"
+            >
+                Guardar Alumno
+            </button>
+
+        </form>
+
+    </div>
+
+</div>
+
+
+<script>
+
+document
+    .getElementById("agregar_tutor_check")
+    .addEventListener("change", function() {
+
+        const tutorSection =
+            document.getElementById("tutor_section");
+
+        if (this.checked) {
+
+            tutorSection.classList.add("visible");
+
+        } else {
+
+            tutorSection.classList.remove("visible");
+
+        }
+
+    });
+
+</script>
+
+</body>
+
+</html>

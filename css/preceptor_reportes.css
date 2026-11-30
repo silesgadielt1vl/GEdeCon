@@ -1,0 +1,312 @@
+/* CSS para Reportes de Inasistencias de Preceptor */
+
+.filters-card {
+    padding: 24px;
+    background: var(--white);
+    border-radius: 12px;
+    margin-bottom: 24px;
+}
+
+.filters-card h2,
+.report-card h2 {
+    font-size: 18px;
+    font-weight: 600;
+    color: #111;
+    margin-bottom: 20px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--gray-light);
+}
+
+.report-filter-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+@media (min-width: 768px) {
+    .report-filter-form {
+        flex-direction: row;
+        align-items: flex-end;
+        gap: 20px;
+    }
+}
+
+.filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+}
+
+.filter-group label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--gray-dark);
+}
+
+.filter-group select,
+.filter-group input {
+    width: 100%;
+    height: 42px;
+    min-height: 42px;
+    padding: 9px 12px;
+    border: 1px solid #CBD5E1;
+    border-radius: 6px;
+    font-size: 14px;
+    font-family: inherit;
+    background: var(--white);
+    margin-bottom: 0;
+}
+
+.filter-actions {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-end;
+}
+
+.btn-filter {
+    height: 42px;
+    min-height: 42px;
+    padding: 0 24px;
+    margin: 0;
+    background: var(--primary);
+    color: var(--white);
+    font-size: 14px;
+    font-weight: 700;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(0, 103, 184, 0.2);
+    transition: background 0.2s ease;
+    width: 100%;
+}
+
+.btn-filter:hover {
+    background: #00508f;
+}
+
+/* Reporte generado */
+.report-card {
+    padding: 24px;
+    background: var(--white);
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.report-header {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-bottom: 20px;
+}
+
+@media (min-width: 768px) {
+    .report-header {
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: flex-start;
+    }
+}
+
+.report-meta-info h2 {
+    margin-bottom: 4px;
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.report-subtitle {
+    font-size: 14px;
+    color: var(--gray-dark);
+    margin-bottom: 8px;
+}
+
+.report-range {
+    font-size: 13px;
+    color: #444;
+}
+
+.report-title-print {
+    display: none; /* Solo visible al imprimir */
+}
+
+.btn-print {
+    padding: 10px 20px;
+    background: var(--navy-sidebar);
+    color: var(--white);
+    font-size: 14px;
+    font-weight: 700;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    box-shadow: 0 4px 6px rgba(0, 103, 136, 0.2);
+    transition: background 0.2s ease;
+    width: auto;
+    display: inline-flex;
+    align-items: center;
+}
+
+.btn-print:hover {
+    background: #004d66;
+}
+
+/* Tabla de reportes */
+.table-container {
+    overflow-x: auto;
+}
+
+.report-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.report-table th {
+    background: var(--gray-light);
+    padding: 12px 16px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--gray-dark);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.report-table td {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--gray-light);
+    font-size: 14px;
+    vertical-align: middle;
+}
+
+.cell-legajo {
+    font-family: monospace;
+    font-size: 13px;
+    color: var(--gray-dark);
+    width: 100px;
+}
+
+.cell-center {
+    text-align: center;
+}
+
+.text-bold {
+    font-weight: 700;
+}
+
+/* Resaltado de filas en colores suaves */
+.row-critical {
+    background-color: rgba(190, 41, 47, 0.04);
+}
+
+.row-warning {
+    background-color: rgba(242, 105, 0, 0.04);
+}
+
+.row-info {
+    background-color: rgba(241, 196, 15, 0.05);
+}
+
+/* Badges de alertas en reportes */
+.alert-badge-report {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 20px;
+    text-align: center;
+}
+
+.status-critical {
+    background: var(--red);
+    color: var(--white);
+}
+
+.status-warning {
+    background: var(--orange);
+    color: var(--white);
+}
+
+.status-info {
+    background: #f1c40f;
+    color: #111;
+}
+
+.status-ok {
+    background: var(--green);
+    color: var(--white);
+}
+
+.empty-table {
+    text-align: center;
+    color: var(--gray-dark);
+    padding: 30px !important;
+}
+
+/* --- ESTILOS DE IMPRESIÓN (window.print()) --- */
+@media print {
+    /* Ocultar elementos innecesarios */
+    .hide-on-print {
+        display: none !important;
+    }
+    
+    .sidebar,
+    .mobile-header,
+    .mobile-bottom-nav,
+    .sidebar-overlay {
+        display: none !important;
+    }
+    
+    /* Configurar página de impresión a ancho completo */
+    body {
+        background: #fff !important;
+        color: #000 !important;
+        font-size: 12pt;
+    }
+    
+    .container {
+        padding: 0 !important;
+        margin: 0 !important;
+        display: block !important;
+    }
+    
+    .main {
+        margin-left: 0 !important;
+        padding: 0 !important;
+        background: #fff !important;
+    }
+    
+    .report-card {
+        box-shadow: none !important;
+        border: none !important;
+        padding: 0 !important;
+        background: #fff !important;
+    }
+    
+    .report-title-print {
+        display: block !important;
+        font-size: 20pt;
+        font-weight: bold;
+        color: #000;
+        margin-bottom: 10px;
+        border-bottom: 2px solid #000;
+        padding-bottom: 8px;
+    }
+    
+    .report-table th {
+        background: #f0f0f0 !important;
+        color: #000 !important;
+        border-bottom: 2px solid #000 !important;
+    }
+    
+    .report-table td {
+        border-bottom: 1px solid #ccc !important;
+    }
+    
+    .row-critical { background-color: #fff9f9 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .row-warning { background-color: #fffaf5 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .row-info { background-color: #fffff0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    
+    .alert-badge-report {
+        border: 1px solid #000;
+        padding: 2px 6px;
+    }
+}

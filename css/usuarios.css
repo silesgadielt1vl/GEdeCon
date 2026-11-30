@@ -1,0 +1,69 @@
+/* Badges de rol y estado para gestión de usuarios y auditoría (Modo Claro y Oscuro) */
+
+.badge-administrador,
+.badge-directivo,
+.badge-preceptor,
+.badge-profesor,
+.badge-alumno,
+.badge-tutor,
+.badge-activo,
+.badge-inactivo {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.badge-administrador {
+    background: var(--danger-bg);
+    color: var(--danger-text);
+}
+
+.badge-directivo {
+    background: var(--info-bg);
+    color: var(--info-text);
+}
+
+.badge-preceptor {
+    background: var(--success-bg);
+    color: var(--success-text);
+}
+
+.badge-profesor {
+    background: var(--warning-bg);
+    color: var(--warning-text);
+}
+
+.badge-alumno {
+    background: #F1F5F9;
+    color: #475569;
+}
+
+html[data-theme="dark"] .badge-alumno {
+    background: #1E293B;
+    color: #CBD5E1;
+}
+
+.badge-tutor {
+    background: #EDE9FE;
+    color: #5B21B6;
+}
+
+html[data-theme="dark"] .badge-tutor {
+    background: rgba(139, 92, 246, 0.22);
+    color: #DDD6FE;
+}
+
+.badge-activo {
+    background: var(--success-bg);
+    color: var(--success-text);
+}
+
+.badge-inactivo {
+    background: var(--danger-bg);
+    color: var(--danger-text);
+}

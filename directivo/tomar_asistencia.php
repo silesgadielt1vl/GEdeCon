@@ -1,0 +1,267 @@
+<?php
+require_once("../auth.php");
+require_once("../conexion.php");
+require_once("../includes/asistencia_helper.php");
+require_once("../includes/auditoria_helper.php");
+
+protegerRol(["Directivo", "Administrador"]);
+
+$usuario_id = (int)$_SESSION['usuario_id'];
+$rolActual = $_SESSION['rol'];
+
+$materias = [];
+$materiasPorId = [];
+$resMat = mysqli_query(
+    $conn,
+    "SELECT cm.id AS curso_materia_id, cm.curso_id, cm.aula, m.nombre AS materia_nombre,
+            c.anio, c.division, c.especialidad, c.turno
+     FROM curso_materia cm
+     INNER JOIN cursos c ON c.id = cm.curso_id
+     INNER JOIN materias m ON m.id = cm.materia_id
+     WHERE cm.activo = 1 AND c.activo = 1
+     ORDER BY c.anio ASC, c.division ASC, m.nombre ASC"
+);
+if ($resMat) {
+    while ($row = mysqli_fetch_assoc($resMat)) {
+        $materias[] = $row;
+        $materiasPorId[(int)$row['curso_materia_id']] = $row;
+    }
+}
+
+$cm_id = (int)($_REQUEST['curso_materia_id'] ?? (count($materias) > 0 ? $materias[0]['curso_materia_id'] : 0));
+if ($cm_id > 0 && !isset($materiasPorId[$cm_id])) {
+    $cm_id = 0;
+}
+
+$fecha = trim($_REQUEST['fecha'] ?? date('Y-m-d'));
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) {
+    $fecha = date('Y-m-d');
+}
+
+$editable = esFechaEditableMesActual($fecha);
+$mensaje = "";
+$tipo_mensaje = "";
+
+$materiaActual = $cm_id > 0 ? $materiasPorId[$cm_id] : null;
+$curso_id = $materiaActual ? (int)$materiaActual['curso_id'] : 0;
+
+$alumnos = [];
+$alumnosValidos = [];
+if ($curso_id > 0) {
+    $stmtAl = mysqli_prepare(
+        $conn,
+        "SELECT a.id AS alumno_id, a.legajo, u.nombre, u.apellido
+         FROM alumno_curso ac
+         INNER JOIN alumnos a ON a.id = ac.alumno_id
+         INNER JOIN usuarios u ON u.id = a.usuario_id
+         WHERE ac.curso_id = ? AND ac.es_actual = 1 AND a.estado = 'Activo'
+         ORDER BY u.apellido ASC, u.nombre ASC"
+    );
+    mysqli_stmt_bind_param($stmtAl, "i", $curso_id);
+    mysqli_stmt_execute($stmtAl);
+    $rAl = mysqli_stmt_get_result($stmtAl);
+    while ($rAl && ($row = mysqli_fetch_assoc($rAl))) {
+        $alumnos[] = $row;
+        $alumnosValidos[(int)$row['alumno_id']] = true;
+    }
+    mysqli_stmt_close($stmtAl);
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_asistencia'])) {
+    if (!verificarCsrf()) {
+        $mensaje = "Token de seguridad inválido.";
+        $tipo_mensaje = "error";
+    } elseif (!$materiaActual) {
+        $mensaje = "Seleccioná un curso y materia válidos.";
+        $tipo_mensaje = "error";
+    } elseif (!$editable) {
+        $mensaje = "Mes cerrado: solo se pueden registrar o modificar asistencias del mes en curso.";
+        $tipo_mensaje = "error";
+    } else {
+        $estadosPost = $_POST['estado'] ?? [];
+        $minutosPost = $_POST['minutos'] ?? [];
+        $horaIngreso = date('H:i:s');
+        $guardados = 0;
+        $alertasGeneradas = 0;
+
+        $stmtUp = mysqli_prepare(
+            $conn,
+            "INSERT INTO asistencias
+                (alumno_id, curso_id, curso_materia_id, fecha, hora_catedra, hora_ingreso, estado, valor_falta, minutos_tarde, registrado_por_usuario_id)
+             VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+                hora_ingreso = VALUES(hora_ingreso),
+                estado = VALUES(estado),
+                valor_falta = VALUES(valor_falta),
+                minutos_tarde = VALUES(minutos_tarde),
+                registrado_por_usuario_id = VALUES(registrado_por_usuario_id),
+                fecha_registro = CURRENT_TIMESTAMP"
+        );
+
+        $estadosPermitidos = ['Presente', 'Llegada Tarde', 'Ausente con Presente', 'Ausente'];
+        foreach ($estadosPost as $aidRaw => $estadoReq) {
+            $aid = (int)$aidRaw;
+            if (!isset($alumnosValidos[$aid])) {
+                continue;
+            }
+            if (!in_array($estadoReq, $estadosPermitidos, true)) {
+                $estadoReq = 'Presente';
+            }
+            $minRaw = isset($minutosPost[$aid]) && $minutosPost[$aid] !== '' ? max(0, (int)$minutosPost[$aid]) : null;
+            $estadoFinal = resolverEstadoPorDemora($estadoReq, $minRaw);
+            $valorFalta = calcularValorFalta($estadoFinal);
+            $horaReal = ($estadoFinal === 'Ausente') ? null : $horaIngreso;
+
+            mysqli_stmt_bind_param(
+                $stmtUp,
+                "iiisssdii",
+                $aid,
+                $curso_id,
+                $cm_id,
+                $fecha,
+                $horaReal,
+                $estadoFinal,
+                $valorFalta,
+                $minRaw,
+                $usuario_id
+            );
+            if (mysqli_stmt_execute($stmtUp)) {
+                $guardados++;
+                $al = evaluarYGenerarAlertas($conn, $aid, $estadoFinal, $fecha);
+                $alertasGeneradas += count($al);
+            }
+        }
+        mysqli_stmt_close($stmtUp);
+
+        registrarAuditoria(
+            $conn,
+            'TOMAR_ASISTENCIA_DIRECTIVO',
+            'asistencias',
+            $cm_id,
+            "$rolActual registró asistencia para curso #$curso_id materia #$cm_id fecha $fecha ($guardados alumnos)"
+        );
+
+        $mensaje = "Asistencia guardada correctamente ($guardados alumnos)." . ($alertasGeneradas > 0 ? " Se generaron $alertasGeneradas alerta(s) automática(s)." : "");
+        $tipo_mensaje = "success";
+    }
+}
+
+$asistenciasPrevias = [];
+if ($cm_id > 0) {
+    $stmtPrev = mysqli_prepare(
+        $conn,
+        "SELECT alumno_id, estado, minutos_tarde
+         FROM asistencias
+         WHERE curso_materia_id = ? AND fecha = ?"
+    );
+    mysqli_stmt_bind_param($stmtPrev, "is", $cm_id, $fecha);
+    mysqli_stmt_execute($stmtPrev);
+    $rP = mysqli_stmt_get_result($stmtPrev);
+    while ($rP && ($row = mysqli_fetch_assoc($rP))) {
+        $asistenciasPrevias[(int)$row['alumno_id']] = $row;
+    }
+    mysqli_stmt_close($stmtPrev);
+}
+?>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?php include("../includes/pwa-meta.php"); ?>
+    <title>Tomar Asistencia - Directivo - GEdeCon</title>
+    <link rel="stylesheet" href="../css/style.css?v=20261130">
+</head>
+<body>
+<div class="container">
+    <?php include($rolActual === 'Administrador' ? "../includes/sidebar_admin.php" : "../includes/sidebar_directivo.php"); ?>
+
+    <div class="main">
+        <div class="page-header">
+            <h1>Tomar Asistencia por Materia</h1>
+            <p>Registro institucional habilitado para Dirección (regla de 15 minutos, alertas 10/20/28 y auditoría automática).</p>
+        </div>
+
+        <?php if ($mensaje !== ""): ?>
+            <div class="<?php echo $tipo_mensaje === 'success' ? 'alert-success' : 'alert-error'; ?>">
+                <?php echo htmlspecialchars($mensaje, ENT_QUOTES, 'UTF-8'); ?>
+            </div>
+        <?php endif; ?>
+
+        <?php if (!$editable): ?>
+            <div class="alert-warning">La fecha seleccionada corresponde a un mes cerrado. Solo se permite consulta.</div>
+        <?php endif; ?>
+
+        <div class="filter-box">
+            <form method="GET" class="filter-grid">
+                <div>
+                    <label for="curso_materia_id">Curso y Materia</label>
+                    <select id="curso_materia_id" name="curso_materia_id" onchange="this.form.submit()">
+                        <?php foreach ($materias as $m): ?>
+                            <option value="<?php echo (int)$m['curso_materia_id']; ?>" <?php echo (int)$m['curso_materia_id'] === $cm_id ? 'selected' : ''; ?>>
+                                <?php echo (int)$m['anio'] . '° ' . (int)$m['division'] . 'ª (' . htmlspecialchars($m['especialidad'], ENT_QUOTES, 'UTF-8') . ') — ' . htmlspecialchars($m['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div>
+                    <label for="fecha">Fecha</label>
+                    <input type="date" id="fecha" name="fecha" value="<?php echo htmlspecialchars($fecha, ENT_QUOTES, 'UTF-8'); ?>" onchange="this.form.submit()">
+                </div>
+            </form>
+        </div>
+
+        <?php if ($materiaActual): ?>
+            <div class="card">
+                <h2><?php echo htmlspecialchars($materiaActual['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?> — <?php echo (int)$materiaActual['anio'] . '° ' . (int)$materiaActual['division'] . 'ª'; ?></h2>
+                <?php if (count($alumnos) === 0): ?>
+                    <p>No hay alumnos activos en este curso.</p>
+                <?php else: ?>
+                    <form method="POST">
+                        <?php echo csrfField(); ?>
+                        <input type="hidden" name="curso_materia_id" value="<?php echo $cm_id; ?>">
+                        <input type="hidden" name="fecha" value="<?php echo htmlspecialchars($fecha, ENT_QUOTES, 'UTF-8'); ?>">
+                        <div class="table-wrapper" style="margin-bottom:18px;">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Legajo</th>
+                                        <th>Alumno</th>
+                                        <th>Estado</th>
+                                        <th>Minutos demora</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($alumnos as $al):
+                                        $aid = (int)$al['alumno_id'];
+                                        $prev = $asistenciasPrevias[$aid] ?? null;
+                                        $estActual = $prev['estado'] ?? 'Presente';
+                                        $minActual = $prev['minutos_tarde'] ?? '';
+                                    ?>
+                                        <tr>
+                                            <td><?php echo htmlspecialchars($al['legajo'], ENT_QUOTES, 'UTF-8'); ?></td>
+                                            <td><strong><?php echo htmlspecialchars($al['apellido'] . ', ' . $al['nombre'], ENT_QUOTES, 'UTF-8'); ?></strong></td>
+                                            <td>
+                                                <select name="estado[<?php echo $aid; ?>]" <?php echo !$editable ? 'disabled' : ''; ?> style="margin-bottom:0; max-width:230px;">
+                                                    <?php foreach (['Presente', 'Llegada Tarde', 'Ausente con Presente', 'Ausente'] as $op): ?>
+                                                        <option value="<?php echo $op; ?>" <?php echo $estActual === $op ? 'selected' : ''; ?>><?php echo $op; ?></option>
+                                                    <?php endforeach; ?>
+                                                </select>
+                                            </td>
+                                            <td>
+                                                <input type="number" name="minutos[<?php echo $aid; ?>]" min="0" max="180" value="<?php echo htmlspecialchars((string)$minActual, ENT_QUOTES, 'UTF-8'); ?>" placeholder="0" <?php echo !$editable ? 'disabled' : ''; ?> style="margin-bottom:0; max-width:110px;">
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                        <button type="submit" name="guardar_asistencia" class="btn" <?php echo !$editable ? 'disabled' : ''; ?>>Confirmar y guardar asistencia</button>
+                    </form>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
+    </div>
+</div>
+</body>
+</html>

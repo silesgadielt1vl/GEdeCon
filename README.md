@@ -1,0 +1,20 @@
+# GEdeCon — Sistema de Gestión de Asistencias Escolares
+
+Aplicación web progresiva (PWA) desarrollada en PHP nativo + MySQL/MariaDB para la gestión integral de asistencias, retiros anticipados, alertas de telecomunicados, reemplazos de preceptores y mensajería institucional.
+
+## Estructura del proyecto
+- `admin/` — Panel del Administrador.
+- `directivo/` — Panel Directivo (usuarios, alta de alumnos, tutores, cursos, materias y horarios, reemplazos, reportes, mensajería y auditoría).
+- `preceptor/` — Panel Preceptor (cursos y toma de asistencia por materia, retiros anticipados, reemplazos, mensajería privada/grupal, reportes y alertas).
+- `alumno/` — Panel del Alumno (consulta de perfil, historial de asistencias por materia y retiros).
+- `tutor/` — Panel de Padre/Tutor (alumnos a cargo, asistencias, alertas y mensajería bidireccional).
+- `includes/` — Sidebars unificados, metadatos PWA y helpers de auditoría y reglas de asistencia.
+- `database/asistencias.sql` — Script SQL normalizado listo para importar en XAMPP / MySQL.
+- `docs/INSTALACION_XAMPP.md` — Paso a paso para instalar y ejecutar en XAMPP local o hosting.
+- `docs/INFORME_TECNICO_CORRECCIONES.md` — Detalle completo de los errores corregidos y pruebas ejecutadas.
+
+## Inicio rápido en XAMPP
+1. Copiar esta carpeta `GEdeCon` en `C:\xampp\htdocs\GEdeCon`.
+2. Iniciar Apache y MySQL en XAMPP.
+3. Importar `database/asistencias.sql` desde `http://localhost/phpmyadmin`.
+4. Abrir `http://localhost/GEdeCon/`.

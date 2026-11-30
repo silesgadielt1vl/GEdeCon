@@ -1,0 +1,290 @@
+<?php
+require_once("../auth.php");
+require_once("../conexion.php");
+require_once("../includes/asistencia_helper.php");
+require_once("../includes/auditoria_helper.php");
+
+protegerRol(["Preceptor"]);
+
+$preceptor_id = (int)$_SESSION['usuario_id'];
+$mensaje_resultado = "";
+$tipo_resultado = "";
+
+// Cursos a cargo del preceptor (titular + reemplazos activos)
+$cursos = obtenerCursosDePreceptor($conn, $preceptor_id);
+$curso_ids = array_map(fn($c) => (int)$c['id'], $cursos);
+
+// Acción: marcar alerta como notificada al tutor y enviar aviso por mensajería
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['notificar_alerta'])) {
+    $alerta_id = (int)($_POST['alerta_id'] ?? 0);
+
+    if ($alerta_id > 0 && count($curso_ids) > 0) {
+        $stmtInfo = mysqli_prepare(
+            $conn,
+            "SELECT aa.id, aa.alumno_id, aa.nivel_alerta, aa.faltas_acumuladas, aa.mensaje, aa.notificado,
+                    ac.curso_id,
+                    u.nombre AS alumno_nombre, u.apellido AS alumno_apellido
+             FROM alertas_asistencia aa
+             INNER JOIN alumnos a ON a.id = aa.alumno_id
+             INNER JOIN alumno_curso ac ON ac.alumno_id = a.id AND ac.es_actual = 1
+             INNER JOIN usuarios u ON u.id = a.usuario_id
+             WHERE aa.id = ?
+             LIMIT 1"
+        );
+        $alertaRow = null;
+        if ($stmtInfo) {
+            mysqli_stmt_bind_param($stmtInfo, "i", $alerta_id);
+            mysqli_stmt_execute($stmtInfo);
+            $resInfo = mysqli_stmt_get_result($stmtInfo);
+            $alertaRow = mysqli_fetch_assoc($resInfo);
+            mysqli_stmt_close($stmtInfo);
+        }
+
+        if (!$alertaRow || !in_array((int)$alertaRow['curso_id'], $curso_ids, true)) {
+            $mensaje_resultado = "No tenés permiso para notificar alertas fuera de tus cursos asignados.";
+            $tipo_resultado = "error";
+        } elseif ((int)$alertaRow['notificado'] === 1) {
+            $mensaje_resultado = "Esta alerta ya fue notificada anteriormente.";
+            $tipo_resultado = "warning";
+        } else {
+            // Buscar tutor principal (o primero disponible) del alumno
+            $stmtTut = mysqli_prepare(
+                $conn,
+                "SELECT t.id AS tutor_id, t.usuario_id
+                 FROM alumno_tutor at
+                 INNER JOIN tutores t ON t.id = at.tutor_id
+                 INNER JOIN usuarios u ON u.id = t.usuario_id AND u.activo = 1
+                 WHERE at.alumno_id = ?
+                 ORDER BY at.es_principal DESC, t.id ASC
+                 LIMIT 1"
+            );
+            $tutorRow = null;
+            if ($stmtTut) {
+                mysqli_stmt_bind_param($stmtTut, "i", $alertaRow['alumno_id']);
+                mysqli_stmt_execute($stmtTut);
+                $resTut = mysqli_stmt_get_result($stmtTut);
+                $tutorRow = mysqli_fetch_assoc($resTut);
+                mysqli_stmt_close($stmtTut);
+            }
+
+            if (!$tutorRow) {
+                $mensaje_resultado = "El alumno no tiene un tutor activo vinculado para notificar.";
+                $tipo_resultado = "error";
+            } else {
+                mysqli_begin_transaction($conn);
+                try {
+                    $tutor_id = (int)$tutorRow['tutor_id'];
+                    $tutor_uid = (int)$tutorRow['usuario_id'];
+
+                    $stmtUpd = mysqli_prepare(
+                        $conn,
+                        "UPDATE alertas_asistencia
+                         SET notificado = 1, notificado_tutor_id = ?, fecha_notificacion = NOW()
+                         WHERE id = ?"
+                    );
+                    mysqli_stmt_bind_param($stmtUpd, "ii", $tutor_id, $alerta_id);
+                    mysqli_stmt_execute($stmtUpd);
+                    mysqli_stmt_close($stmtUpd);
+
+                    // Enviar notificación automática por mensajería al tutor
+                    $asunto = "Telecomunicado (" . $alertaRow['nivel_alerta'] . ") - " . $alertaRow['alumno_apellido'] . ", " . $alertaRow['alumno_nombre'];
+                    $contenido = $alertaRow['mensaje'] ?: ("Se informa que el alumno " . $alertaRow['alumno_apellido'] . ", " . $alertaRow['alumno_nombre'] . " registra " . number_format((float)$alertaRow['faltas_acumuladas'], 2) . " faltas acumuladas (" . $alertaRow['nivel_alerta'] . ").");
+
+                    $stmtConv = mysqli_prepare(
+                        $conn,
+                        "INSERT INTO conversaciones (creada_por_usuario_id, curso_id, asunto, activa) VALUES (?, NULL, ?, 1)"
+                    );
+                    mysqli_stmt_bind_param($stmtConv, "is", $preceptor_id, $asunto);
+                    mysqli_stmt_execute($stmtConv);
+                    $conv_id = mysqli_insert_id($conn);
+                    mysqli_stmt_close($stmtConv);
+
+                    $stmtPart = mysqli_prepare(
+                        $conn,
+                        "INSERT INTO conversacion_participantes (conversacion_id, usuario_id) VALUES (?, ?)"
+                    );
+                    foreach ([$preceptor_id, $tutor_uid] as $uid) {
+                        mysqli_stmt_bind_param($stmtPart, "ii", $conv_id, $uid);
+                        mysqli_stmt_execute($stmtPart);
+                    }
+                    mysqli_stmt_close($stmtPart);
+
+                    $stmtMsg = mysqli_prepare(
+                        $conn,
+                        "INSERT INTO mensajes (conversacion_id, remitente_id, contenido) VALUES (?, ?, ?)"
+                    );
+                    mysqli_stmt_bind_param($stmtMsg, "iis", $conv_id, $preceptor_id, $contenido);
+                    mysqli_stmt_execute($stmtMsg);
+                    mysqli_stmt_close($stmtMsg);
+
+                    registrarAuditoria($conn, 'NOTIFICAR_ALERTA', 'alertas_asistencia', $alerta_id, "Alerta notificada a tutor #$tutor_id");
+                    mysqli_commit($conn);
+
+                    $mensaje_resultado = "Alerta marcada como notificada y telecomunicado enviado al tutor.";
+                    $tipo_resultado = "success";
+                } catch (Exception $e) {
+                    mysqli_rollback($conn);
+                    $mensaje_resultado = "No se pudo notificar la alerta: " . $e->getMessage();
+                    $tipo_resultado = "error";
+                }
+            }
+        }
+    }
+}
+
+// Obtener alertas de alertas_asistencia para los cursos a cargo del preceptor
+$alertas = [];
+if (count($curso_ids) > 0) {
+    $placeholders = implode(',', array_fill(0, count($curso_ids), '?'));
+    $types = str_repeat('i', count($curso_ids));
+
+    $sqlAlertas = "
+        SELECT
+            aa.id,
+            aa.alumno_id,
+            aa.faltas_acumuladas,
+            aa.nivel_alerta,
+            aa.mensaje,
+            aa.fecha_generacion,
+            aa.notificado,
+            aa.notificado_tutor_id,
+            aa.fecha_notificacion,
+            u.nombre AS alumno_nombre,
+            u.apellido AS alumno_apellido,
+            u.dni AS alumno_dni,
+            al.legajo,
+            c.anio,
+            c.division,
+            c.especialidad,
+            tu_u.nombre AS tutor_nombre,
+            tu_u.apellido AS tutor_apellido
+        FROM alertas_asistencia aa
+        INNER JOIN alumnos al ON aa.alumno_id = al.id
+        INNER JOIN usuarios u ON al.usuario_id = u.id
+        INNER JOIN alumno_curso ac ON ac.alumno_id = al.id AND ac.es_actual = 1
+        INNER JOIN cursos c ON ac.curso_id = c.id
+        LEFT JOIN tutores t ON aa.notificado_tutor_id = t.id
+        LEFT JOIN usuarios tu_u ON t.usuario_id = tu_u.id
+        WHERE ac.curso_id IN ($placeholders)
+        ORDER BY
+            aa.notificado ASC,
+            CASE
+                WHEN aa.nivel_alerta = '28 Faltas' THEN 1
+                WHEN aa.nivel_alerta = '20 Faltas' THEN 2
+                WHEN aa.nivel_alerta = '10 Faltas' THEN 3
+                ELSE 4
+            END ASC,
+            aa.fecha_generacion DESC
+    ";
+
+    $stmtAl = mysqli_prepare($conn, $sqlAlertas);
+    if ($stmtAl) {
+        mysqli_stmt_bind_param($stmtAl, $types, ...$curso_ids);
+        mysqli_stmt_execute($stmtAl);
+        $resAl = mysqli_stmt_get_result($stmtAl);
+        while ($row = mysqli_fetch_assoc($resAl)) {
+            $alertas[] = $row;
+        }
+        mysqli_stmt_close($stmtAl);
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?php include("../includes/pwa-meta.php"); ?>
+    <title>GEdeCon - Alertas de Telecomunicados</title>
+    <link rel="stylesheet" href="../css/style.css?v=20261130">
+    <link rel="stylesheet" href="../css/preceptor_sidebar.css">
+    <link rel="stylesheet" href="../css/preceptor_alertas.css">
+</head>
+<body>
+    <div class="container">
+        <?php include("../includes/sidebar_preceptor.php"); ?>
+
+        <div class="main">
+            <div class="page-header">
+                <h1>Alertas de Telecomunicados</h1>
+                <p>Monitorea llegadas tarde y alertas automáticas por acumulación de faltas (10, 20 y 28) en tus cursos</p>
+            </div>
+
+            <?php if (!empty($mensaje_resultado)): ?>
+                <div class="alert-<?php echo htmlspecialchars($tipo_resultado, ENT_QUOTES, 'UTF-8'); ?>">
+                    <?php echo htmlspecialchars($mensaje_resultado, ENT_QUOTES, 'UTF-8'); ?>
+                </div>
+            <?php endif; ?>
+
+            <div class="card alerts-panel-card">
+                <h2>Listado de Alertas Registradas</h2>
+
+                <div class="table-container">
+                    <table class="alertas-table">
+                        <thead>
+                            <tr>
+                                <th>Fecha Generación</th>
+                                <th>Alumno</th>
+                                <th>Curso</th>
+                                <th class="cell-center">Faltas Acumuladas</th>
+                                <th>Nivel de Alerta</th>
+                                <th>Estado de Notificación</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php if (count($alertas) > 0): ?>
+                                <?php foreach ($alertas as $row): ?>
+                                    <?php
+                                        $alert_class = 'alert-level-yellow';
+                                        if (strpos($row['nivel_alerta'], '28') !== false) {
+                                            $alert_class = 'alert-level-red';
+                                        } elseif (strpos($row['nivel_alerta'], '20') !== false) {
+                                            $alert_class = 'alert-level-orange';
+                                        }
+                                        $tutor_notificado = ((int)$row['notificado'] === 1);
+                                    ?>
+                                    <tr class="<?php echo $alert_class; ?>-row">
+                                        <td class="cell-date"><?php echo date('d/m/Y H:i', strtotime($row['fecha_generacion'])); ?></td>
+                                        <td>
+                                            <strong><?php echo htmlspecialchars($row['alumno_apellido'] . ', ' . $row['alumno_nombre'], ENT_QUOTES, 'UTF-8'); ?></strong>
+                                            <div class="cell-subtext">Legajo: <?php echo htmlspecialchars($row['legajo'], ENT_QUOTES, 'UTF-8'); ?> | DNI: <?php echo htmlspecialchars($row['alumno_dni'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                        </td>
+                                        <td>
+                                            <?php echo (int)$row['anio']; ?>° <?php echo (int)$row['division']; ?>ª
+                                            <div class="cell-subtext"><?php echo htmlspecialchars($row['especialidad'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                        </td>
+                                        <td class="cell-center text-bold"><?php echo number_format((float)$row['faltas_acumuladas'], 2); ?></td>
+                                        <td>
+                                            <span class="badge-level <?php echo $alert_class; ?>">
+                                                <?php echo htmlspecialchars($row['nivel_alerta'], ENT_QUOTES, 'UTF-8'); ?>
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <?php if ($tutor_notificado): ?>
+                                                <div class="tutor-status-badge status-notified">
+                                                    Notificado<?php if (!empty($row['tutor_apellido'])): ?>: <?php echo htmlspecialchars($row['tutor_apellido'] . ', ' . $row['tutor_nombre'], ENT_QUOTES, 'UTF-8'); ?><?php endif; ?>
+                                                </div>
+                                            <?php else: ?>
+                                                <form method="POST" style="display:inline;">
+                                                    <input type="hidden" name="alerta_id" value="<?php echo (int)$row['id']; ?>">
+                                                    <button type="submit" name="notificar_alerta" class="btn" style="padding:6px 12px; font-size:12px;">
+                                                        Notificar a Tutor
+                                                    </button>
+                                                </form>
+                                            <?php endif; ?>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php else: ?>
+                                <tr>
+                                    <td colspan="6" class="empty-table">No se registran alertas de telecomunicados para tus cursos.</td>
+                                </tr>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

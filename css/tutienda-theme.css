@@ -1,0 +1,555 @@
+/* ============================================================================
+ * GEdeCon - Capa de Unificación Visual TuTienda (Modo Claro + Modo Oscuro)
+ * Garantiza consistencia en hojas secundarias y estilos inline de los 5 roles.
+ * ============================================================================ */
+
+/* --- Superficies y tarjetas de vistas secundarias e inline --- */
+html body .card,
+html body .info-box,
+html body .filter-box,
+html body .form-section,
+html body .form-card,
+html body .form-box,
+html body .tutor-section,
+html body .stat-card,
+html body .section,
+html body .alumno-card,
+html body .alerta-card,
+html body .resumen-card,
+html body .selector-box,
+html body .tabla-container,
+html body .sin-datos,
+html body .sin-alertas,
+html body .sin-alumnos,
+html body .sin-mensajes,
+html body .conversacion,
+html body .conversacion-header,
+html body .respuesta,
+html body .conv-link,
+html body .materia-header-card,
+html body .course-card,
+html body .course-card-static,
+html body .alerts-panel-card,
+html body .list-card,
+html body .filters-card,
+html body .report-card,
+html body .table-card,
+html body .mensajes-panel-card,
+html body .compose-card,
+html body .course-item,
+html body .modal-card {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+}
+
+html body .tutor-section {
+    border: 2px dashed var(--border);
+}
+
+html body .course-card:hover,
+html body .conv-link:hover,
+html body .conversacion:hover {
+    border-color: var(--primary);
+    box-shadow: var(--shadow);
+}
+
+html body .stat-card .val,
+html body .stat-card .stat-number,
+html body .res-count,
+html body .resumen-valor,
+html body .resumen-card .valor {
+    color: var(--text);
+}
+
+html body .stat-card h3,
+html body .stat-card .stat-label,
+html body .res-label,
+html body .resumen-titulo,
+html body .resumen-card .titulo,
+html body .page-header p,
+html body .welcome-header p,
+html body .alumnos-header p,
+html body .alumno-legajo,
+html body .alerta-legajo,
+html body .dato strong,
+html body .dato-label,
+html body .perfil-item span,
+html body .cell-date,
+html body .cell-subtext,
+html body .cell-legajo,
+html body .cell-motivo,
+html body .course-spec,
+html body .course-item .course-room,
+html body .materia-curso,
+html body .materia-time,
+html body .report-subtitle,
+html body .report-range,
+html body .fecha,
+html body .ultimo-mensaje,
+html body .conv-preview,
+html body .conversacion-fecha,
+html body .message-date,
+html body .mensaje-fecha,
+html body .chat-date,
+html body .msg-meta,
+html body .help-text,
+html body .alert-body p,
+html body .alert-date,
+html body .class-info p,
+html body .class-subject,
+html body .empty-state,
+html body .empty-table {
+    color: var(--muted);
+}
+
+html body .welcome-header h1,
+html body .page-header h1,
+html body .materia-info-primary h1,
+html body .alerts-panel-card h2,
+html body .list-card h2,
+html body .filters-card h2,
+html body .report-card h2,
+html body .form-card h2,
+html body .table-card h2,
+html body .compose-card h2,
+html body .card h2,
+html body .course-info h3,
+html body .course-card-static h3,
+html body .class-title,
+html body .class-info h4,
+html body .section-title,
+html body .alert-header strong,
+html body .cell-nombre,
+html body .modal-card h3,
+html body .summary-item,
+html body .action-btn-item,
+html body .checkbox-row,
+html body .radio-label,
+html body .chat-meta,
+html body .asunto,
+html body .alumno-nombre,
+html body .alerta-alumno {
+    color: var(--text);
+}
+
+html body .form-section h3,
+html body .course-item .course-division,
+html body .course-room,
+html body .next-hour-time,
+html body .materia-date,
+html body .cell-time,
+html body .text-link,
+html body .btn-back {
+    color: var(--primary);
+}
+
+/* --- Sub-bloques con fondo suave (superficie alternativa) --- */
+html body .perfil-item,
+html body .dato,
+html body .alerta-mensaje,
+html body .next-hour-item,
+html body .class-time-badge,
+html body .schedule-link-item,
+html body .modal-summary,
+html body .btn-group-asistencia,
+html body .chat-header,
+html body .reply-box,
+html body .mensajes-lista,
+html body .empty-state,
+html body .alert-item {
+    background: var(--surface-alt);
+    color: var(--text);
+    border-color: var(--border);
+}
+
+html body .schedule-link-item {
+    color: var(--text-secondary);
+}
+
+html body .schedule-link-item:hover {
+    background: var(--primary);
+    color: #FFFFFF;
+}
+
+html body .class-list-item {
+    border-color: var(--border);
+}
+
+html body .class-list-item:hover {
+    background: var(--surface-alt);
+}
+
+html body .class-room,
+html body .parentesco-badge {
+    background: var(--primary-light);
+    color: var(--primary);
+}
+
+html body .course-badge,
+html body .badge-grupal,
+html body .badge-principal {
+    background: var(--info-bg);
+    color: var(--info-text);
+}
+
+html body .icon-blue {
+    background: var(--primary-light);
+    color: var(--primary);
+}
+
+html body .icon-green {
+    background: var(--success-bg);
+    color: var(--success-text);
+}
+
+html body .icon-orange {
+    background: var(--warning-bg);
+    color: var(--warning-text);
+}
+
+html body .icon-red {
+    background: var(--danger-bg);
+    color: var(--danger-text);
+}
+
+/* --- Tablas en módulos de Preceptor, Directivo, Tutor y Alumno --- */
+html body .alertas-table th,
+html body .reemplazos-table th,
+html body .report-table th,
+html body .retiros-table th,
+html body .alumnos-table th,
+html body table th {
+    background: var(--surface-alt);
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+}
+
+html body .alertas-table td,
+html body .reemplazos-table td,
+html body .report-table td,
+html body .retiros-table td,
+html body .alumnos-table td,
+html body table td {
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+}
+
+/* --- Divisores y Tabs --- */
+html body .tabs-header,
+html body .form-section h3,
+html body .alerts-panel-card h2,
+html body .list-card h2,
+html body .filters-card h2,
+html body .report-card h2,
+html body .form-card h2,
+html body .table-card h2,
+html body .compose-card h2,
+html body .card h2,
+html body .card-action-indicator,
+html body .schedules-list {
+    border-color: var(--border);
+}
+
+html body .tab-btn {
+    color: var(--muted);
+    background: transparent;
+}
+
+html body .tab-btn:hover {
+    color: var(--text);
+    background: transparent;
+}
+
+html body .tab-btn.active {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+}
+
+/* --- Botones en módulos secundarios --- */
+html body .btn-guardar,
+html body .btn-filter,
+html body .btn-send,
+html body .btn-save-asistencia,
+html body .btn-confirm,
+html body .btn-primary,
+html body .btn-enviar,
+html body .quick-action-btn {
+    background: var(--primary);
+    color: #FFFFFF;
+    border-radius: var(--radius-sm);
+    box-shadow: none;
+}
+
+html body .btn-guardar:hover,
+html body .btn-filter:hover,
+html body .btn-send:hover,
+html body .btn-save-asistencia:hover,
+html body .btn-confirm:hover,
+html body .btn-primary:hover,
+html body .btn-enviar:hover {
+    background: var(--primary-hover);
+    color: #FFFFFF;
+}
+
+html body .btn-print {
+    background: var(--dark);
+    color: #FFFFFF;
+    border-radius: var(--radius-sm);
+    box-shadow: none;
+}
+
+html body .btn-print:hover {
+    background: var(--dark-hover);
+}
+
+html body .btn-volver,
+html body .btn-cancel {
+    background: var(--surface-alt);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+html body .btn-volver:hover,
+html body .btn-cancel:hover {
+    background: var(--border);
+}
+
+/* --- Mensajería y conversaciones (Todos los roles) --- */
+html body .chat-message.own,
+html body .chat-msg.own,
+html body .mensaje-propio .mensaje-contenido,
+html body .msg-sent .msg-bubble {
+    background: var(--primary-light);
+    color: var(--text);
+    border: 1px solid var(--primary-border);
+}
+
+html body .chat-message.other,
+html body .chat-msg.other,
+html body .mensaje-otro .mensaje-contenido,
+html body .msg-received .msg-bubble {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+}
+
+html body .bg-group-bubble {
+    background: var(--warning-bg) !important;
+    border-color: rgba(217, 119, 6, 0.35) !important;
+    color: var(--text) !important;
+}
+
+html body .regla-banner,
+html body .info-footer {
+    background: var(--info-bg);
+    border: 1px solid var(--primary-border);
+    color: var(--info-text);
+    border-radius: var(--radius-sm);
+}
+
+html body .info-footer p {
+    color: var(--info-text);
+}
+
+html body .alerta {
+    background: var(--warning-bg);
+    border: 1px solid rgba(217, 119, 6, 0.35);
+    color: var(--text);
+}
+
+html body .conversacion-cerrada,
+html body .conversation-closed {
+    background: var(--danger-bg);
+    border: 1px solid rgba(220, 38, 38, 0.35);
+    color: var(--danger-text);
+}
+
+/* --- Badges semánticos en ambos modos --- */
+html body .badge-ok,
+html body .badge-act,
+html body .badge-taken,
+html body .badge-activo,
+html body .badge-ree,
+html body .status-notified {
+    background: var(--success-bg);
+    color: var(--success-text);
+}
+
+html body .badge-risk,
+html body .badge-inactivo,
+html body .badge-aus,
+html body .badge-pendiente {
+    background: var(--danger-bg);
+    color: var(--danger-text);
+}
+
+html body .badge-reemplazo,
+html body .badge-reemplazo-sm,
+html body .status-pending {
+    background: var(--warning-bg);
+    color: var(--warning-text);
+}
+
+html body .badge-fin,
+html body .badge-notificada,
+html body .status-inactive {
+    background: var(--surface-alt);
+    color: var(--muted);
+    border: 1px solid var(--border);
+}
+
+/* --- Barra inferior móvil de Preceptor --- */
+html body .bottom-nav {
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+}
+
+html body .bottom-nav a {
+    color: var(--muted);
+}
+
+html body .bottom-nav a.active {
+    color: var(--primary);
+}
+
+/* --- Inputs y selects dentro de tarjetas secundarias --- */
+html body .form-group input,
+html body .form-group select,
+html body .form-group textarea,
+html body .filter-group input,
+html body .filter-group select,
+html body .control-select select,
+html body .control-date input,
+html body .control-search input,
+html body .selector-box select,
+html body .respuesta textarea {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+html[data-theme="dark"] body .form-group input,
+html[data-theme="dark"] body .form-group select,
+html[data-theme="dark"] body .form-group textarea,
+html[data-theme="dark"] body .filter-group input,
+html[data-theme="dark"] body .filter-group select,
+html[data-theme="dark"] body .control-select select,
+html[data-theme="dark"] body .control-date input,
+html[data-theme="dark"] body .control-search input,
+html[data-theme="dark"] body .selector-box select,
+html[data-theme="dark"] body .respuesta textarea {
+    background: var(--surface-alt);
+    color: var(--text);
+    border-color: var(--border);
+}
+
+/* --- Ajustes finos en Modo Oscuro para contraste y legibilidad --- */
+html[data-theme="dark"] .btn-status:hover:not(.active) {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme="dark"] .chat-list::-webkit-scrollbar-track {
+    background: var(--surface-alt);
+}
+
+html[data-theme="dark"] .chat-list::-webkit-scrollbar-thumb {
+    background: #334155;
+}
+
+html[data-theme="dark"] .next-hour-time {
+    border-right-color: var(--border);
+}
+
+html[data-theme="dark"] .alert-badge {
+    background: var(--surface);
+    color: var(--text-secondary);
+}
+
+html[data-theme="dark"] .action-btn-circle {
+    background: var(--primary);
+    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
+}
+
+html[data-theme="dark"] .action-btn-circle:hover {
+    background: var(--primary-hover);
+}
+
+html[data-theme="dark"] .btn-print {
+    background: #1E293B;
+    border: 1px solid var(--border);
+}
+
+html[data-theme="dark"] .btn-print:hover {
+    background: #334155;
+}
+
+/* Rescate de estilos inline hardcodeados en PHP cuando está activo Modo Oscuro */
+html[data-theme="dark"] [style*="color:#111"],
+html[data-theme="dark"] [style*="color: #111"],
+html[data-theme="dark"] [style*="color:#333"],
+html[data-theme="dark"] [style*="color: #333"] {
+    color: var(--text) !important;
+}
+
+html[data-theme="dark"] [style*="color:#666"],
+html[data-theme="dark"] [style*="color: #666"],
+html[data-theme="dark"] [style*="color:#777"],
+html[data-theme="dark"] [style*="color: #777"],
+html[data-theme="dark"] [style*="color:#888"],
+html[data-theme="dark"] [style*="color: #888"] {
+    color: var(--muted) !important;
+}
+
+html[data-theme="dark"] [style*="color:#0067B8"],
+html[data-theme="dark"] [style*="color: #0067B8"] {
+    color: #A5B4FC !important;
+}
+
+html[data-theme="dark"] [style*="color:#b45309"],
+html[data-theme="dark"] [style*="color: #b45309"] {
+    color: #FCD34D !important;
+}
+
+html[data-theme="dark"] [style*="color:#008750"],
+html[data-theme="dark"] [style*="color: #008750"] {
+    color: #86EFAC !important;
+}
+
+html[data-theme="dark"] [style*="color:#BE292F"],
+html[data-theme="dark"] [style*="color: #BE292F"] {
+    color: #FCA5A5 !important;
+}
+
+html[data-theme="dark"] [style*="color:#F26900"],
+html[data-theme="dark"] [style*="color: #F26900"] {
+    color: #FCD34D !important;
+}
+
+/* En modo claro también modernizamos el viejo azul #0067B8 inline a índigo TuTienda */
+html:not([data-theme="dark"]) [style*="color:#0067B8"],
+html:not([data-theme="dark"]) [style*="color: #0067B8"] {
+    color: var(--primary) !important;
+}
+
+@media print {
+    html[data-theme="dark"],
+    html[data-theme="dark"] body {
+        background: #FFFFFF !important;
+        color: #000000 !important;
+    }
+
+    html body .card,
+    html body .report-card,
+    html body table,
+    html body th,
+    html body td {
+        background: #FFFFFF !important;
+        color: #000000 !important;
+        box-shadow: none !important;
+    }
+}

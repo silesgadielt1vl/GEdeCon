@@ -1,0 +1,34 @@
+Usuarios de la demo:
+
+1. Usuario: admin (Administrador)
+Contraseña: 123456
+
+2. Usuario: ENZO_91231 (Directivo)
+Contraseña: 123
+
+3. Usuario: Gadigol (Directivo)
+Contraseña: gastax
+
+4. Usuario: Martin (Preceptor)
+Contraseña: tincho
+
+5. Usuario: Messi (Profesor)
+Contraseña: Messi
+
+6. Usuario: Lautaro (Alumno)
+Contraseña: toro
+---------------------------------------------------
+Roles:
+
+1 Administrador
+
+2 Directivo
+
+3 Preceptor
+
+4 Alumno
+  Estudiante
+
+5 Tutor
+
+6 Profesor

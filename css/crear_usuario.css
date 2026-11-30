@@ -1,0 +1,22 @@
+/* Formulario de Crear / Editar Usuario — unificado con css/style.css */
+
+.form-box {
+    background: var(--white);
+    padding: 26px;
+    border-radius: var(--radius-lg);
+    border: 1px solid #E9EEF5;
+    max-width: 640px;
+    margin-top: 12px;
+    box-shadow: var(--shadow-card);
+}
+
+.form-box label {
+    margin-top: 4px;
+}
+
+.form-box .btn,
+.form-box .btn-secondary {
+    height: 42px;
+    min-height: 42px;
+    margin: 0;
+}

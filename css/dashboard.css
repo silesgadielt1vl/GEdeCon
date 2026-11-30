@@ -1,0 +1,36 @@
+/* Paneles de inicio (Directivo y Admin) — unificado con css/style.css */
+
+.quick-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 14px;
+    flex-wrap: wrap;
+}
+
+.quick-action-btn {
+    background: var(--primary);
+    color: var(--white);
+    padding: 11px 20px;
+    border-radius: var(--radius-sm);
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s ease;
+}
+
+.quick-action-btn:hover {
+    background: var(--primary-dark);
+}
+
+@media (max-width: 600px) {
+    .quick-actions {
+        flex-direction: column;
+    }
+
+    .quick-action-btn {
+        width: 100%;
+    }
+}

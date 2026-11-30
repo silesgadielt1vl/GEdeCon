@@ -1,0 +1,32 @@
+# GEdeCon - Configuración Apache (XAMPP Local y Hosting Compartido)
+
+Options -Indexes
+
+<IfModule mod_mime.c>
+    AddType application/manifest+json .webmanifest .json
+    AddType application/javascript .js
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    <Files "service-worker.js">
+        Header set Cache-Control "no-cache, no-store, must-revalidate"
+        Header set Service-Worker-Allowed "./"
+    </Files>
+    <Files "manifest.json">
+        Header set Cache-Control "no-cache"
+    </Files>
+</IfModule>
+
+# Proteger archivos sensibles y scripts auxiliares de desarrollo en hosting
+<FilesMatch "(^config(\.local)?\.php$|^hash\.php$|^prueba\.php$|^generate-icons\.php$|^instalar_bd\.php$|\.sql$|\.md$|\.txt$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

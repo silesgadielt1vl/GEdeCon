@@ -1,0 +1,305 @@
+<?php
+require_once("../auth.php");
+require_once("../conexion.php");
+require_once("../includes/asistencia_helper.php");
+require_once("../includes/auditoria_helper.php");
+require_once("../includes/notificaciones_helper.php");
+
+protegerRol(["Preceptor"]);
+
+$preceptor_id = (int)$_SESSION['usuario_id'];
+$cursos_preceptor = obtenerCursosDePreceptor($conn, $preceptor_id);
+$curso_ids = array_map(fn($c) => (int)$c['id'], $cursos_preceptor);
+
+$mensaje = "";
+$tipo_mensaje = "";
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion_certificado'])) {
+    if (!verificarCsrf()) {
+        $mensaje = "Token de seguridad inválido. Volvé a intentarlo.";
+        $tipo_mensaje = "error";
+    } elseif (count($curso_ids) === 0) {
+        $mensaje = "No tenés cursos asignados.";
+        $tipo_mensaje = "error";
+    } else {
+        $cert_id = (int)($_POST['certificado_id'] ?? 0);
+        $accion = $_POST['accion_certificado'] === 'aprobar' ? 'aprobar' : 'rechazar';
+        $motivo_rechazo = trim($_POST['motivo_rechazo'] ?? '');
+
+        $placeholders = implode(',', array_fill(0, count($curso_ids), '?'));
+        $types = 'i' . str_repeat('i', count($curso_ids));
+        $params = array_merge([$cert_id], $curso_ids);
+
+        $stmtCheck = mysqli_prepare(
+            $conn,
+            "SELECT c.id, c.asistencia_id, c.alumno_id, c.estado, c.presentado_por_usuario_id,
+                    a.fecha AS fecha_falta, al.usuario_id AS alumno_usuario_id
+             FROM certificados c
+             INNER JOIN asistencias a ON a.id = c.asistencia_id
+             INNER JOIN alumnos al ON al.id = c.alumno_id
+             INNER JOIN alumno_curso ac ON ac.alumno_id = al.id AND ac.es_actual = 1
+             WHERE c.id = ?
+               AND ac.curso_id IN ($placeholders)
+             LIMIT 1"
+        );
+        $cert = null;
+        if ($stmtCheck) {
+            mysqli_stmt_bind_param($stmtCheck, $types, ...$params);
+            mysqli_stmt_execute($stmtCheck);
+            $rCh = mysqli_stmt_get_result($stmtCheck);
+            $cert = $rCh ? mysqli_fetch_assoc($rCh) : null;
+            mysqli_stmt_close($stmtCheck);
+        }
+
+        if (!$cert) {
+            $mensaje = "El certificado no existe o no pertenece a tus cursos a cargo.";
+            $tipo_mensaje = "error";
+        } elseif ($cert['estado'] !== 'Pendiente') {
+            $mensaje = "Este certificado ya fue procesado anteriormente.";
+            $tipo_mensaje = "error";
+        } elseif ($accion === 'rechazar' && $motivo_rechazo === '') {
+            $mensaje = "Debés indicar un motivo para rechazar el certificado.";
+            $tipo_mensaje = "error";
+        } else {
+            mysqli_begin_transaction($conn);
+            try {
+                if ($accion === 'aprobar') {
+                    $stmtUpC = mysqli_prepare(
+                        $conn,
+                        "UPDATE certificados
+                         SET estado = 'Aprobado', validado_por_usuario_id = ?, fecha_validacion = NOW(), motivo_rechazo = NULL
+                         WHERE id = ?"
+                    );
+                    mysqli_stmt_bind_param($stmtUpC, "ii", $preceptor_id, $cert_id);
+                    mysqli_stmt_execute($stmtUpC);
+                    mysqli_stmt_close($stmtUpC);
+
+                    $stmtUpA = mysqli_prepare(
+                        $conn,
+                        "UPDATE asistencias
+                         SET justificada = 1, certificado_id = ?
+                         WHERE id = ?"
+                    );
+                    $asistId = (int)$cert['asistencia_id'];
+                    mysqli_stmt_bind_param($stmtUpA, "ii", $cert_id, $asistId);
+                    mysqli_stmt_execute($stmtUpA);
+                    mysqli_stmt_close($stmtUpA);
+
+                    $anioFalta = (int)date('Y', strtotime($cert['fecha_falta']));
+                    $nuevoAcumulado = sincronizarBloqueoPorFaltas($conn, (int)$cert['alumno_id'], $anioFalta);
+
+                    registrarAuditoria(
+                        $conn,
+                        'APROBAR_CERTIFICADO',
+                        'certificados',
+                        $cert_id,
+                        "Certificado #$cert_id aprobado. Asistencia #$asistId justificada. Nuevo acumulado anual: " . number_format($nuevoAcumulado, 2)
+                    );
+
+                    $fechaFmt = date('d/m/Y', strtotime($cert['fecha_falta']));
+                    $msgNotif = "Tu certificado para la inasistencia del $fechaFmt fue aprobado y la falta quedó justificada.";
+                    crearNotificacion($conn, (int)$cert['alumno_usuario_id'], 'CERTIFICADO', 'Certificado aprobado', $msgNotif, '../alumno/certificados.php');
+                    notificarTutoresDeAlumno($conn, (int)$cert['alumno_id'], 'CERTIFICADO', 'Certificado aprobado', $msgNotif, '../tutor/certificados.php');
+
+                    mysqli_commit($conn);
+                    $mensaje = "Certificado aprobado, falta justificada y acumulado recalculado (" . number_format($nuevoAcumulado, 2) . " faltas injustificadas).";
+                    $tipo_mensaje = "success";
+                } else {
+                    $stmtUpC = mysqli_prepare(
+                        $conn,
+                        "UPDATE certificados
+                         SET estado = 'Rechazado', validado_por_usuario_id = ?, fecha_validacion = NOW(), motivo_rechazo = ?
+                         WHERE id = ?"
+                    );
+                    mysqli_stmt_bind_param($stmtUpC, "isi", $preceptor_id, $motivo_rechazo, $cert_id);
+                    mysqli_stmt_execute($stmtUpC);
+                    mysqli_stmt_close($stmtUpC);
+
+                    registrarAuditoria(
+                        $conn,
+                        'RECHAZAR_CERTIFICADO',
+                        'certificados',
+                        $cert_id,
+                        "Certificado #$cert_id rechazado. Motivo: $motivo_rechazo"
+                    );
+
+                    $fechaFmt = date('d/m/Y', strtotime($cert['fecha_falta']));
+                    $msgNotif = "El certificado del $fechaFmt fue rechazado. Motivo: $motivo_rechazo";
+                    crearNotificacion($conn, (int)$cert['alumno_usuario_id'], 'CERTIFICADO', 'Certificado rechazado', $msgNotif, '../alumno/certificados.php');
+                    notificarTutoresDeAlumno($conn, (int)$cert['alumno_id'], 'CERTIFICADO', 'Certificado rechazado', $msgNotif, '../tutor/certificados.php');
+
+                    mysqli_commit($conn);
+                    $mensaje = "Certificado rechazado y notificado correctamente.";
+                    $tipo_mensaje = "success";
+                }
+            } catch (Throwable $e) {
+                mysqli_rollback($conn);
+                $mensaje = "No se pudo procesar la validación del certificado.";
+                $tipo_mensaje = "error";
+            }
+        }
+    }
+}
+
+$filtro_estado = $_GET['estado'] ?? 'Pendiente';
+if (!in_array($filtro_estado, ['Todos', 'Pendiente', 'Aprobado', 'Rechazado'], true)) {
+    $filtro_estado = 'Pendiente';
+}
+
+$certificados = [];
+if (count($curso_ids) > 0) {
+    $placeholders = implode(',', array_fill(0, count($curso_ids), '?'));
+    $sql = "
+        SELECT c.id, c.archivo_nombre, c.estado, c.observaciones, c.motivo_rechazo, c.fecha_presentacion, c.fecha_validacion,
+               a.fecha AS fecha_falta, a.estado AS estado_falta, a.valor_falta,
+               m.nombre AS materia,
+               al.legajo, u.nombre AS alumno_nombre, u.apellido AS alumno_apellido,
+               cur.anio, cur.division,
+               up.nombre AS pres_nombre, up.apellido AS pres_apellido
+        FROM certificados c
+        INNER JOIN asistencias a ON a.id = c.asistencia_id
+        INNER JOIN alumnos al ON al.id = c.alumno_id
+        INNER JOIN usuarios u ON u.id = al.usuario_id
+        INNER JOIN alumno_curso ac ON ac.alumno_id = al.id AND ac.es_actual = 1
+        INNER JOIN cursos cur ON cur.id = ac.curso_id
+        INNER JOIN usuarios up ON up.id = c.presentado_por_usuario_id
+        LEFT JOIN curso_materia cm ON cm.id = a.curso_materia_id
+        LEFT JOIN materias m ON m.id = cm.materia_id
+        WHERE ac.curso_id IN ($placeholders)
+    ";
+    $types = str_repeat('i', count($curso_ids));
+    $params = $curso_ids;
+
+    if ($filtro_estado !== 'Todos') {
+        $sql .= " AND c.estado = ? ";
+        $types .= 's';
+        $params[] = $filtro_estado;
+    }
+    $sql .= " ORDER BY (c.estado = 'Pendiente') DESC, c.fecha_presentacion DESC";
+
+    $stmtList = mysqli_prepare($conn, $sql);
+    if ($stmtList) {
+        mysqli_stmt_bind_param($stmtList, $types, ...$params);
+        mysqli_stmt_execute($stmtList);
+        $rL = mysqli_stmt_get_result($stmtList);
+        while ($rL && ($row = mysqli_fetch_assoc($rL))) {
+            $certificados[] = $row;
+        }
+        mysqli_stmt_close($stmtList);
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <?php include("../includes/pwa-meta.php"); ?>
+    <title>Validación de Certificados - GEdeCon</title>
+    <link rel="stylesheet" href="../css/style.css?v=20261130">
+</head>
+<body>
+<div class="container">
+    <?php include("../includes/sidebar_preceptor.php"); ?>
+
+    <div class="main">
+        <div class="page-header">
+            <h1>Validación de Certificados</h1>
+            <p>Revisá los certificados presentados por alumnos y tutores de tus cursos, aprobá justificaciones o rechazá con motivo.</p>
+        </div>
+
+        <?php if ($mensaje !== ""): ?>
+            <div class="<?php echo $tipo_mensaje === 'success' ? 'alert-success' : 'alert-error'; ?>">
+                <?php echo htmlspecialchars($mensaje, ENT_QUOTES, 'UTF-8'); ?>
+            </div>
+        <?php endif; ?>
+
+        <div class="filter-box">
+            <form method="GET" class="filter-grid">
+                <div>
+                    <label for="estado">Filtrar por estado</label>
+                    <select id="estado" name="estado" onchange="this.form.submit()">
+                        <?php foreach (['Pendiente', 'Aprobado', 'Rechazado', 'Todos'] as $est): ?>
+                            <option value="<?php echo $est; ?>" <?php echo $filtro_estado === $est ? 'selected' : ''; ?>>
+                                <?php echo $est; ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </form>
+        </div>
+
+        <div class="card">
+            <h2>Certificados (<?php echo count($certificados); ?>)</h2>
+            <?php if (count($certificados) === 0): ?>
+                <p>No hay certificados para el filtro seleccionado.</p>
+            <?php else: ?>
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Alumno / Curso</th>
+                                <th>Inasistencia</th>
+                                <th>Archivo</th>
+                                <th>Presentado por</th>
+                                <th>Estado</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($certificados as $c):
+                                $badgeClass = $c['estado'] === 'Aprobado' ? 'badge-ok' : ($c['estado'] === 'Rechazado' ? 'badge-risk' : 'badge-reemplazo');
+                            ?>
+                                <tr>
+                                    <td>
+                                        <strong><?php echo htmlspecialchars($c['alumno_apellido'] . ', ' . $c['alumno_nombre'], ENT_QUOTES, 'UTF-8'); ?></strong><br>
+                                        <span class="cell-subtext"><?php echo (int)$c['anio'] . '° ' . (int)$c['division'] . 'ª · Leg. ' . htmlspecialchars($c['legajo'], ENT_QUOTES, 'UTF-8'); ?></span>
+                                    </td>
+                                    <td>
+                                        <?php echo date('d/m/Y', strtotime($c['fecha_falta'])); ?><br>
+                                        <span class="cell-subtext"><?php echo htmlspecialchars(($c['materia'] ?? 'Materia') . ' · ' . $c['estado_falta'] . ' (' . number_format((float)$c['valor_falta'], 2) . ')', ENT_QUOTES, 'UTF-8'); ?></span>
+                                    </td>
+                                    <td>
+                                        <a href="../api/ver_certificado.php?id=<?php echo (int)$c['id']; ?>" target="_blank" rel="noopener" class="btn-small">Ver archivo</a>
+                                        <?php if (!empty($c['observaciones'])): ?>
+                                            <div class="cell-subtext"><?php echo htmlspecialchars($c['observaciones'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <?php echo htmlspecialchars($c['pres_apellido'] . ', ' . $c['pres_nombre'], ENT_QUOTES, 'UTF-8'); ?><br>
+                                        <span class="cell-subtext"><?php echo date('d/m/Y H:i', strtotime($c['fecha_presentacion'])); ?></span>
+                                    </td>
+                                    <td>
+                                        <span class="<?php echo $badgeClass; ?>"><?php echo htmlspecialchars($c['estado'], ENT_QUOTES, 'UTF-8'); ?></span>
+                                        <?php if ($c['estado'] === 'Rechazado' && !empty($c['motivo_rechazo'])): ?>
+                                            <div class="cell-subtext"><?php echo htmlspecialchars($c['motivo_rechazo'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <?php if ($c['estado'] === 'Pendiente'): ?>
+                                            <form method="POST" style="display:inline-block; margin-bottom:6px;">
+                                                <?php echo csrfField(); ?>
+                                                <input type="hidden" name="certificado_id" value="<?php echo (int)$c['id']; ?>">
+                                                <button type="submit" name="accion_certificado" value="aprobar" class="btn-small" style="background:var(--success);">Aprobar</button>
+                                            </form>
+                                            <form method="POST" style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                                                <?php echo csrfField(); ?>
+                                                <input type="hidden" name="certificado_id" value="<?php echo (int)$c['id']; ?>">
+                                                <input type="text" name="motivo_rechazo" placeholder="Motivo del rechazo..." required style="min-height:32px; padding:5px 8px; margin-bottom:0; width:170px; font-size:12px;">
+                                                <button type="submit" name="accion_certificado" value="rechazar" class="btn-small btn-danger">Rechazar</button>
+                                            </form>
+                                        <?php else: ?>
+                                            <span class="cell-subtext">Validado <?php echo $c['fecha_validacion'] ? date('d/m/Y H:i', strtotime($c['fecha_validacion'])) : ''; ?></span>
+                                        <?php endif; ?>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+        </div>
+    </div>
+</div>
+</body>
+</html>

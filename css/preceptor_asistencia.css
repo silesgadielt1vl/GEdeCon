@@ -1,0 +1,425 @@
+/* CSS para Toma de Asistencia de Preceptor */
+
+.back-nav {
+    margin-bottom: 16px;
+}
+
+.btn-back {
+    display: inline-flex;
+    align-items: center;
+    color: var(--primary);
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.btn-back:hover {
+    text-decoration: underline;
+}
+
+/* Cabecera de materia */
+.materia-header-card {
+    background: var(--white);
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+@media (min-width: 768px) {
+    .materia-header-card {
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+    }
+}
+
+.materia-info-primary h1 {
+    font-size: 22px;
+    font-weight: 700;
+    color: #111;
+    margin-bottom: 4px;
+}
+
+.materia-curso {
+    color: var(--gray-dark);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.materia-info-secondary {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+}
+
+@media (min-width: 768px) {
+    .materia-info-secondary {
+        align-items: flex-end;
+    }
+}
+
+.materia-date {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--primary);
+}
+
+.materia-time {
+    font-size: 13px;
+    color: var(--gray-dark);
+}
+
+/* Caja de alerta/notificación */
+.alert-box {
+    padding: 12px 16px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.alert-success {
+    background: rgba(0, 135, 80, 0.1);
+    color: var(--green);
+    border: 1px solid rgba(0, 135, 80, 0.2);
+}
+
+.alert-error {
+    background: rgba(190, 41, 47, 0.1);
+    color: var(--red);
+    border: 1px solid rgba(190, 41, 47, 0.2);
+}
+
+/* Panel de controles */
+.panel-controles {
+    padding: 16px 20px;
+    margin-bottom: 20px;
+}
+
+.controles-asistencia {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+@media (min-width: 768px) {
+    .controles-asistencia {
+        flex-direction: row;
+        align-items: center;
+    }
+}
+
+.control-select,
+.control-date,
+.control-search {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+}
+
+.control-select select,
+.control-date input,
+.control-search input {
+    padding: 10px 12px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-size: 14px;
+    font-family: inherit;
+    background: var(--white);
+    margin-bottom: 0;
+}
+
+/* Grid de resumen de asistencia en tiempo real */
+.resumen-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+@media (min-width: 768px) {
+    .resumen-grid {
+        grid-template-columns: repeat(4, 1fr);
+    }
+}
+
+.resumen-card {
+    background: var(--white);
+    border-radius: 12px;
+    padding: 16px;
+    text-align: center;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-top: 4px solid;
+}
+
+.res-presente { border-top-color: var(--green); }
+.res-tarde { border-top-color: var(--orange); }
+.res-ausente-p { border-top-color: var(--primary); }
+.res-ausente { border-top-color: var(--red); }
+
+.res-count {
+    font-size: 24px;
+    font-weight: 700;
+    color: #111;
+    margin-bottom: 2px;
+}
+
+.res-label {
+    font-size: 12px;
+    color: var(--gray-dark);
+    font-weight: 600;
+}
+
+/* Tabla de alumnos */
+.list-alumnos-card {
+    padding: 0;
+    overflow: hidden;
+    margin-bottom: 20px;
+}
+
+.table-container {
+    overflow-x: auto;
+}
+
+.alumnos-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.alumnos-table th {
+    background: var(--gray-light);
+    padding: 14px 20px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--gray-dark);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.alumnos-table td {
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--gray-light);
+    font-size: 14px;
+    vertical-align: middle;
+}
+
+.cell-legajo {
+    font-family: monospace;
+    font-size: 13px;
+    color: var(--gray-dark);
+    width: 100px;
+}
+
+.cell-nombre {
+    color: #111;
+}
+
+.actions-header {
+    text-align: center;
+    width: 220px;
+}
+
+.cell-actions {
+    text-align: center;
+}
+
+/* Botones grupales de estado */
+.btn-group-asistencia {
+    display: inline-flex;
+    gap: 8px;
+    background: var(--gray-light);
+    padding: 4px;
+    border-radius: 20px;
+}
+
+.btn-status {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--gray-dark);
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    padding: 0;
+}
+
+/* Colores activos */
+.btn-status.status-presente.active {
+    background: var(--green);
+    color: var(--white);
+}
+
+.btn-status.status-tarde.active {
+    background: var(--orange);
+    color: var(--white);
+}
+
+.btn-status.status-ausente-p.active {
+    background: var(--primary);
+    color: var(--white);
+}
+
+.btn-status.status-ausente.active {
+    background: var(--red);
+    color: var(--white);
+}
+
+/* Estilos de botones hover para guiar al usuario */
+.btn-status:hover:not(.active) {
+    background: rgba(0, 0, 0, 0.05);
+}
+
+.empty-table {
+    text-align: center;
+    color: var(--gray-dark);
+    padding: 30px !important;
+}
+
+/* Contenedor de envío del formulario */
+.form-submit-container {
+    text-align: right;
+    margin-bottom: 40px;
+}
+
+.btn-save-asistencia {
+    width: auto;
+    display: inline-block;
+    padding: 14px 28px;
+    background: var(--primary);
+    color: var(--white);
+    font-size: 16px;
+    font-weight: 700;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgba(0, 103, 184, 0.2);
+    transition: background 0.2s ease;
+}
+
+.btn-save-asistencia:hover {
+    background: #00508f;
+}
+
+/* --- MODAL DE CONFIRMACIÓN --- */
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 2000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.modal-overlay.active {
+    display: flex;
+}
+
+.modal-card {
+    background: var(--white);
+    border-radius: 12px;
+    padding: 24px;
+    max-width: 450px;
+    width: 100%;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+    animation: scaleUp 0.2s ease;
+}
+
+@keyframes scaleUp {
+    from { transform: scale(0.95); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+}
+
+.modal-card h3 {
+    font-size: 18px;
+    font-weight: 700;
+    color: #111;
+    margin-bottom: 8px;
+}
+
+.modal-card p {
+    font-size: 14px;
+    color: var(--gray-dark);
+    margin-bottom: 16px;
+    line-height: 1.5;
+}
+
+.modal-summary {
+    background: var(--gray-light);
+    border-radius: 8px;
+    padding: 16px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.summary-item {
+    display: flex;
+    align-items: center;
+    font-size: 13px;
+    color: #444;
+}
+
+.sum-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 8px;
+}
+
+.modal-actions {
+    display: flex;
+    gap: 12px;
+    justify-content: flex-end;
+}
+
+.modal-btn {
+    padding: 10px 18px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    width: auto;
+}
+
+.btn-cancel {
+    background: #e0e0e0;
+    color: #333;
+}
+
+.btn-cancel:hover {
+    background: #d5d5d5;
+}
+
+.btn-confirm {
+    background: var(--primary);
+    color: var(--white);
+}
+
+.btn-confirm:hover {
+    background: #00508f;
+}
