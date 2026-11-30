@@ -16,6 +16,10 @@ $curso_ids = array_map(fn($c) => (int)$c['id'], $cursos_preceptor);
 
 // Procesar registro de retiro anticipado
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['registrar_retiro'])) {
+    if (!verificarCsrf()) {
+        $mensaje_resultado = "Token de seguridad inválido. Volvé a intentarlo.";
+        $tipo_resultado = "error";
+    } else {
     $alumno_id = (int)($_POST['alumno_id'] ?? 0);
     $tutor_id = (int)($_POST['tutor_id'] ?? 0);
     $motivo = trim($_POST['motivo'] ?? '');
@@ -132,6 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['registrar_retiro'])) 
             }
         }
     }
+    }
 }
 
 // Alumnos de los cursos a cargo del preceptor (titular + reemplazos activos)
@@ -235,7 +240,7 @@ if ($stmtHoy) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Registrar Retiros Anticipados</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130">
+    <link rel="stylesheet" href="../css/style.css?v=20261130b">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_retiros.css">
 </head>
@@ -260,6 +265,7 @@ if ($stmtHoy) {
                     <h2>Registrar Retiro</h2>
 
                     <form method="POST" id="formRetiro">
+                        <?php echo csrfField(); ?>
                         <div class="form-group">
                             <label for="alumno_id">Seleccionar Alumno:</label>
                             <select name="alumno_id" id="alumno_id" required onchange="actualizarTutores()">
@@ -307,6 +313,7 @@ if ($stmtHoy) {
                                     <th>Alumno</th>
                                     <th>Retira / Condición</th>
                                     <th>Motivo</th>
+                                    <th>Comprobante</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -330,11 +337,14 @@ if ($stmtHoy) {
                                                 <?php endif; ?>
                                             </td>
                                             <td class="cell-motivo"><?php echo htmlspecialchars($row['motivo'], ENT_QUOTES, 'UTF-8'); ?></td>
+                                            <td>
+                                                <a href="comprobante_retiro.php?id=<?php echo (int)$row['id']; ?>" target="_blank" rel="noopener" class="btn-small">Comprobante</a>
+                                            </td>
                                         </tr>
                                     <?php endforeach; ?>
                                 <?php else: ?>
                                     <tr>
-                                        <td colspan="4" class="empty-table">No se han registrado retiros en el día de hoy.</td>
+                                        <td colspan="5" class="empty-table">No se han registrado retiros en el día de hoy.</td>
                                     </tr>
                                 <?php endif; ?>
                             </tbody>

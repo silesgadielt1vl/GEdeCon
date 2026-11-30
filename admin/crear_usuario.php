@@ -73,7 +73,7 @@ $roles = mysqli_query($conn, "SELECT id, nombre FROM roles ORDER BY id ASC");
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Crear Usuario - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130">
+    <link rel="stylesheet" href="../css/style.css?v=20261130b">
     <link rel="stylesheet" href="../css/crear_usuario.css">
 </head>
 <body>
@@ -94,6 +94,7 @@ $roles = mysqli_query($conn, "SELECT id, nombre FROM roles ORDER BY id ASC");
             <?php endif; ?>
 
             <form method="POST">
+    <?php echo csrfField(); ?>
                 <div class="form-grid">
                     <div class="form-group">
                         <label>Usuario</label>

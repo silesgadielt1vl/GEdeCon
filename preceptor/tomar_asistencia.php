@@ -144,13 +144,17 @@ if ($stmtMC) {
 
 // Regla institucional: solo se puede editar el mes en curso
 $es_mes_editable = esFechaEditableMesActual($fecha);
+$aviso_no_laborable = obtenerAvisoFechaNoLaborable($conn, $fecha);
 
 $mensaje_resultado = "";
 $tipo_resultado = "";
 $alertas_generadas_total = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_asistencia'])) {
-    if (!$es_mes_editable) {
+    if (!verificarCsrf()) {
+        $mensaje_resultado = "Token de seguridad inválido. Volvé a intentarlo.";
+        $tipo_resultado = "error";
+    } elseif (!$es_mes_editable) {
         $mensaje_resultado = "El mes seleccionado ya se encuentra cerrado. Solo se permite registrar o modificar asistencias dentro del mes en curso.";
         $tipo_resultado = "error";
     } else {
@@ -334,7 +338,7 @@ if ($stmtCar) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Registrar Asistencia</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130">
+    <link rel="stylesheet" href="../css/style.css?v=20261130b">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_asistencia.css">
     <style>
@@ -404,6 +408,12 @@ if ($stmtCar) {
                 Si ingresás los minutos de demora, el sistema aplica la regla automáticamente.
             </div>
 
+            <?php if ($aviso_no_laborable !== null): ?>
+                <div class="alert-warning">
+                    <strong>Atención:</strong> <?php echo htmlspecialchars($aviso_no_laborable, ENT_QUOTES, 'UTF-8'); ?>
+                </div>
+            <?php endif; ?>
+
             <?php if (!$es_mes_editable): ?>
                 <div class="alert-warning">
                     <strong>Mes cerrado (solo lectura):</strong> La fecha <?php echo date('d/m/Y', strtotime($fecha)); ?> no corresponde al mes en curso (<?php echo date('m/Y'); ?>). Los registros cerrados no pueden modificarse.
@@ -461,6 +471,12 @@ if ($stmtCar) {
             </div>
 
             <form id="formAsistencia" method="POST">
+                <?php echo csrfField(); ?>
+                <?php if ($es_mes_editable && count($alumnos) > 0): ?>
+                    <div style="display:flex; justify-content:flex-end; margin-bottom:12px;">
+                        <button type="button" id="btnTodosPresentes" class="btn-secondary" style="padding:8px 14px; font-size:0.84rem;">Marcar todos Presentes</button>
+                    </div>
+                <?php endif; ?>
                 <div class="card list-alumnos-card">
                     <div class="table-container">
                         <table class="alumnos-table">
@@ -558,6 +574,8 @@ if ($stmtCar) {
         window.location.href = `tomar_asistencia.php?curso_materia_id=${selectMateria.value}&fecha=${inputFecha.value}`;
     }
 
+    let formDirty = false;
+
     function seleccionarEstadoAlumno(alumnoId, status) {
         const group = document.querySelector(`.btn-group-asistencia[data-alumno-id="${alumnoId}"]`);
         if (!group) return;
@@ -566,8 +584,15 @@ if ($stmtCar) {
         });
         const hiddenInput = document.getElementById(`input-${alumnoId}`);
         if (hiddenInput) hiddenInput.value = status;
+        formDirty = true;
         calcularResumen();
     }
+
+    window.addEventListener('beforeunload', function(e) {
+        if (!formDirty) return;
+        e.preventDefault();
+        e.returnValue = '';
+    });
 
     document.addEventListener('DOMContentLoaded', function() {
         document.querySelectorAll('.btn-status').forEach(btn => {
@@ -631,12 +656,25 @@ if ($stmtCar) {
 
         if (btnModalConfirmar) {
             btnModalConfirmar.addEventListener('click', function() {
+                formDirty = false;
                 const hiddenSubmit = document.createElement('input');
                 hiddenSubmit.type = 'hidden';
                 hiddenSubmit.name = 'guardar_asistencia';
                 hiddenSubmit.value = '1';
                 formAsistencia.appendChild(hiddenSubmit);
                 formAsistencia.submit();
+            });
+        }
+
+        const btnTodosPresentes = document.getElementById('btnTodosPresentes');
+        if (btnTodosPresentes) {
+            btnTodosPresentes.addEventListener('click', function() {
+                document.querySelectorAll('.btn-group-asistencia').forEach(g => {
+                    const aid = g.getAttribute('data-alumno-id');
+                    seleccionarEstadoAlumno(aid, 'Presente');
+                    const minInp = document.getElementById(`min-${aid}`);
+                    if (minInp) minInp.value = '';
+                });
             });
         }
 

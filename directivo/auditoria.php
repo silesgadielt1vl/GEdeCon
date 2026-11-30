@@ -14,11 +14,43 @@ $rolActual = $_SESSION["rol"];
 $usuarioFiltro = (int)($_GET["usuario_id"] ?? 0);
 $tablaFiltro = trim($_GET["tabla"] ?? "");
 $accionFiltro = trim($_GET["accion"] ?? "");
+$pagina = max(1, (int)($_GET["page"] ?? 1));
+$porPagina = 25;
 
+$whereSql = " WHERE 1 = 1 ";
+$parametros = [];
+$tipos = "";
 
-/*
- * Consulta principal
- */
+if ($usuarioFiltro > 0) {
+    $whereSql .= " AND l.usuario_id = ? ";
+    $parametros[] = $usuarioFiltro;
+    $tipos .= "i";
+}
+if ($tablaFiltro !== "") {
+    $whereSql .= " AND l.tabla_afectada = ? ";
+    $parametros[] = $tablaFiltro;
+    $tipos .= "s";
+}
+if ($accionFiltro !== "") {
+    $whereSql .= " AND l.accion LIKE ? ";
+    $parametros[] = "%" . $accionFiltro . "%";
+    $tipos .= "s";
+}
+
+$stmtCount = mysqli_prepare($conn, "SELECT COUNT(*) AS total FROM logs_auditoria l" . $whereSql);
+if ($stmtCount && count($parametros) > 0) {
+    mysqli_stmt_bind_param($stmtCount, $tipos, ...$parametros);
+}
+mysqli_stmt_execute($stmtCount);
+$totalRegistros = (int)(mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCount))['total'] ?? 0);
+mysqli_stmt_close($stmtCount);
+
+$totalPaginas = max(1, (int)ceil($totalRegistros / $porPagina));
+if ($pagina > $totalPaginas) {
+    $pagina = $totalPaginas;
+}
+$offset = ($pagina - 1) * $porPagina;
+
 $sql = "
     SELECT
         l.id,
@@ -36,77 +68,21 @@ $sql = "
         u.apellido,
         r.nombre AS rol
     FROM logs_auditoria l
-    LEFT JOIN usuarios u
-        ON u.id = l.usuario_id
-    LEFT JOIN roles r
-        ON r.id = u.rol_id
-    WHERE 1 = 1
+    LEFT JOIN usuarios u ON u.id = l.usuario_id
+    LEFT JOIN roles r ON r.id = u.rol_id
+    $whereSql
+    ORDER BY l.fecha_hora DESC
+    LIMIT ? OFFSET ?
 ";
 
-$parametros = [];
-$tipos = "";
-
-
-/*
- * Filtro por usuario
- */
-if ($usuarioFiltro > 0) {
-
-    $sql .= " AND l.usuario_id = ? ";
-
-    $parametros[] = $usuarioFiltro;
-    $tipos .= "i";
-}
-
-
-/*
- * Filtro por tabla
- */
-if ($tablaFiltro !== "") {
-
-    $sql .= " AND l.tabla_afectada = ? ";
-
-    $parametros[] = $tablaFiltro;
-    $tipos .= "s";
-}
-
-
-/*
- * Filtro por acción
- */
-if ($accionFiltro !== "") {
-
-    $sql .= " AND l.accion LIKE ? ";
-
-    $accionBusqueda = "%" . $accionFiltro . "%";
-
-    $parametros[] = $accionBusqueda;
-    $tipos .= "s";
-}
-
-
-$sql .= " ORDER BY l.fecha_hora DESC LIMIT 200";
-
-
 $stmt = mysqli_prepare($conn, $sql);
-
 if (!$stmt) {
     die("Error al preparar la consulta de auditoría.");
 }
-
-
-if (count($parametros) > 0) {
-
-    mysqli_stmt_bind_param(
-        $stmt,
-        $tipos,
-        ...$parametros
-    );
-}
-
-
+$paramsPag = array_merge($parametros, [$porPagina, $offset]);
+$tiposPag = $tipos . "ii";
+mysqli_stmt_bind_param($stmt, $tiposPag, ...$paramsPag);
 mysqli_stmt_execute($stmt);
-
 $resultado = mysqli_stmt_get_result($stmt);
 
 
@@ -161,7 +137,7 @@ $tablas = mysqli_query(
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130"
+        href="../css/style.css?v=20261130b"
     >
 
     <link
@@ -576,6 +552,25 @@ $tablas = mysqli_query(
             </table>
 
         </div>
+
+        <?php if ($totalPaginas > 1): ?>
+            <div class="ged-pagination">
+                <span>Página <?php echo $pagina; ?> de <?php echo $totalPaginas; ?> (<?php echo $totalRegistros; ?> eventos)</span>
+                <div class="ged-pagination-links">
+                    <?php
+                    $mkAudUrl = fn($p) => '?' . http_build_query(['usuario_id' => $usuarioFiltro, 'tabla' => $tablaFiltro, 'accion' => $accionFiltro, 'page' => $p]);
+                    if ($pagina > 1): ?>
+                        <a class="ged-page-btn" href="<?php echo htmlspecialchars($mkAudUrl($pagina - 1), ENT_QUOTES, 'UTF-8'); ?>">← Anterior</a>
+                    <?php endif;
+                    for ($p = max(1, $pagina - 2); $p <= min($totalPaginas, $pagina + 2); $p++): ?>
+                        <a class="ged-page-btn <?php echo $p === $pagina ? 'active' : ''; ?>" href="<?php echo htmlspecialchars($mkAudUrl($p), ENT_QUOTES, 'UTF-8'); ?>"><?php echo $p; ?></a>
+                    <?php endfor;
+                    if ($pagina < $totalPaginas): ?>
+                        <a class="ged-page-btn" href="<?php echo htmlspecialchars($mkAudUrl($pagina + 1), ENT_QUOTES, 'UTF-8'); ?>">Siguiente →</a>
+                    <?php endif; ?>
+                </div>
+            </div>
+        <?php endif; ?>
 
 
     </div>

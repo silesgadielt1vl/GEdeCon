@@ -123,7 +123,7 @@ function contarCertificadosPendientes($conn = null, ?int $preceptorId = null): i
     return (int)($row['total'] ?? 0);
 }
 
-function obtenerNotificacionesRecientes(mysqli $conn, int $usuarioId, int $limite = 5): array
+function obtenerNotificacionesRecientes(mysqli $conn, int $usuarioId, int $limite = 8): array
 {
     $lista = [];
     $stmt = @mysqli_prepare(
@@ -145,4 +145,36 @@ function obtenerNotificacionesRecientes(mysqli $conn, int $usuarioId, int $limit
     }
     mysqli_stmt_close($stmt);
     return $lista;
+}
+
+function contarNotificacionesNoLeidas(mysqli $conn, int $usuarioId): int
+{
+    $stmt = @mysqli_prepare(
+        $conn,
+        "SELECT COUNT(*) AS total FROM notificaciones WHERE usuario_id = ? AND leida = 0"
+    );
+    if (!$stmt) {
+        return 0;
+    }
+    mysqli_stmt_bind_param($stmt, "i", $usuarioId);
+    mysqli_stmt_execute($stmt);
+    $res = mysqli_stmt_get_result($stmt);
+    $row = $res ? mysqli_fetch_assoc($res) : null;
+    mysqli_stmt_close($stmt);
+    return (int)($row['total'] ?? 0);
+}
+
+function marcarNotificacionesLeidas(mysqli $conn, int $usuarioId): bool
+{
+    $stmt = @mysqli_prepare(
+        $conn,
+        "UPDATE notificaciones SET leida = 1 WHERE usuario_id = ? AND leida = 0"
+    );
+    if (!$stmt) {
+        return false;
+    }
+    mysqli_stmt_bind_param($stmt, "i", $usuarioId);
+    $ok = @mysqli_stmt_execute($stmt);
+    mysqli_stmt_close($stmt);
+    return (bool)$ok;
 }

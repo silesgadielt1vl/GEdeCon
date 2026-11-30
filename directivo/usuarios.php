@@ -17,121 +17,65 @@ $rolActual = $_SESSION["rol"];
 $busqueda = trim($_GET["buscar"] ?? "");
 $filtroRol = trim($_GET["rol"] ?? "");
 $filtroEstado = trim($_GET["estado"] ?? "");
+$pagina = max(1, (int)($_GET["page"] ?? 1));
+$porPagina = 25;
 
-
-/*
- * Consulta principal.
- *
- * Usamos una consulta preparada porque los filtros vienen
- * directamente desde el usuario.
- */
-$sql = "
-    SELECT
-        u.id,
-        u.username,
-        u.email,
-        u.nombre,
-        u.apellido,
-        u.dni,
-        u.activo,
-        r.nombre AS rol
-    FROM usuarios u
-    INNER JOIN roles r
-        ON u.rol_id = r.id
-    WHERE 1 = 1
-";
-
+$whereSql = " WHERE 1 = 1 ";
 $parametros = [];
 $tipos = "";
 
-
-/*
- * Filtro de búsqueda.
- *
- * Permite buscar por:
- * - usuario
- * - nombre
- * - apellido
- * - DNI
- */
 if ($busqueda !== "") {
-
-    $sql .= "
-        AND (
-            u.username LIKE ?
-            OR u.nombre LIKE ?
-            OR u.apellido LIKE ?
-            OR u.dni LIKE ?
-        )
-    ";
-
+    $whereSql .= " AND (u.username LIKE ? OR u.nombre LIKE ? OR u.apellido LIKE ? OR u.dni LIKE ?) ";
     $textoBusqueda = "%" . $busqueda . "%";
-
-    $parametros[] = $textoBusqueda;
-    $parametros[] = $textoBusqueda;
-    $parametros[] = $textoBusqueda;
-    $parametros[] = $textoBusqueda;
-
+    array_push($parametros, $textoBusqueda, $textoBusqueda, $textoBusqueda, $textoBusqueda);
     $tipos .= "ssss";
 }
-
-
-/*
- * Filtro por rol.
- */
 if ($filtroRol !== "") {
-
-    $sql .= " AND r.nombre = ? ";
-
+    $whereSql .= " AND r.nombre = ? ";
     $parametros[] = $filtroRol;
-
     $tipos .= "s";
 }
-
-
-/*
- * Filtro por estado.
- */
-if ($filtroEstado !== "") {
-
-    $sql .= " AND u.activo = ? ";
-
-    $estado = (int)$filtroEstado;
-
-    $parametros[] = $estado;
-
-    $tipos .= "i";
+if ($filtroEstado === "1") {
+    $whereSql .= " AND u.activo = 1 AND u.estado_cuenta = 'activo' ";
+} elseif ($filtroEstado === "0") {
+    $whereSql .= " AND u.activo = 0 AND u.estado_cuenta <> 'bloqueado' ";
+} elseif ($filtroEstado === "bloqueado") {
+    $whereSql .= " AND u.estado_cuenta = 'bloqueado' ";
 }
 
+$stmtCount = mysqli_prepare($conn, "SELECT COUNT(*) AS total FROM usuarios u INNER JOIN roles r ON u.rol_id = r.id" . $whereSql);
+if ($stmtCount && count($parametros) > 0) {
+    mysqli_stmt_bind_param($stmtCount, $tipos, ...$parametros);
+}
+mysqli_stmt_execute($stmtCount);
+$totalRegistros = (int)(mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCount))["total"] ?? 0);
+mysqli_stmt_close($stmtCount);
 
-$sql .= " ORDER BY u.id DESC";
+$totalPaginas = max(1, (int)ceil($totalRegistros / $porPagina));
+if ($pagina > $totalPaginas) {
+    $pagina = $totalPaginas;
+}
+$offset = ($pagina - 1) * $porPagina;
 
+$sql = "
+    SELECT
+        u.id, u.username, u.email, u.nombre, u.apellido, u.dni, u.activo, u.estado_cuenta,
+        r.nombre AS rol
+    FROM usuarios u
+    INNER JOIN roles r ON u.rol_id = r.id
+    $whereSql
+    ORDER BY u.id DESC
+    LIMIT ? OFFSET ?
+";
 
-/*
- * Preparar consulta.
- */
 $stmt = mysqli_prepare($conn, $sql);
-
 if (!$stmt) {
     die("Error al preparar la consulta.");
 }
-
-
-/*
- * Asociar parámetros solamente si existen.
- */
-if (count($parametros) > 0) {
-
-    mysqli_stmt_bind_param(
-        $stmt,
-        $tipos,
-        ...$parametros
-    );
-}
-
-
+$paramsPag = array_merge($parametros, [$porPagina, $offset]);
+$tiposPag = $tipos . "ii";
+mysqli_stmt_bind_param($stmt, $tiposPag, ...$paramsPag);
 mysqli_stmt_execute($stmt);
-
 $resultado = mysqli_stmt_get_result($stmt);
 
 
@@ -191,7 +135,7 @@ if (isset($_GET["ok"])) {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130"
+        href="../css/style.css?v=20261130b"
     >
 
     <link
@@ -365,6 +309,17 @@ if (isset($_GET["ok"])) {
                             </option>
 
                             <option
+                                value="bloqueado"
+                                <?php
+                                if ($filtroEstado === "bloqueado") {
+                                    echo "selected";
+                                }
+                                ?>
+                            >
+                                Bloqueados (28 faltas)
+                            </option>
+
+                            <option
                                 value="0"
                                 <?php
                                 if ($filtroEstado === "0") {
@@ -372,7 +327,7 @@ if (isset($_GET["ok"])) {
                                 }
                                 ?>
                             >
-                                Inactivos
+                                Inactivos / Baja
                             </option>
 
                         </select>
@@ -541,18 +496,12 @@ if (isset($_GET["ok"])) {
 
                             <td>
 
-                                <?php if ($usuario["activo"]): ?>
-
-                                    <span class="badge-activo">
-                                        Activo
-                                    </span>
-
+                                <?php if (($usuario["estado_cuenta"] ?? "") === "bloqueado"): ?>
+                                    <span class="badge-inactivo">Bloqueado</span>
+                                <?php elseif ($usuario["activo"]): ?>
+                                    <span class="badge-activo">Activo</span>
                                 <?php else: ?>
-
-                                    <span class="badge-inactivo">
-                                        Inactivo
-                                    </span>
-
+                                    <span class="badge-inactivo">Inactivo</span>
                                 <?php endif; ?>
 
                             </td>
@@ -594,30 +543,18 @@ if (isset($_GET["ok"])) {
 
                                 ?>
 
-                                    <?php if ($usuario["activo"]): ?>
-
-                                        <a
-                                            href="cambiar_estado_usuario.php?id=<?php
-                                            echo (int)$usuario["id"];
-                                            ?>&estado=0"
-                                            class="btn-small btn-danger"
-                                            onclick="return confirm('¿Desactivar este usuario?');"
-                                        >
-                                            Desactivar
-                                        </a>
-
-                                    <?php else: ?>
-
-                                        <a
-                                            href="cambiar_estado_usuario.php?id=<?php
-                                            echo (int)$usuario["id"];
-                                            ?>&estado=1"
-                                            class="btn-small"
-                                        >
-                                            Activar
-                                        </a>
-
-                                    <?php endif; ?>
+                                    <form method="POST" action="cambiar_estado_usuario.php" style="display:inline;" onsubmit="return confirm('<?php echo $usuario["activo"] ? '¿Desactivar este usuario?' : '¿Activar / desbloquear este usuario?'; ?>');">
+                                        <?php echo csrfField(); ?>
+                                        <input type="hidden" name="id" value="<?php echo (int)$usuario["id"]; ?>">
+                                        <input type="hidden" name="estado" value="<?php echo $usuario["activo"] ? '0' : '1'; ?>">
+                                        <?php if ($usuario["activo"]): ?>
+                                            <button type="submit" class="btn-small btn-danger">Desactivar</button>
+                                        <?php elseif (($usuario["estado_cuenta"] ?? "") === "bloqueado"): ?>
+                                            <button type="submit" class="btn-small" style="background:var(--success);">Desbloquear</button>
+                                        <?php else: ?>
+                                            <button type="submit" class="btn-small">Activar</button>
+                                        <?php endif; ?>
+                                    </form>
 
                                 <?php endif; ?>
 
@@ -658,6 +595,25 @@ if (isset($_GET["ok"])) {
             </table>
 
         </div>
+
+        <?php if ($totalPaginas > 1): ?>
+            <div class="ged-pagination">
+                <span>Página <?php echo $pagina; ?> de <?php echo $totalPaginas; ?> (<?php echo $totalRegistros; ?> usuarios)</span>
+                <div class="ged-pagination-links">
+                    <?php
+                    $mkUserUrl = fn($p) => '?' . http_build_query(['buscar' => $busqueda, 'rol' => $filtroRol, 'estado' => $filtroEstado, 'page' => $p]);
+                    if ($pagina > 1): ?>
+                        <a class="ged-page-btn" href="<?php echo htmlspecialchars($mkUserUrl($pagina - 1), ENT_QUOTES, 'UTF-8'); ?>">← Anterior</a>
+                    <?php endif;
+                    for ($p = max(1, $pagina - 2); $p <= min($totalPaginas, $pagina + 2); $p++): ?>
+                        <a class="ged-page-btn <?php echo $p === $pagina ? 'active' : ''; ?>" href="<?php echo htmlspecialchars($mkUserUrl($p), ENT_QUOTES, 'UTF-8'); ?>"><?php echo $p; ?></a>
+                    <?php endfor;
+                    if ($pagina < $totalPaginas): ?>
+                        <a class="ged-page-btn" href="<?php echo htmlspecialchars($mkUserUrl($pagina + 1), ENT_QUOTES, 'UTF-8'); ?>">Siguiente →</a>
+                    <?php endif; ?>
+                </div>
+            </div>
+        <?php endif; ?>
 
 
     </div>

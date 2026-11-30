@@ -30,6 +30,13 @@ function verificarSesion(): void
         header('Location: ../index.php');
         exit;
     }
+
+    // Protección CSRF automática para toda petición POST autenticada
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !verificarCsrf()) {
+        http_response_code(403);
+        echo 'Solicitud rechazada: token de seguridad CSRF inválido o expirado. Volvé atrás y recargá la página.';
+        exit;
+    }
 }
 
 function protegerRol(array $rolesPermitidos): void

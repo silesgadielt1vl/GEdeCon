@@ -149,7 +149,7 @@ mysqli_stmt_close($stmt);
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130"
+        href="../css/style.css?v=20261130b"
     >
 
     <style>

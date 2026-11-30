@@ -115,7 +115,7 @@ foreach ($cursos_preceptor as $cp) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Inicio - Preceptor | GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130">
+    <link rel="stylesheet" href="../css/style.css?v=20261130b">
     <link rel="stylesheet" href="../css/preceptor.css">
 </head>
 <body>

@@ -176,4 +176,22 @@
       }
     });
   });
+
+  // 4. Indicador de conexión en tiempo real (PWA Online / Offline)
+  document.addEventListener('DOMContentLoaded', () => {
+    const banner = document.createElement('div');
+    banner.id = 'ged-offline-banner';
+    banner.className = 'ged-offline-banner hide-on-print';
+    banner.setAttribute('role', 'status');
+    banner.textContent = 'Sin conexión a la red — Verificá tu Wi-Fi antes de guardar cambios.';
+    document.body.appendChild(banner);
+
+    function syncOnlineState() {
+      banner.classList.toggle('visible', !navigator.onLine);
+    }
+
+    window.addEventListener('online', syncOnlineState);
+    window.addEventListener('offline', syncOnlineState);
+    syncOnlineState();
+  });
 })();

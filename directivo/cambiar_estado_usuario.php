@@ -9,8 +9,19 @@ protegerRol(["Administrador", "Directivo"]);
 $rolActual = $_SESSION["rol"];
 $destinoUsuarios = ($rolActual === "Administrador") ? "../admin/usuarios.php" : "usuarios.php";
 
-$id = isset($_GET["id"]) ? (int)$_GET["id"] : 0;
-$estado = isset($_GET["estado"]) ? (int)$_GET["estado"] : -1;
+if ($_SERVER["REQUEST_METHOD"] !== "POST") {
+    http_response_code(405);
+    header("Location: " . $destinoUsuarios);
+    exit;
+}
+
+if (!verificarCsrf()) {
+    header("Location: " . $destinoUsuarios . "?err=dependencias&motivo=" . urlencode("Token de seguridad inválido. Volvé a intentarlo."));
+    exit;
+}
+
+$id = isset($_POST["id"]) ? (int)$_POST["id"] : 0;
+$estado = isset($_POST["estado"]) ? (int)$_POST["estado"] : -1;
 
 if ($id <= 0 || !in_array($estado, [0, 1], true)) {
     header("Location: " . $destinoUsuarios);

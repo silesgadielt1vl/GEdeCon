@@ -292,7 +292,7 @@ if ($rolActual === "Administrador") {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130"
+        href="../css/style.css?v=20261130b"
     >
 
     <link
@@ -348,6 +348,7 @@ if ($rolActual === "Administrador") {
 
 
             <form method="POST">
+    <?php echo csrfField(); ?>
 
 
                 <label>Usuario</label>

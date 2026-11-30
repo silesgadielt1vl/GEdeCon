@@ -7,36 +7,55 @@ protegerRol(["Administrador"]);
 $busqueda = trim($_GET["buscar"] ?? "");
 $filtroRol = trim($_GET["rol"] ?? "");
 $filtroEstado = trim($_GET["estado"] ?? "");
+$pagina = max(1, (int)($_GET["page"] ?? 1));
+$porPagina = 25;
 
-$sql = "SELECT u.id, u.username, u.nombre, u.apellido, u.email, u.dni, u.activo, u.estado_cuenta, r.nombre AS rol
-        FROM usuarios u
-        INNER JOIN roles r ON u.rol_id = r.id
-        WHERE 1 = 1";
+$where = " WHERE 1 = 1";
 $params = [];
 $types = "";
 
 if ($busqueda !== "") {
-    $sql .= " AND (u.username LIKE ? OR u.nombre LIKE ? OR u.apellido LIKE ? OR u.dni LIKE ?)";
+    $where .= " AND (u.username LIKE ? OR u.nombre LIKE ? OR u.apellido LIKE ? OR u.dni LIKE ?)";
     $like = "%" . $busqueda . "%";
     array_push($params, $like, $like, $like, $like);
     $types .= "ssss";
 }
 if ($filtroRol !== "") {
-    $sql .= " AND r.nombre = ?";
+    $where .= " AND r.nombre = ?";
     $params[] = $filtroRol;
     $types .= "s";
 }
-if ($filtroEstado !== "") {
-    $sql .= " AND u.activo = ?";
-    $params[] = (int)$filtroEstado;
-    $types .= "i";
+if ($filtroEstado === "1") {
+    $where .= " AND u.activo = 1 AND u.estado_cuenta = 'activo'";
+} elseif ($filtroEstado === "0") {
+    $where .= " AND u.activo = 0 AND u.estado_cuenta <> 'bloqueado'";
+} elseif ($filtroEstado === "bloqueado") {
+    $where .= " AND u.estado_cuenta = 'bloqueado'";
 }
-$sql .= " ORDER BY u.id DESC";
 
-$stmt = mysqli_prepare($conn, $sql);
-if ($stmt && count($params) > 0) {
-    mysqli_stmt_bind_param($stmt, $types, ...$params);
+// Conteo total para paginación
+$sqlCount = "SELECT COUNT(*) AS total FROM usuarios u INNER JOIN roles r ON u.rol_id = r.id" . $where;
+$stmtC = mysqli_prepare($conn, $sqlCount);
+if ($stmtC && count($params) > 0) {
+    mysqli_stmt_bind_param($stmtC, $types, ...$params);
 }
+mysqli_stmt_execute($stmtC);
+$totalRegistros = (int)(mysqli_fetch_assoc(mysqli_stmt_get_result($stmtC))['total'] ?? 0);
+mysqli_stmt_close($stmtC);
+
+$totalPaginas = max(1, (int)ceil($totalRegistros / $porPagina));
+if ($pagina > $totalPaginas) {
+    $pagina = $totalPaginas;
+}
+$offset = ($pagina - 1) * $porPagina;
+
+$sql = "SELECT u.id, u.username, u.nombre, u.apellido, u.email, u.dni, u.activo, u.estado_cuenta, r.nombre AS rol
+        FROM usuarios u
+        INNER JOIN roles r ON u.rol_id = r.id" . $where . " ORDER BY u.id DESC LIMIT ? OFFSET ?";
+$stmt = mysqli_prepare($conn, $sql);
+$paramsList = array_merge($params, [$porPagina, $offset]);
+$typesList = $types . "ii";
+mysqli_stmt_bind_param($stmt, $typesList, ...$paramsList);
 mysqli_stmt_execute($stmt);
 $resultado = mysqli_stmt_get_result($stmt);
 
@@ -52,6 +71,10 @@ if (isset($_GET['ok'])) {
 if (isset($_GET['err']) && $_GET['err'] === 'dependencias') {
     $mensajeError = trim($_GET['motivo'] ?? "No se puede dar de baja al usuario porque tiene dependencias activas.");
 }
+
+function buildAdminUsersPageUrl(int $p, string $b, string $r, string $e): string {
+    return '?' . http_build_query(['buscar' => $b, 'rol' => $r, 'estado' => $e, 'page' => $p]);
+}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -60,7 +83,7 @@ if (isset($_GET['err']) && $_GET['err'] === 'dependencias') {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Gestión de Usuarios - Administrador</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130">
+    <link rel="stylesheet" href="../css/style.css?v=20261130b">
     <link rel="stylesheet" href="../css/usuarios.css">
 </head>
 <body>
@@ -71,21 +94,17 @@ if (isset($_GET['err']) && $_GET['err'] === 'dependencias') {
         <div class="page-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
             <div>
                 <h1>Gestión de Usuarios</h1>
-                <p>Administrá todas las cuentas registradas en el sistema.</p>
+                <p>Administrá todas las cuentas registradas en el sistema (<?php echo $totalRegistros; ?> en total).</p>
             </div>
             <a href="crear_usuario.php" class="btn">+ Crear Usuario</a>
         </div>
 
         <?php if ($mensaje !== ""): ?>
-            <div class="alert-success">
-                <?php echo htmlspecialchars($mensaje, ENT_QUOTES, 'UTF-8'); ?>
-            </div>
+            <div class="alert-success"><?php echo htmlspecialchars($mensaje, ENT_QUOTES, 'UTF-8'); ?></div>
         <?php endif; ?>
 
         <?php if ($mensajeError !== ""): ?>
-            <div class="alert-error">
-                <?php echo htmlspecialchars($mensajeError, ENT_QUOTES, 'UTF-8'); ?>
-            </div>
+            <div class="alert-error"><?php echo htmlspecialchars($mensajeError, ENT_QUOTES, 'UTF-8'); ?></div>
         <?php endif; ?>
 
         <div class="filter-box">
@@ -111,7 +130,8 @@ if (isset($_GET['err']) && $_GET['err'] === 'dependencias') {
                         <select name="estado">
                             <option value="">Todos</option>
                             <option value="1" <?php echo $filtroEstado === '1' ? 'selected' : ''; ?>>Activos</option>
-                            <option value="0" <?php echo $filtroEstado === '0' ? 'selected' : ''; ?>>Inactivos</option>
+                            <option value="bloqueado" <?php echo $filtroEstado === 'bloqueado' ? 'selected' : ''; ?>>Bloqueados (28 faltas)</option>
+                            <option value="0" <?php echo $filtroEstado === '0' ? 'selected' : ''; ?>>Inactivos / Baja</option>
                         </select>
                     </div>
                     <div class="filter-buttons">
@@ -164,23 +184,47 @@ if (isset($_GET['err']) && $_GET['err'] === 'dependencias') {
                                 <td style="white-space:nowrap;">
                                     <a href="../directivo/editar_usuario.php?id=<?php echo (int)$usuario['id']; ?>" class="btn-small">Editar</a>
                                     <?php if ((int)$usuario['id'] !== (int)$_SESSION['usuario_id']): ?>
-                                        <?php if ((int)$usuario['activo'] === 1): ?>
-                                            <a href="../directivo/cambiar_estado_usuario.php?id=<?php echo (int)$usuario['id']; ?>&estado=0" class="btn-small btn-danger" onclick="return confirm('¿Desactivar este usuario?');">Desactivar</a>
-                                        <?php else: ?>
-                                            <a href="../directivo/cambiar_estado_usuario.php?id=<?php echo (int)$usuario['id']; ?>&estado=1" class="btn-small">Activar</a>
-                                        <?php endif; ?>
+                                        <form method="POST" action="../directivo/cambiar_estado_usuario.php" style="display:inline;" onsubmit="return confirm('<?php echo (int)$usuario['activo'] === 1 ? '¿Desactivar este usuario?' : '¿Activar / desbloquear este usuario?'; ?>');">
+                                            <?php echo csrfField(); ?>
+                                            <input type="hidden" name="id" value="<?php echo (int)$usuario['id']; ?>">
+                                            <input type="hidden" name="estado" value="<?php echo (int)$usuario['activo'] === 1 ? '0' : '1'; ?>">
+                                            <?php if ((int)$usuario['activo'] === 1): ?>
+                                                <button type="submit" class="btn-small btn-danger">Desactivar</button>
+                                            <?php elseif (($usuario['estado_cuenta'] ?? '') === 'bloqueado'): ?>
+                                                <button type="submit" class="btn-small" style="background:var(--success);">Desbloquear</button>
+                                            <?php else: ?>
+                                                <button type="submit" class="btn-small">Activar</button>
+                                            <?php endif; ?>
+                                        </form>
                                     <?php endif; ?>
                                 </td>
                             </tr>
                         <?php endwhile; ?>
                     <?php else: ?>
                         <tr>
-                            <td colspan="9" style="text-align:center; color:#64748B; padding:24px;">No se encontraron usuarios con esos filtros.</td>
+                            <td colspan="9" style="text-align:center; padding:24px;">No se encontraron usuarios con esos filtros.</td>
                         </tr>
                     <?php endif; ?>
                 </tbody>
             </table>
         </div>
+
+        <?php if ($totalPaginas > 1): ?>
+            <div class="ged-pagination">
+                <span>Página <?php echo $pagina; ?> de <?php echo $totalPaginas; ?> (<?php echo $totalRegistros; ?> registros)</span>
+                <div class="ged-pagination-links">
+                    <?php if ($pagina > 1): ?>
+                        <a class="ged-page-btn" href="<?php echo htmlspecialchars(buildAdminUsersPageUrl($pagina - 1, $busqueda, $filtroRol, $filtroEstado), ENT_QUOTES, 'UTF-8'); ?>">← Anterior</a>
+                    <?php endif; ?>
+                    <?php for ($p = max(1, $pagina - 2); $p <= min($totalPaginas, $pagina + 2); $p++): ?>
+                        <a class="ged-page-btn <?php echo $p === $pagina ? 'active' : ''; ?>" href="<?php echo htmlspecialchars(buildAdminUsersPageUrl($p, $busqueda, $filtroRol, $filtroEstado), ENT_QUOTES, 'UTF-8'); ?>"><?php echo $p; ?></a>
+                    <?php endfor; ?>
+                    <?php if ($pagina < $totalPaginas): ?>
+                        <a class="ged-page-btn" href="<?php echo htmlspecialchars(buildAdminUsersPageUrl($pagina + 1, $busqueda, $filtroRol, $filtroEstado), ENT_QUOTES, 'UTF-8'); ?>">Siguiente →</a>
+                    <?php endif; ?>
+                </div>
+            </div>
+        <?php endif; ?>
     </div>
 </div>
 </body>

@@ -185,7 +185,7 @@ if ($stmt) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Mensajes - Tutor | GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130">
+    <link rel="stylesheet" href="../css/style.css?v=20261130b">
     <style>
         .mensajes-layout { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; align-items: start; }
         .conversaciones { display: flex; flex-direction: column; gap: 12px; }
@@ -258,6 +258,7 @@ if ($stmt) {
             <div class="card">
                 <h2 style="margin-bottom:14px; font-size:18px;">Escribir a la Institución</h2>
                 <form method="POST">
+    <?php echo csrfField(); ?>
                     <label>Destinatario (Preceptor / Directivo)</label>
                     <select name="destinatario_id" required>
                         <option value="">Seleccionar destinatario...</option>

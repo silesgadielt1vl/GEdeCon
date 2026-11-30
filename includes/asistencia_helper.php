@@ -6,8 +6,9 @@
 
 require_once __DIR__ . '/auditoria_helper.php';
 require_once __DIR__ . '/notificaciones_helper.php';
+require_once __DIR__ . '/mail_helper.php';
 
-function calcularValorFalta(string $estado): float
+function calcularValorFalta(string $estado, bool $esMediaJornada = false): float
 {
     switch ($estado) {
         case 'Llegada Tarde':
@@ -15,11 +16,41 @@ function calcularValorFalta(string $estado): float
         case 'Ausente con Presente':
             return 0.50;
         case 'Ausente':
-            return 1.00;
+            return $esMediaJornada ? 0.50 : 1.00;
         case 'Presente':
         default:
             return 0.00;
     }
+}
+
+/**
+ * Verifica si una fecha es feriado registrado en `dias_no_laborables` o fin de semana.
+ */
+function obtenerAvisoFechaNoLaborable(mysqli $conn, string $fecha): ?string
+{
+    $ts = strtotime($fecha);
+    if ($ts === false) {
+        return null;
+    }
+
+    $stmt = @mysqli_prepare($conn, "SELECT descripcion FROM dias_no_laborables WHERE fecha = ? LIMIT 1");
+    if ($stmt) {
+        mysqli_stmt_bind_param($stmt, "s", $fecha);
+        mysqli_stmt_execute($stmt);
+        $res = mysqli_stmt_get_result($stmt);
+        $row = $res ? mysqli_fetch_assoc($res) : null;
+        mysqli_stmt_close($stmt);
+        if ($row) {
+            return "Feriado / Día no laborable: " . $row['descripcion'];
+        }
+    }
+
+    $diaSemana = (int)date('N', $ts);
+    if ($diaSemana >= 6) {
+        return "La fecha seleccionada corresponde a un fin de semana (" . ($diaSemana === 6 ? 'Sábado' : 'Domingo') . ").";
+    }
+
+    return null;
 }
 
 function resolverEstadoPorDemora(string $estadoSolicitado, ?int $minutosTarde): string
@@ -267,7 +298,7 @@ function notificarTutoresDeAlumno(mysqli $conn, int $alumnoId, string $tipo, str
 {
     $stmt = @mysqli_prepare(
         $conn,
-        "SELECT t.usuario_id
+        "SELECT t.usuario_id, u.email
          FROM alumno_tutor at
          INNER JOIN tutores t ON t.id = at.tutor_id
          INNER JOIN usuarios u ON u.id = t.usuario_id AND u.activo = 1
@@ -281,6 +312,9 @@ function notificarTutoresDeAlumno(mysqli $conn, int $alumnoId, string $tipo, str
     $res = mysqli_stmt_get_result($stmt);
     while ($res && ($row = mysqli_fetch_assoc($res))) {
         crearNotificacion($conn, (int)$row['usuario_id'], $tipo, $titulo, $mensaje, $url);
+        if (!empty($row['email'])) {
+            enviarCorreoNotificacion((string)$row['email'], "GEdeCon: $titulo", $mensaje);
+        }
     }
     mysqli_stmt_close($stmt);
 }

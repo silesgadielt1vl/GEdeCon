@@ -392,7 +392,7 @@ $resultadoConversaciones = mysqli_stmt_get_result($stmt);
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130"
+        href="../css/style.css?v=20261130b"
     >
 
 </head>
@@ -457,6 +457,7 @@ $resultadoConversaciones = mysqli_stmt_get_result($stmt);
 
 
             <form method="POST">
+    <?php echo csrfField(); ?>
 
 
                 <div class="form-group">

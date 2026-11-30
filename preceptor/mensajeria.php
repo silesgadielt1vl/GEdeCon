@@ -304,7 +304,7 @@ if ($stmtUsr) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Mensajería</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130">
+    <link rel="stylesheet" href="../css/style.css?v=20261130b">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_mensajeria.css">
     <style>
@@ -446,6 +446,7 @@ if ($stmtUsr) {
                     <h2>Enviar Mensaje Nuevo</h2>
 
                     <form method="POST" id="formMensaje">
+    <?php echo csrfField(); ?>
                         <div class="form-group-radio">
                             <label>Canal / Tipo de Destinatario:</label>
                             <div class="radio-options">

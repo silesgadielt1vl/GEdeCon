@@ -103,7 +103,7 @@ mysqli_stmt_close($stmtMsgs);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Conversación - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130">
+    <link rel="stylesheet" href="../css/style.css?v=20261130b">
     <style>
         .chat-wrap { max-width: 900px; }
         .chat-box { display: flex; flex-direction: column; gap: 12px; margin: 20px 0; }
@@ -160,6 +160,7 @@ mysqli_stmt_close($stmtMsgs);
                 <div class="card">
                     <h3 style="margin-bottom:10px;">Responder</h3>
                     <form method="POST">
+    <?php echo csrfField(); ?>
                         <textarea name="contenido" rows="4" placeholder="Escribí tu respuesta..." required></textarea>
                         <button type="submit" name="enviar_respuesta" class="btn">Enviar respuesta</button>
                     </form>

@@ -196,7 +196,7 @@ if (count($curso_ids) > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Alertas de Telecomunicados</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130">
+    <link rel="stylesheet" href="../css/style.css?v=20261130b">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_alertas.css">
 </head>
@@ -266,6 +266,7 @@ if (count($curso_ids) > 0) {
                                                 </div>
                                             <?php else: ?>
                                                 <form method="POST" style="display:inline;">
+    <?php echo csrfField(); ?>
                                                     <input type="hidden" name="alerta_id" value="<?php echo (int)$row['id']; ?>">
                                                     <button type="submit" name="notificar_alerta" class="btn" style="padding:6px 12px; font-size:12px;">
                                                         Notificar a Tutor

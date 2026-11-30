@@ -1,5 +1,5 @@
 // Service Worker para GEdeCon PWA (compatible con subcarpetas y hosting)
-const CACHE_NAME = 'gedecon-static-v3';
+const CACHE_NAME = 'gedecon-static-v4';
 
 // Solo recursos estáticos seguros (NUNCA cachear endpoints PHP con sesión ni logout.php)
 const STATIC_ASSETS = [

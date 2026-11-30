@@ -39,11 +39,13 @@ if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) {
 }
 
 $editable = esFechaEditableMesActual($fecha);
+$avisoNoLaborable = obtenerAvisoFechaNoLaborable($conn, $fecha);
 $mensaje = "";
 $tipo_mensaje = "";
 
 $materiaActual = $cm_id > 0 ? $materiasPorId[$cm_id] : null;
 $curso_id = $materiaActual ? (int)$materiaActual['curso_id'] : 0;
+$esDobleJornada = ($materiaActual && ($materiaActual['turno'] ?? '') === 'Doble Jornada');
 
 $alumnos = [];
 $alumnosValidos = [];
@@ -80,6 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_asistencia'])
     } else {
         $estadosPost = $_POST['estado'] ?? [];
         $minutosPost = $_POST['minutos'] ?? [];
+        $mediaPost = $_POST['media_jornada'] ?? [];
         $horaIngreso = date('H:i:s');
         $guardados = 0;
         $alertasGeneradas = 0;
@@ -87,12 +90,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_asistencia'])
         $stmtUp = mysqli_prepare(
             $conn,
             "INSERT INTO asistencias
-                (alumno_id, curso_id, curso_materia_id, fecha, hora_catedra, hora_ingreso, estado, valor_falta, minutos_tarde, registrado_por_usuario_id)
-             VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
+                (alumno_id, curso_id, curso_materia_id, fecha, hora_catedra, hora_ingreso, estado, valor_falta, es_media_jornada, minutos_tarde, registrado_por_usuario_id)
+             VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                 hora_ingreso = VALUES(hora_ingreso),
                 estado = VALUES(estado),
                 valor_falta = VALUES(valor_falta),
+                es_media_jornada = VALUES(es_media_jornada),
                 minutos_tarde = VALUES(minutos_tarde),
                 registrado_por_usuario_id = VALUES(registrado_por_usuario_id),
                 fecha_registro = CURRENT_TIMESTAMP"
@@ -109,12 +113,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_asistencia'])
             }
             $minRaw = isset($minutosPost[$aid]) && $minutosPost[$aid] !== '' ? max(0, (int)$minutosPost[$aid]) : null;
             $estadoFinal = resolverEstadoPorDemora($estadoReq, $minRaw);
-            $valorFalta = calcularValorFalta($estadoFinal);
+            $esMedia = ($esDobleJornada && !empty($mediaPost[$aid]) && $estadoFinal === 'Ausente') ? 1 : 0;
+            $valorFalta = calcularValorFalta($estadoFinal, $esMedia === 1);
             $horaReal = ($estadoFinal === 'Ausente') ? null : $horaIngreso;
 
             mysqli_stmt_bind_param(
                 $stmtUp,
-                "iiisssdii",
+                "iiisssdiii",
                 $aid,
                 $curso_id,
                 $cm_id,
@@ -122,6 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_asistencia'])
                 $horaReal,
                 $estadoFinal,
                 $valorFalta,
+                $esMedia,
                 $minRaw,
                 $usuario_id
             );
@@ -150,7 +156,7 @@ $asistenciasPrevias = [];
 if ($cm_id > 0) {
     $stmtPrev = mysqli_prepare(
         $conn,
-        "SELECT alumno_id, estado, minutos_tarde
+        "SELECT alumno_id, estado, minutos_tarde, es_media_jornada
          FROM asistencias
          WHERE curso_materia_id = ? AND fecha = ?"
     );
@@ -170,7 +176,7 @@ if ($cm_id > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Tomar Asistencia - Directivo - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130">
+    <link rel="stylesheet" href="../css/style.css?v=20261130b">
 </head>
 <body>
 <div class="container">
@@ -179,13 +185,17 @@ if ($cm_id > 0) {
     <div class="main">
         <div class="page-header">
             <h1>Tomar Asistencia por Materia</h1>
-            <p>Registro institucional habilitado para Dirección (regla de 15 minutos, alertas 10/20/28 y auditoría automática).</p>
+            <p>Registro institucional habilitado para Dirección (regla de 15 minutos, alertas 10/20/28<?php echo $esDobleJornada ? ', media jornada 0,50' : ''; ?> y auditoría automática).</p>
         </div>
 
         <?php if ($mensaje !== ""): ?>
             <div class="<?php echo $tipo_mensaje === 'success' ? 'alert-success' : 'alert-error'; ?>">
                 <?php echo htmlspecialchars($mensaje, ENT_QUOTES, 'UTF-8'); ?>
             </div>
+        <?php endif; ?>
+
+        <?php if ($avisoNoLaborable !== null): ?>
+            <div class="alert-warning"><?php echo htmlspecialchars($avisoNoLaborable, ENT_QUOTES, 'UTF-8'); ?></div>
         <?php endif; ?>
 
         <?php if (!$editable): ?>
@@ -208,16 +218,25 @@ if ($cm_id > 0) {
                     <label for="fecha">Fecha</label>
                     <input type="date" id="fecha" name="fecha" value="<?php echo htmlspecialchars($fecha, ENT_QUOTES, 'UTF-8'); ?>" onchange="this.form.submit()">
                 </div>
+                <div>
+                    <label for="buscarAlumno">Buscar alumno</label>
+                    <input type="text" id="buscarAlumno" placeholder="Filtrar por nombre o legajo...">
+                </div>
             </form>
         </div>
 
         <?php if ($materiaActual): ?>
             <div class="card">
-                <h2><?php echo htmlspecialchars($materiaActual['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?> — <?php echo (int)$materiaActual['anio'] . '° ' . (int)$materiaActual['division'] . 'ª'; ?></h2>
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+                    <h2 style="margin:0;"><?php echo htmlspecialchars($materiaActual['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?> — <?php echo (int)$materiaActual['anio'] . '° ' . (int)$materiaActual['division'] . 'ª'; ?></h2>
+                    <?php if ($editable && count($alumnos) > 0): ?>
+                        <button type="button" id="btnTodosPresentes" class="btn-secondary" style="padding:8px 14px; font-size:0.84rem;">Marcar todos Presentes</button>
+                    <?php endif; ?>
+                </div>
                 <?php if (count($alumnos) === 0): ?>
                     <p>No hay alumnos activos en este curso.</p>
                 <?php else: ?>
-                    <form method="POST">
+                    <form method="POST" id="formAsistencia">
                         <?php echo csrfField(); ?>
                         <input type="hidden" name="curso_materia_id" value="<?php echo $cm_id; ?>">
                         <input type="hidden" name="fecha" value="<?php echo htmlspecialchars($fecha, ENT_QUOTES, 'UTF-8'); ?>">
@@ -229,6 +248,7 @@ if ($cm_id > 0) {
                                         <th>Alumno</th>
                                         <th>Estado</th>
                                         <th>Minutos demora</th>
+                                        <?php if ($esDobleJornada): ?><th>Media jornada (0,50)</th><?php endif; ?>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -237,20 +257,30 @@ if ($cm_id > 0) {
                                         $prev = $asistenciasPrevias[$aid] ?? null;
                                         $estActual = $prev['estado'] ?? 'Presente';
                                         $minActual = $prev['minutos_tarde'] ?? '';
+                                        $mediaActual = (int)($prev['es_media_jornada'] ?? 0) === 1;
+                                        $searchKey = mb_strtolower($al['apellido'] . ' ' . $al['nombre'] . ' ' . $al['legajo'], 'UTF-8');
                                     ?>
-                                        <tr>
+                                        <tr class="fila-alumno" data-search="<?php echo htmlspecialchars($searchKey, ENT_QUOTES, 'UTF-8'); ?>">
                                             <td><?php echo htmlspecialchars($al['legajo'], ENT_QUOTES, 'UTF-8'); ?></td>
                                             <td><strong><?php echo htmlspecialchars($al['apellido'] . ', ' . $al['nombre'], ENT_QUOTES, 'UTF-8'); ?></strong></td>
                                             <td>
-                                                <select name="estado[<?php echo $aid; ?>]" <?php echo !$editable ? 'disabled' : ''; ?> style="margin-bottom:0; max-width:230px;">
+                                                <select class="select-estado" name="estado[<?php echo $aid; ?>]" <?php echo !$editable ? 'disabled' : ''; ?> style="margin-bottom:0; max-width:230px;">
                                                     <?php foreach (['Presente', 'Llegada Tarde', 'Ausente con Presente', 'Ausente'] as $op): ?>
                                                         <option value="<?php echo $op; ?>" <?php echo $estActual === $op ? 'selected' : ''; ?>><?php echo $op; ?></option>
                                                     <?php endforeach; ?>
                                                 </select>
                                             </td>
                                             <td>
-                                                <input type="number" name="minutos[<?php echo $aid; ?>]" min="0" max="180" value="<?php echo htmlspecialchars((string)$minActual, ENT_QUOTES, 'UTF-8'); ?>" placeholder="0" <?php echo !$editable ? 'disabled' : ''; ?> style="margin-bottom:0; max-width:110px;">
+                                                <input class="input-min" type="number" name="minutos[<?php echo $aid; ?>]" min="0" max="180" value="<?php echo htmlspecialchars((string)$minActual, ENT_QUOTES, 'UTF-8'); ?>" placeholder="0" <?php echo !$editable ? 'disabled' : ''; ?> style="margin-bottom:0; max-width:110px;">
                                             </td>
+                                            <?php if ($esDobleJornada): ?>
+                                                <td>
+                                                    <label style="display:inline-flex; align-items:center; gap:6px; margin:0; font-weight:500;">
+                                                        <input type="checkbox" name="media_jornada[<?php echo $aid; ?>]" value="1" <?php echo $mediaActual ? 'checked' : ''; ?> <?php echo !$editable ? 'disabled' : ''; ?>>
+                                                        0,50 falta
+                                                    </label>
+                                                </td>
+                                            <?php endif; ?>
                                         </tr>
                                     <?php endforeach; ?>
                                 </tbody>
@@ -263,5 +293,38 @@ if ($cm_id > 0) {
         <?php endif; ?>
     </div>
 </div>
+<script>
+(function () {
+    var dirty = false;
+    var form = document.getElementById('formAsistencia');
+    if (form) {
+        form.addEventListener('change', function () { dirty = true; });
+        form.addEventListener('submit', function () { dirty = false; });
+        window.addEventListener('beforeunload', function (e) {
+            if (!dirty) return;
+            e.preventDefault();
+            e.returnValue = '';
+        });
+    }
+    var btnTodos = document.getElementById('btnTodosPresentes');
+    if (btnTodos) {
+        btnTodos.addEventListener('click', function () {
+            document.querySelectorAll('.select-estado').forEach(function (s) { s.value = 'Presente'; });
+            document.querySelectorAll('.input-min').forEach(function (i) { i.value = ''; });
+            dirty = true;
+        });
+    }
+    var buscador = document.getElementById('buscarAlumno');
+    if (buscador) {
+        buscador.addEventListener('input', function () {
+            var q = buscador.value.trim().toLowerCase();
+            document.querySelectorAll('.fila-alumno').forEach(function (tr) {
+                var hay = (tr.getAttribute('data-search') || '').indexOf(q) !== -1;
+                tr.style.display = hay ? '' : 'none';
+            });
+        });
+    }
+})();
+</script>
 </body>
 </html>

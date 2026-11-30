@@ -652,7 +652,7 @@ $resultado_cursos = mysqli_query(
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130"
+        href="../css/style.css?v=20261130b"
     >
 
     <link
@@ -694,6 +694,7 @@ $resultado_cursos = mysqli_query(
 
 
         <form method="POST">
+    <?php echo csrfField(); ?>
 
             <div class="form-section">
 

@@ -285,6 +285,27 @@ if ($_SERVER["REQUEST_METHOD"] === "GET" && isset($_GET["generar"])) {
 
 
 /*
+ * Exportación CSV compatible con Excel (UTF-8 con BOM)
+ */
+if (isset($_GET["export"]) && $_GET["export"] === "csv" && $resultado) {
+    $fname = "reporte_" . preg_replace('/[^a-zA-Z0-9_-]/', '_', $tipo) . "_" . date("Ymd") . ".csv";
+    header("Content-Type: text/csv; charset=utf-8");
+    header("Content-Disposition: attachment; filename=\"" . $fname . "\"");
+    echo "\xEF\xBB\xBF";
+    $out = fopen("php://output", "w");
+    $primera = true;
+    while ($fila = mysqli_fetch_assoc($resultado)) {
+        if ($primera) {
+            fputcsv($out, array_keys($fila), ";");
+            $primera = false;
+        }
+        fputcsv($out, array_values($fila), ";");
+    }
+    fclose($out);
+    exit;
+}
+
+/*
  * Sidebar según el rol.
  */
 if ($rolActual === "Administrador") {
@@ -316,7 +337,7 @@ if ($rolActual === "Administrador") {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130"
+        href="../css/style.css?v=20261130b"
     >
 
 </head>
@@ -480,14 +501,10 @@ if ($rolActual === "Administrador") {
                 </div>
 
 
-                <button
-                    type="submit"
-                    name="generar"
-                    value="1"
-                    class="btn"
-                >
-                    Generar Reporte
-                </button>
+                <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:6px;">
+                    <button type="submit" name="generar" value="1" class="btn">Generar Reporte</button>
+                    <a href="?tipo=<?php echo urlencode($tipo); ?>&curso_id=<?php echo (int)$curso_id; ?>&export=csv" class="btn-secondary">Exportar CSV</a>
+                </div>
 
             </form>
 

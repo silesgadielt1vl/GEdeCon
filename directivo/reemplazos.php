@@ -222,7 +222,7 @@ $sidebar = ($rolActual === "Administrador")
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Gestión de Reemplazos - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130">
+    <link rel="stylesheet" href="../css/style.css?v=20261130b">
     <style>
         .badge-act { background: #E6F4EA; color: #137333; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
         .badge-fin { background: #E2E8F0; color: #475569; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
@@ -247,6 +247,7 @@ $sidebar = ($rolActual === "Administrador")
         <div class="card">
             <h2 style="margin-bottom:14px;">Asignar Nuevo Reemplazo</h2>
             <form method="POST">
+    <?php echo csrfField(); ?>
                 <div class="form-grid">
                     <div>
                         <label>Curso *</label>
@@ -334,6 +335,7 @@ $sidebar = ($rolActual === "Administrador")
                                     <td>
                                         <?php if ((int)$r['activo'] === 1): ?>
                                             <form method="POST" style="display:inline;" onsubmit="return confirm('¿Finalizar este reemplazo?');">
+    <?php echo csrfField(); ?>
                                                 <input type="hidden" name="reemplazo_id" value="<?php echo (int)$r['id']; ?>">
                                                 <button type="submit" name="finalizar_reemplazo" class="btn-secondary" style="padding:5px 10px; font-size:12px;">Finalizar</button>
                                             </form>

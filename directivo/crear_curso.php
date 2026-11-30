@@ -286,7 +286,7 @@ $sidebar = ($rol === "Administrador")
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130"
+        href="../css/style.css?v=20261130b"
     >
 
     <link
@@ -321,6 +321,7 @@ $sidebar = ($rol === "Administrador")
         <div class="form-card">
 
             <form method="POST">
+    <?php echo csrfField(); ?>
 
                 <div class="form-grid">
 

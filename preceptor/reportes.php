@@ -47,12 +47,14 @@ if ($curso_seleccionado_id > 0) {
                 SELECT SUM(a.valor_falta)
                 FROM asistencias a
                 WHERE a.alumno_id = al.id
+                  AND a.justificada = 0
                   AND a.fecha BETWEEN ? AND ?
             ), 0.00) AS faltas_periodo,
             COALESCE((
                 SELECT SUM(a2.valor_falta)
                 FROM asistencias a2
                 WHERE a2.alumno_id = al.id
+                  AND a2.justificada = 0
                   AND YEAR(a2.fecha) = YEAR(?)
             ), 0.00) AS faltas_totales,
             COALESCE((
@@ -62,7 +64,7 @@ if ($curso_seleccionado_id > 0) {
                   AND a3.fecha BETWEEN ? AND ?
             ), 0) AS total_clases_periodo,
             COALESCE((
-                SELECT SUM(CASE WHEN a4.estado IN ('Presente', 'Llegada Tarde') THEN 1 ELSE 0 END)
+                SELECT SUM(CASE WHEN a4.estado IN ('Presente', 'Llegada Tarde') OR a4.justificada = 1 THEN 1 ELSE 0 END)
                 FROM asistencias a4
                 WHERE a4.alumno_id = al.id
                   AND a4.fecha BETWEEN ? AND ?
@@ -97,6 +99,32 @@ if ($curso_seleccionado_id > 0) {
         mysqli_stmt_close($stmtRep);
     }
 }
+
+// Exportación CSV compatible con Excel (UTF-8 con BOM)
+if (isset($_GET['export']) && $_GET['export'] === 'csv' && $curso_seleccionado_id > 0 && $curso_detalle) {
+    $filename = 'reporte_asistencias_' . (int)$curso_detalle['anio'] . 'ro_' . (int)$curso_detalle['division'] . '_' . date('Ymd') . '.csv';
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="' . $filename . '"');
+    echo "\xEF\xBB\xBF";
+    $out = fopen('php://output', 'w');
+    fputcsv($out, ['Legajo', 'Alumno', 'Asistencia %', 'Faltas Período', 'Faltas Totales Ciclo', 'Estado'], ';');
+    foreach ($reporte_alumnos as $al) {
+        $totC = (int)$al['total_clases_periodo'];
+        $pct = $totC > 0 ? round(((int)$al['asistencias_efectivas'] / $totC) * 100, 1) : 100.0;
+        $ft = (float)$al['faltas_totales'];
+        $est = $ft >= 28 ? 'Límite 28 faltas' : ($ft >= 20 ? 'Acta 20 faltas' : ($ft >= 10 ? 'Telecomunicado 10 faltas' : 'Normal'));
+        fputcsv($out, [
+            $al['legajo'],
+            $al['apellido'] . ', ' . $al['nombre'],
+            number_format($pct, 1, ',', '') . '%',
+            number_format((float)$al['faltas_periodo'], 2, ',', ''),
+            number_format($ft, 2, ',', ''),
+            $est
+        ], ';');
+    }
+    fclose($out);
+    exit;
+}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -105,7 +133,7 @@ if ($curso_seleccionado_id > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Reportes de Asistencias</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130">
+    <link rel="stylesheet" href="../css/style.css?v=20261130b">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_reportes.css">
 </head>
@@ -161,7 +189,10 @@ if ($curso_seleccionado_id > 0) {
                             <p class="report-subtitle"><?php echo htmlspecialchars($curso_detalle['especialidad'], ENT_QUOTES, 'UTF-8'); ?></p>
                             <p class="report-range">Período: <strong><?php echo date('d/m/Y', strtotime($fecha_desde)); ?></strong> al <strong><?php echo date('d/m/Y', strtotime($fecha_hasta)); ?></strong></p>
                         </div>
-                        <div class="report-actions hide-on-print">
+                        <div class="report-actions hide-on-print" style="display:flex; gap:10px; flex-wrap:wrap;">
+                            <a href="?curso_id=<?php echo $curso_seleccionado_id; ?>&fecha_desde=<?php echo urlencode($fecha_desde); ?>&fecha_hasta=<?php echo urlencode($fecha_hasta); ?>&export=csv" class="btn-secondary">
+                                Exportar CSV
+                            </a>
                             <button type="button" onclick="window.print()" class="btn-print">
                                 Imprimir Reporte
                             </button>

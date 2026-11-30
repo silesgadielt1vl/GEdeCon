@@ -143,7 +143,7 @@ $sidebar = ($rolActual === "Administrador")
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Materias y Horarios - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130">
+    <link rel="stylesheet" href="../css/style.css?v=20261130b">
 </head>
 <body>
 <div class="container">
@@ -164,6 +164,7 @@ $sidebar = ($rolActual === "Administrador")
         <div class="card">
             <h2 style="margin-bottom:14px;">1. Nueva Materia (Catálogo)</h2>
             <form method="POST">
+    <?php echo csrfField(); ?>
                 <div class="form-grid">
                     <div>
                         <label>Nombre de la Materia *</label>
@@ -181,6 +182,7 @@ $sidebar = ($rolActual === "Administrador")
         <div class="card">
             <h2 style="margin-bottom:14px;">2. Asignar Materia y Bloque Horario a Curso</h2>
             <form method="POST">
+    <?php echo csrfField(); ?>
                 <div class="form-grid">
                     <div>
                         <label>Curso *</label>

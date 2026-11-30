@@ -43,6 +43,30 @@ if ($cm_id > 0) {
     }
     mysqli_stmt_close($stmt);
 }
+
+if (isset($_GET['export']) && $_GET['export'] === 'csv' && $cm_id > 0 && isset($materiasPorId[$cm_id])) {
+    $mInfo = $materiasPorId[$cm_id];
+    $fname = 'asistencia_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $mInfo['materia_nombre']) . '_' . date('Ymd') . '.csv';
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="' . $fname . '"');
+    echo "\xEF\xBB\xBF";
+    $out = fopen('php://output', 'w');
+    fputcsv($out, ['Legajo', 'Alumno', 'Clases registradas', 'Faltas injustificadas', 'Justificadas', '% Asistencia', 'Condición'], ';');
+    foreach ($resumenAlumnos as $r) {
+        $pct = (int)$r['total_clases'] > 0 ? round(((int)$r['efectivas'] / (int)$r['total_clases']) * 100, 1) : 100.0;
+        fputcsv($out, [
+            $r['legajo'],
+            $r['apellido'] . ', ' . $r['nombre'],
+            (int)$r['total_clases'],
+            number_format((float)$r['faltas_injust'], 2, ',', ''),
+            (int)$r['justificadas'],
+            number_format($pct, 1, ',', '') . '%',
+            $pct >= 75 ? 'En condiciones' : 'Debajo del 75%'
+        ], ';');
+    }
+    fclose($out);
+    exit;
+}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -51,7 +75,7 @@ if ($cm_id > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Consultar Asistencia - Profesor - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130">
+    <link rel="stylesheet" href="../css/style.css?v=20261130b">
 </head>
 <body>
 <div class="container">
@@ -79,7 +103,12 @@ if ($cm_id > 0) {
         </div>
 
         <div class="card">
-            <h2>Resumen por alumno</h2>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+                <h2 style="margin:0;">Resumen por alumno</h2>
+                <?php if ($cm_id > 0 && count($resumenAlumnos) > 0): ?>
+                    <a href="?curso_materia_id=<?php echo $cm_id; ?>&export=csv" class="btn-secondary" style="padding:8px 14px; font-size:0.84rem;">Exportar CSV</a>
+                <?php endif; ?>
+            </div>
             <?php if (count($resumenAlumnos) === 0): ?>
                 <p>No hay datos de asistencia para mostrar en esta materia.</p>
             <?php else: ?>

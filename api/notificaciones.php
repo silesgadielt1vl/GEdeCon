@@ -1,6 +1,6 @@
 <?php
 /**
- * Endpoint JSON de notificaciones en tiempo real (mensajes no leídos).
+ * Endpoint JSON de notificaciones en tiempo real (mensajes no leídos + campanita interna).
  */
 
 if (session_status() === PHP_SESSION_NONE) {
@@ -12,7 +12,7 @@ header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 
 if (!isset($_SESSION['usuario_id']) && !isset($_SESSION['id'])) {
     http_response_code(401);
-    echo json_encode(['error' => 'No autenticado', 'mensajes_no_leidos' => 0]);
+    echo json_encode(['error' => 'No autenticado', 'mensajes_no_leidos' => 0, 'notificaciones_no_leidas' => 0, 'notificaciones' => []]);
     exit;
 }
 
@@ -20,9 +20,24 @@ require_once __DIR__ . '/../conexion.php';
 require_once __DIR__ . '/../includes/notificaciones_helper.php';
 
 $usuarioId = (int)($_SESSION['usuario_id'] ?? $_SESSION['id']);
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'marcar_leidas') {
+    marcarNotificacionesLeidas($conn, $usuarioId);
+    echo json_encode([
+        'ok' => true,
+        'notificaciones_no_leidas' => 0,
+        'timestamp' => time(),
+    ]);
+    exit;
+}
+
 $noLeidos = contarMensajesNoLeidos($conn, $usuarioId);
+$notifNoLeidas = contarNotificacionesNoLeidas($conn, $usuarioId);
+$notificaciones = obtenerNotificacionesRecientes($conn, $usuarioId, 8);
 
 echo json_encode([
     'mensajes_no_leidos' => $noLeidos,
+    'notificaciones_no_leidas' => $notifNoLeidas,
+    'notificaciones' => $notificaciones,
     'timestamp' => time(),
 ]);

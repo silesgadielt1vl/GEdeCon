@@ -16,6 +16,36 @@ $totalUsuarios = contarAdmin($conn, "SELECT COUNT(*) AS total FROM usuarios WHER
 $totalAlumnos = contarAdmin($conn, "SELECT COUNT(*) AS total FROM alumnos WHERE estado = 'Activo'");
 $totalCursos = contarAdmin($conn, "SELECT COUNT(*) AS total FROM cursos WHERE activo = 1");
 $totalAlertas = contarAdmin($conn, "SELECT COUNT(*) AS total FROM alertas_asistencia WHERE notificado = 0");
+$totalBloqueados = contarAdmin($conn, "SELECT COUNT(*) AS total FROM usuarios WHERE estado_cuenta = 'bloqueado'");
+
+// Datos para gráfico de estados de asistencia del mes en curso
+$estadosMes = ['Presente' => 0, 'Llegada Tarde' => 0, 'Ausente con Presente' => 0, 'Ausente' => 0];
+$rEst = mysqli_query(
+    $conn,
+    "SELECT estado, COUNT(*) AS total
+     FROM asistencias
+     WHERE DATE_FORMAT(fecha, '%Y-%m') = DATE_FORMAT(CURDATE(), '%Y-%m')
+     GROUP BY estado"
+);
+$totalAsistMes = 0;
+while ($rEst && ($row = mysqli_fetch_assoc($rEst))) {
+    $estadosMes[$row['estado']] = (int)$row['total'];
+    $totalAsistMes += (int)$row['total'];
+}
+
+// Alumnos con más faltas acumuladas (riesgo)
+$enRiesgo = [];
+$rRiesgo = mysqli_query(
+    $conn,
+    "SELECT nombre, apellido, legajo, faltas_acumuladas
+     FROM vw_resumen_asistencia_alumno
+     WHERE faltas_acumuladas > 0
+     ORDER BY faltas_acumuladas DESC
+     LIMIT 5"
+);
+while ($rRiesgo && ($row = mysqli_fetch_assoc($rRiesgo))) {
+    $enRiesgo[] = $row;
+}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -24,7 +54,7 @@ $totalAlertas = contarAdmin($conn, "SELECT COUNT(*) AS total FROM alertas_asiste
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Panel Administrador - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130">
+    <link rel="stylesheet" href="../css/style.css?v=20261130b">
     <link rel="stylesheet" href="../css/dashboard.css">
 </head>
 <body>
@@ -54,17 +84,76 @@ $totalAlertas = contarAdmin($conn, "SELECT COUNT(*) AS total FROM alertas_asiste
                 <h3>Alertas pendientes</h3>
                 <div class="stat-number"><?php echo $totalAlertas; ?></div>
             </div>
+            <div class="info-box">
+                <h3>Cuentas bloqueadas</h3>
+                <div class="stat-number" style="color:<?php echo $totalBloqueados > 0 ? 'var(--danger)' : 'var(--text)'; ?>;"><?php echo $totalBloqueados; ?></div>
+            </div>
+        </div>
+
+        <div class="ged-charts-grid">
+            <div class="card" style="margin-bottom:0;">
+                <h2>Asistencias del mes actual</h2>
+                <?php if ($totalAsistMes === 0): ?>
+                    <p style="margin-bottom:0;">Todavía no se cargaron asistencias este mes.</p>
+                <?php else: ?>
+                    <div class="ged-hbar-list">
+                        <?php
+                        $colores = [
+                            'Presente' => 'success',
+                            'Llegada Tarde' => 'warning',
+                            'Ausente con Presente' => '',
+                            'Ausente' => 'danger',
+                        ];
+                        foreach ($estadosMes as $est => $cnt):
+                            $pct = $totalAsistMes > 0 ? round(($cnt / $totalAsistMes) * 100) : 0;
+                        ?>
+                            <div class="ged-hbar-row">
+                                <span class="ged-hbar-label"><?php echo htmlspecialchars($est, ENT_QUOTES, 'UTF-8'); ?></span>
+                                <div class="ged-hbar-track">
+                                    <div class="ged-hbar-fill <?php echo $colores[$est]; ?>" style="width:<?php echo $pct; ?>%;"></div>
+                                </div>
+                                <span class="ged-hbar-val"><?php echo $cnt; ?></span>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+
+            <div class="card" style="margin-bottom:0;">
+                <h2>Seguimiento de faltas acumuladas</h2>
+                <?php if (count($enRiesgo) === 0): ?>
+                    <p style="margin-bottom:0;">Ningún alumno registra faltas injustificadas acumuladas.</p>
+                <?php else: ?>
+                    <div class="ged-hbar-list">
+                        <?php foreach ($enRiesgo as $al):
+                            $f = (float)$al['faltas_acumuladas'];
+                            $pct = min(100, round(($f / 28) * 100));
+                            $cls = $f >= 20 ? 'danger' : ($f >= 10 ? 'warning' : '');
+                        ?>
+                            <div class="ged-hbar-row">
+                                <span class="ged-hbar-label" title="<?php echo htmlspecialchars($al['apellido'] . ', ' . $al['nombre'], ENT_QUOTES, 'UTF-8'); ?>">
+                                    <?php echo htmlspecialchars($al['apellido'] . ', ' . $al['nombre'], ENT_QUOTES, 'UTF-8'); ?>
+                                </span>
+                                <div class="ged-hbar-track">
+                                    <div class="ged-hbar-fill <?php echo $cls; ?>" style="width:<?php echo max(4, $pct); ?>%;"></div>
+                                </div>
+                                <span class="ged-hbar-val"><?php echo number_format($f, 2); ?></span>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
         </div>
 
         <div class="card">
             <h2>Administrador Global</h2>
-            <p>Puede gestionar cualquier tipo de usuario, cursos, materias y horarios, reemplazos, mensajería, reportes y auditoría del sistema.</p>
+            <p>Puede gestionar cualquier tipo de usuario, cursos, promoción de alumnos, feriados, materias y horarios, reemplazos, mensajería, reportes y auditoría del sistema.</p>
             <div class="quick-actions">
                 <a href="usuarios.php" class="quick-action-btn">Gestión de Usuarios</a>
-                <a href="crear_curso.php" class="quick-action-btn">Crear Curso</a>
+                <a href="../directivo/gestion_cursos.php" class="quick-action-btn">Cursos, Promoción y Feriados</a>
                 <a href="../directivo/asignar_materias.php" class="quick-action-btn">Materias y Horarios</a>
                 <a href="../directivo/reemplazos.php" class="quick-action-btn">Gestionar Reemplazos</a>
-                <a href="../directivo/mensajes.php" class="quick-action-btn">Mensajes</a>
+                <a href="../directivo/reportes.php" class="quick-action-btn">Reportes</a>
                 <a href="../directivo/auditoria.php" class="btn-secondary">Ver Auditoría</a>
             </div>
         </div>

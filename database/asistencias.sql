@@ -20,6 +20,7 @@ DROP VIEW IF EXISTS `vw_resumen_asistencia_alumno`;
 DROP VIEW IF EXISTS `vw_preceptores_actuales`;
 DROP VIEW IF EXISTS `vw_curso_actual_alumno`;
 
+DROP TABLE IF EXISTS `dias_no_laborables`;
 DROP TABLE IF EXISTS `notificaciones`;
 DROP TABLE IF EXISTS `certificados`;
 DROP TABLE IF EXISTS `logs_auditoria`;
@@ -350,6 +351,7 @@ CREATE TABLE `asistencias` (
     `hora_ingreso` TIME DEFAULT NULL COMMENT 'Hora real de ingreso registrada',
     `estado` ENUM('Presente', 'Llegada Tarde', 'Ausente con Presente', 'Ausente') NOT NULL,
     `valor_falta` DECIMAL(4,2) NOT NULL DEFAULT 0.00,
+    `es_media_jornada` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 = media falta (0.50) en cursos Doble Jornada',
     `minutos_tarde` SMALLINT DEFAULT NULL,
     `justificada` TINYINT(1) NOT NULL DEFAULT 0,
     `certificado_id` INT DEFAULT NULL,
@@ -541,6 +543,31 @@ CREATE TABLE `notificaciones` (
     CONSTRAINT `fk_notif_usuario` FOREIGN KEY (`usuario_id`) REFERENCES `usuarios` (`id`)
         ON UPDATE CASCADE ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------------------------
+-- 14B. DÍAS NO LABORABLES / FERIADOS
+-- ----------------------------------------------------------------------------
+CREATE TABLE `dias_no_laborables` (
+    `id` INT NOT NULL AUTO_INCREMENT,
+    `fecha` DATE NOT NULL,
+    `descripcion` VARCHAR(160) NOT NULL,
+    `creado_por_usuario_id` INT DEFAULT NULL,
+    `creado_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_feriado_fecha` (`fecha`),
+    CONSTRAINT `fk_feriado_usuario` FOREIGN KEY (`creado_por_usuario_id`) REFERENCES `usuarios` (`id`)
+        ON UPDATE CASCADE ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO `dias_no_laborables` (`fecha`, `descripcion`, `creado_por_usuario_id`) VALUES
+('2026-03-24', 'Día Nacional de la Memoria por la Verdad y la Justicia', 3),
+('2026-04-02', 'Día del Veterano y de los Caídos en la Guerra de Malvinas', 3),
+('2026-05-01', 'Día del Trabajador', 3),
+('2026-05-25', 'Día de la Revolución de Mayo', 3),
+('2026-06-20', 'Paso a la Inmortalidad del Gral. Manuel Belgrano', 3),
+('2026-07-09', 'Día de la Independencia', 3),
+('2026-12-08', 'Día de la Inmaculada Concepción de María', 3),
+('2026-12-25', 'Navidad', 3);
 
 -- ----------------------------------------------------------------------------
 -- 15. REPORTES GENERADOS

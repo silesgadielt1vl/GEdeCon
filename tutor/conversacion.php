@@ -329,7 +329,7 @@ mysqli_stmt_close($stmt);
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130"
+        href="../css/style.css?v=20261130b"
     >
 
     <style>
@@ -659,6 +659,7 @@ mysqli_stmt_close($stmt);
                 method="POST"
                 class="respuesta"
             >
+    <?php echo csrfField(); ?>
 
                 <label for="contenido">
 

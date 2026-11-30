@@ -170,7 +170,7 @@ $ultimasAlertas = mysqli_query(
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130"
+        href="../css/style.css?v=20261130b"
     >
 
     <link
@@ -444,6 +444,77 @@ $ultimasAlertas = mysqli_query(
             <?php endif; ?>
 
 
+        </div>
+
+
+        <?php
+        $estadosMesDir = ['Presente' => 0, 'Llegada Tarde' => 0, 'Ausente con Presente' => 0, 'Ausente' => 0];
+        $totalAsistMesDir = 0;
+        $rEstD = mysqli_query(
+            $conn,
+            "SELECT estado, COUNT(*) AS total
+             FROM asistencias
+             WHERE DATE_FORMAT(fecha, '%Y-%m') = DATE_FORMAT(CURDATE(), '%Y-%m')
+             GROUP BY estado"
+        );
+        while ($rEstD && ($rowD = mysqli_fetch_assoc($rEstD))) {
+            $estadosMesDir[$rowD['estado']] = (int)$rowD['total'];
+            $totalAsistMesDir += (int)$rowD['total'];
+        }
+        $riesgoDir = [];
+        $rRiesgoD = mysqli_query(
+            $conn,
+            "SELECT nombre, apellido, legajo, faltas_acumuladas
+             FROM vw_resumen_asistencia_alumno
+             WHERE faltas_acumuladas > 0
+             ORDER BY faltas_acumuladas DESC
+             LIMIT 5"
+        );
+        while ($rRiesgoD && ($rowRD = mysqli_fetch_assoc($rRiesgoD))) {
+            $riesgoDir[] = $rowRD;
+        }
+        ?>
+        <div class="ged-charts-grid">
+            <div class="card" style="margin-bottom:0;">
+                <h2>Asistencias del mes actual</h2>
+                <?php if ($totalAsistMesDir === 0): ?>
+                    <p style="margin-bottom:0;">Todavía no hay registros de asistencia este mes.</p>
+                <?php else: ?>
+                    <div class="ged-hbar-list">
+                        <?php
+                        $colD = ['Presente' => 'success', 'Llegada Tarde' => 'warning', 'Ausente con Presente' => '', 'Ausente' => 'danger'];
+                        foreach ($estadosMesDir as $estD => $cntD):
+                            $pctD = round(($cntD / $totalAsistMesDir) * 100);
+                        ?>
+                            <div class="ged-hbar-row">
+                                <span class="ged-hbar-label"><?php echo htmlspecialchars($estD, ENT_QUOTES, 'UTF-8'); ?></span>
+                                <div class="ged-hbar-track"><div class="ged-hbar-fill <?php echo $colD[$estD]; ?>" style="width:<?php echo $pctD; ?>%;"></div></div>
+                                <span class="ged-hbar-val"><?php echo $cntD; ?></span>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+            <div class="card" style="margin-bottom:0;">
+                <h2>Alumnos con más faltas acumuladas</h2>
+                <?php if (count($riesgoDir) === 0): ?>
+                    <p style="margin-bottom:0;">Sin faltas injustificadas acumuladas.</p>
+                <?php else: ?>
+                    <div class="ged-hbar-list">
+                        <?php foreach ($riesgoDir as $alD):
+                            $fD = (float)$alD['faltas_acumuladas'];
+                            $pctRD = min(100, round(($fD / 28) * 100));
+                            $clsRD = $fD >= 20 ? 'danger' : ($fD >= 10 ? 'warning' : '');
+                        ?>
+                            <div class="ged-hbar-row">
+                                <span class="ged-hbar-label"><?php echo htmlspecialchars($alD['apellido'] . ', ' . $alD['nombre'], ENT_QUOTES, 'UTF-8'); ?></span>
+                                <div class="ged-hbar-track"><div class="ged-hbar-fill <?php echo $clsRD; ?>" style="width:<?php echo max(4, $pctRD); ?>%;"></div></div>
+                                <span class="ged-hbar-val"><?php echo number_format($fD, 2); ?></span>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
         </div>
 
 
