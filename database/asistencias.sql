@@ -59,8 +59,8 @@ CREATE TABLE `roles` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO `roles` (`id`, `nombre`, `descripcion`) VALUES
-(1, 'Administrador', 'Control total del sistema, usuarios, cursos, reemplazos y auditoría'),
-(2, 'Directivo', 'Gestión institucional, altas/bajas, cursos, reemplazos, asistencia y reportes'),
+(1, 'Administrador', 'Control total del sistema, usuarios, cursos, reemplazos, mensajería y auditoría'),
+(2, 'Directivo', 'Gestión institucional, altas/bajas, cursos, reemplazos, asistencia, mensajería y reportes'),
 (3, 'Preceptor', 'Gestión diaria de asistencias, certificados, retiros, alertas y mensajería'),
 (4, 'Alumno', 'Consulta de historial personal de asistencias, retiros y presentación de certificados'),
 (5, 'Tutor', 'Seguimiento de asistencia, retiros, alertas, certificados y mensajería'),

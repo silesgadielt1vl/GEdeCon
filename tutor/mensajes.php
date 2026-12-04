@@ -2,6 +2,7 @@
 require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/auditoria_helper.php");
+require_once("../includes/mensajeria_helper.php");
 
 protegerRol(["Tutor"]);
 
@@ -19,44 +20,8 @@ mysqli_stmt_close($stmtTut);
 $tutor_id = $tutorRow ? (int)$tutorRow['id'] : 0;
 
 // Destinatarios institucionales permitidos para el tutor:
-// Preceptores de los cursos de sus hijos + Directivos activos
-$destinatarios = [];
-if ($tutor_id > 0) {
-    $stmtDest = mysqli_prepare(
-        $conn,
-        "SELECT DISTINCT u.id, u.nombre, u.apellido, r.nombre AS rol
-         FROM usuarios u
-         INNER JOIN roles r ON r.id = u.rol_id
-         WHERE u.activo = 1
-           AND (
-               r.nombre = 'Directivo'
-               OR u.id IN (
-                   SELECT ap.preceptor_id
-                   FROM alumno_tutor at
-                   INNER JOIN alumno_curso ac ON ac.alumno_id = at.alumno_id AND ac.es_actual = 1
-                   INNER JOIN asignaciones_preceptores ap ON ap.curso_id = ac.curso_id AND ap.activo = 1
-                   WHERE at.tutor_id = ?
-               )
-               OR u.id IN (
-                   SELECT rp.preceptor_reemplazante_id
-                   FROM alumno_tutor at
-                   INNER JOIN alumno_curso ac ON ac.alumno_id = at.alumno_id AND ac.es_actual = 1
-                   INNER JOIN reemplazos_preceptores rp ON rp.curso_id = ac.curso_id AND rp.activo = 1
-                   WHERE at.tutor_id = ?
-               )
-           )
-         ORDER BY r.nombre DESC, u.apellido ASC, u.nombre ASC"
-    );
-    if ($stmtDest) {
-        mysqli_stmt_bind_param($stmtDest, "ii", $tutor_id, $tutor_id);
-        mysqli_stmt_execute($stmtDest);
-        $resDest = mysqli_stmt_get_result($stmtDest);
-        while ($row = mysqli_fetch_assoc($resDest)) {
-            $destinatarios[] = $row;
-        }
-        mysqli_stmt_close($stmtDest);
-    }
-}
+// Preceptores de los cursos de sus hijos + Directivos activos (excluye Profesor, Alumno y al propio usuario)
+$destinatarios = obtenerDestinatariosParaTutor($conn, $tutor_id, $usuario_id);
 
 $destinatarios_ids = array_map(fn($d) => (int)$d['id'], $destinatarios);
 
@@ -66,7 +31,13 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["nuevo_mensaje"])) {
     $asunto = trim($_POST["asunto"] ?? "");
     $contenido = trim($_POST["contenido"] ?? "");
 
-    if ($dest_id <= 0 || !in_array($dest_id, $destinatarios_ids, true)) {
+    if ($dest_id <= 0) {
+        $mensaje = "Seleccione un destinatario institucional válido.";
+        $tipo_mensaje = "error";
+    } elseif ($dest_id === $usuario_id) {
+        $mensaje = "No podés enviarte un mensaje a vos mismo.";
+        $tipo_mensaje = "error";
+    } elseif (!in_array($dest_id, $destinatarios_ids, true) || !esDestinatarioMensajeriaValido($conn, $usuario_id, $dest_id)) {
         $mensaje = "Seleccione un destinatario institucional válido.";
         $tipo_mensaje = "error";
     } elseif ($contenido === "") {
@@ -262,11 +233,26 @@ if ($stmt) {
                     <label>Destinatario (Preceptor / Directivo)</label>
                     <select name="destinatario_id" required>
                         <option value="">Seleccionar destinatario...</option>
-                        <?php foreach ($destinatarios as $d): ?>
+                        <?php
+                        $rolActualDest = "";
+                        foreach ($destinatarios as $d):
+                            if ($rolActualDest !== $d['rol']) {
+                                if ($rolActualDest !== "") {
+                                    echo "</optgroup>";
+                                }
+                                $rolActualDest = $d['rol'];
+                                echo '<optgroup label="' . htmlspecialchars(etiquetaRolMensajeria($rolActualDest), ENT_QUOTES, 'UTF-8') . '">';
+                            }
+                        ?>
                             <option value="<?php echo (int)$d['id']; ?>">
-                                <?php echo htmlspecialchars($d['apellido'] . ', ' . $d['nombre'] . ' (' . $d['rol'] . ')', ENT_QUOTES, 'UTF-8'); ?>
+                                <?php echo htmlspecialchars($d['apellido'] . ', ' . $d['nombre'], ENT_QUOTES, 'UTF-8'); ?>
                             </option>
-                        <?php endforeach; ?>
+                        <?php
+                        endforeach;
+                        if ($rolActualDest !== "") {
+                            echo "</optgroup>";
+                        }
+                        ?>
                     </select>
 
                     <label>Asunto</label>

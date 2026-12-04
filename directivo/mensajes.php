@@ -3,13 +3,14 @@
 require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/auditoria_helper.php");
+require_once("../includes/mensajeria_helper.php");
 
 /*
  * Solo Administradores y Directivos pueden acceder.
  */
 protegerRol(["Administrador", "Directivo"]);
 
-$usuario_id = (int)$_SESSION["id"];
+$usuario_id = (int)($_SESSION["usuario_id"] ?? $_SESSION["id"] ?? 0);
 
 $mensaje = "";
 $tipo_mensaje = "";
@@ -46,39 +47,15 @@ if (isset($_POST["enviar_mensaje"])) {
     } else {
 
         /*
-         * Comprobar que el destinatario exista, esté activo y NO sea Alumno (regla de privacidad).
+         * Comprobar que el destinatario exista, esté activo, no sea el propio usuario
+         * y tenga un rol con módulo de mensajería (Administrador, Directivo, Preceptor o Tutor).
          */
-        $stmt = mysqli_prepare(
-            $conn,
-            "SELECT u.id
-             FROM usuarios u
-             INNER JOIN roles r ON r.id = u.rol_id
-             WHERE u.id = ?
-               AND u.activo = 1
-               AND r.nombre <> 'Alumno'
-             LIMIT 1"
-        );
+        if (!esDestinatarioMensajeriaValido($conn, $usuario_id, $destinatario_id)) {
 
-        mysqli_stmt_bind_param(
-            $stmt,
-            "i",
-            $destinatario_id
-        );
-
-        mysqli_stmt_execute($stmt);
-
-        $resultado = mysqli_stmt_get_result($stmt);
-
-        if (mysqli_num_rows($resultado) === 0) {
-
-            mysqli_stmt_close($stmt);
-
-            $mensaje = "El destinatario seleccionado no existe o está inactivo.";
+            $mensaje = "El destinatario seleccionado no está disponible para mensajería o está inactivo (solo Administrador, Directivo, Preceptor y Padre / Tutor).";
             $tipo_mensaje = "error";
 
         } else {
-
-            mysqli_stmt_close($stmt);
 
 
             /*
@@ -262,34 +239,11 @@ if (isset($_GET["ok"]) && $_GET["ok"] == "1") {
  * OBTENER USUARIOS DISPONIBLES
  * ---------------------------------------------------------
  *
- * El Directivo puede comunicarse con los usuarios activos.
+ * Solo roles con módulo de mensajería activos (Administrador,
+ * Directivo, Preceptor y Padre / Tutor), excluyendo al usuario actual.
  */
 
-$stmt = mysqli_prepare(
-    $conn,
-    "SELECT
-        u.id,
-        u.nombre,
-        u.apellido,
-        r.nombre AS rol
-     FROM usuarios u
-     INNER JOIN roles r
-        ON r.id = u.rol_id
-     WHERE u.activo = 1
-       AND u.id != ?
-       AND r.nombre <> 'Alumno'
-     ORDER BY r.nombre, u.apellido, u.nombre"
-);
-
-mysqli_stmt_bind_param(
-    $stmt,
-    "i",
-    $usuario_id
-);
-
-mysqli_stmt_execute($stmt);
-
-$resultadoUsuarios = mysqli_stmt_get_result($stmt);
+$usuariosDisponibles = obtenerDestinatariosMensajeria($conn, $usuario_id);
 
 
 /*
@@ -326,11 +280,16 @@ $stmt = mysqli_prepare(
             SELECT CONCAT(
                 u.nombre,
                 ' ',
-                u.apellido
+                u.apellido,
+                ' (',
+                CASE WHEN r.nombre = 'Tutor' THEN 'Padre / Tutor' ELSE r.nombre END,
+                ')'
             )
             FROM conversacion_participantes cp2
             INNER JOIN usuarios u
                 ON u.id = cp2.usuario_id
+            INNER JOIN roles r
+                ON r.id = u.rol_id
             WHERE cp2.conversacion_id = c.id
               AND cp2.usuario_id != ?
             LIMIT 1
@@ -417,7 +376,7 @@ $resultadoConversaciones = mysqli_stmt_get_result($stmt);
         <h1>Mensajería</h1>
 
         <p>
-            Envíe y consulte mensajes con otros usuarios del sistema.
+            Envíe y consulte mensajes con Administradores, Directivos, Preceptores y Padres / Tutores activos.
         </p>
 
 
@@ -480,11 +439,7 @@ $resultadoConversaciones = mysqli_stmt_get_result($stmt);
 
                         $rolActual = "";
 
-                        while (
-                            $usuario = mysqli_fetch_assoc(
-                                $resultadoUsuarios
-                            )
-                        ):
+                        foreach ($usuariosDisponibles as $usuario):
 
                             if (
                                 $rolActual !==
@@ -501,7 +456,7 @@ $resultadoConversaciones = mysqli_stmt_get_result($stmt);
                                 echo
                                     "<optgroup label=\"" .
                                     htmlspecialchars(
-                                        $rolActual,
+                                        etiquetaRolMensajeria($rolActual),
                                         ENT_QUOTES,
                                         "UTF-8"
                                     ) .
@@ -530,7 +485,7 @@ $resultadoConversaciones = mysqli_stmt_get_result($stmt);
 
                             </option>
 
-                        <?php endwhile; ?>
+                        <?php endforeach; ?>
 
 
                         <?php

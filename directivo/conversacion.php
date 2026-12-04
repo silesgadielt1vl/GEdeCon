@@ -2,10 +2,11 @@
 
 require_once("../auth.php");
 require_once("../conexion.php");
+require_once("../includes/mensajeria_helper.php");
 
 protegerRol(["Administrador", "Directivo"]);
 
-$usuario_id = (int)$_SESSION["id"];
+$usuario_id = (int)($_SESSION["usuario_id"] ?? $_SESSION["id"] ?? 0);
 
 $conversacion_id = (int)($_GET["id"] ?? 0);
 
@@ -35,6 +36,7 @@ $stmt = mysqli_prepare(
     $conn,
     "SELECT
         c.id,
+        c.curso_id,
         c.asunto,
         c.creada_at,
         c.activa
@@ -68,6 +70,13 @@ $conversacion = mysqli_fetch_assoc($resultadoConversacion);
 
 mysqli_stmt_close($stmt);
 
+$permiteRespuestas = conversacionPermiteRespuestas(
+    $conn,
+    $conversacion_id,
+    $usuario_id,
+    $conversacion["curso_id"] !== null ? (int)$conversacion["curso_id"] : null
+);
+
 
 /*
  * ---------------------------------------------------------
@@ -90,6 +99,11 @@ if (isset($_POST["enviar_respuesta"])) {
     } elseif (!$conversacion["activa"]) {
 
         $mensaje = "Esta conversación está cerrada.";
+        $tipo_mensaje = "error";
+
+    } elseif (!$permiteRespuestas) {
+
+        $mensaje = "No se pueden enviar respuestas porque el destinatario no tiene acceso a mensajería.";
         $tipo_mensaje = "error";
 
     } else {
@@ -531,7 +545,7 @@ $resultadoMensajes =
                         <?php
 
                         echo htmlspecialchars(
-                            $participante["rol"],
+                            etiquetaRolMensajeria($participante["rol"]),
                             ENT_QUOTES,
                             "UTF-8"
                         );
@@ -677,7 +691,7 @@ $resultadoMensajes =
                                         <?php
 
                                         echo htmlspecialchars(
-                                            $m["rol"],
+                                            etiquetaRolMensajeria($m["rol"]),
                                             ENT_QUOTES,
                                             "UTF-8"
                                         );
@@ -749,7 +763,7 @@ $resultadoMensajes =
             -->
 
             <?php if (
-                $conversacion["activa"]
+                $conversacion["activa"] && $permiteRespuestas
             ): ?>
 
 
@@ -785,13 +799,24 @@ $resultadoMensajes =
                 </div>
 
 
-            <?php else: ?>
+            <?php elseif (!$conversacion["activa"]): ?>
 
 
                 <div class="conversation-closed">
 
                     Esta conversación está cerrada y no
                     permite nuevas respuestas.
+
+                </div>
+
+
+            <?php else: ?>
+
+
+                <div class="conversation-closed">
+
+                    Esta conversación no admite nuevas respuestas
+                    porque el otro participante no tiene acceso a mensajería.
 
                 </div>
 

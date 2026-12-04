@@ -31,7 +31,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'marca
     exit;
 }
 
-$noLeidos = contarMensajesNoLeidos($conn, $usuarioId);
+$rolActual = isset($_SESSION['rol']) ? (string)$_SESSION['rol'] : null;
+$noLeidos = ($rolActual !== null && !rolTieneMensajeria($rolActual))
+    ? 0
+    : contarMensajesNoLeidos($conn, $usuarioId);
 $notifNoLeidas = contarNotificacionesNoLeidas($conn, $usuarioId);
 $notificaciones = obtenerNotificacionesRecientes($conn, $usuarioId, 8);
 

@@ -3,6 +3,7 @@ require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/asistencia_helper.php");
 require_once("../includes/auditoria_helper.php");
+require_once("../includes/mensajeria_helper.php");
 
 protegerRol(["Preceptor"]);
 
@@ -25,30 +26,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['enviar_mensaje'])) {
         $tipo_resultado = "error";
     } elseif ($tipo_destino === 'usuario') {
         $dest_id = (int)($_POST['destinatario_id'] ?? 0);
-        if ($dest_id <= 0 || $dest_id === $preceptor_id) {
+        if ($dest_id <= 0) {
             $mensaje_resultado = "Por favor selecciona un destinatario válido.";
             $tipo_resultado = "error";
+        } elseif ($dest_id === $preceptor_id) {
+            $mensaje_resultado = "No podés enviarte un mensaje a vos mismo.";
+            $tipo_resultado = "error";
         } else {
-            // Validar que el destinatario exista, esté activo y NO sea Alumno (regla de privacidad)
-            $stmtVal = mysqli_prepare(
-                $conn,
-                "SELECT u.id, r.nombre AS rol
-                 FROM usuarios u
-                 INNER JOIN roles r ON r.id = u.rol_id
-                 WHERE u.id = ? AND u.activo = 1 AND r.nombre <> 'Alumno'
-                 LIMIT 1"
-            );
-            $destValido = false;
-            if ($stmtVal) {
-                mysqli_stmt_bind_param($stmtVal, "i", $dest_id);
-                mysqli_stmt_execute($stmtVal);
-                $resVal = mysqli_stmt_get_result($stmtVal);
-                $destValido = ($resVal && mysqli_num_rows($resVal) > 0);
-                mysqli_stmt_close($stmtVal);
-            }
+            // Validar que el destinatario exista, esté activo y tenga rol con mensajería habilitada
+            $destValido = esDestinatarioMensajeriaValido($conn, $preceptor_id, $dest_id);
 
             if (!$destValido) {
-                $mensaje_resultado = "Destinatario no permitido o inactivo (los alumnos no tienen acceso a mensajería).";
+                $mensaje_resultado = "Destinatario no permitido o inactivo. Solo podés enviar mensajes a Administradores, Directivos, Preceptores y Padres / Tutores activos (los alumnos y profesores no tienen acceso a mensajería).";
                 $tipo_resultado = "error";
             } else {
                 mysqli_begin_transaction($conn);
@@ -115,12 +104,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['enviar_mensaje'])) {
                  INNER JOIN alumnos a ON a.id = ac.alumno_id AND a.estado = 'Activo'
                  INNER JOIN alumno_tutor at ON at.alumno_id = a.id
                  INNER JOIN tutores t ON t.id = at.tutor_id
-                 INNER JOIN usuarios u ON u.id = t.usuario_id AND u.activo = 1
+                 INNER JOIN usuarios u ON u.id = t.usuario_id AND u.activo = 1 AND u.estado_cuenta = 'activo'
+                 INNER JOIN roles r ON r.id = u.rol_id AND r.nombre = 'Tutor'
                  WHERE ac.curso_id = ?
-                   AND ac.es_actual = 1"
+                   AND ac.es_actual = 1
+                   AND u.id <> ?"
             );
             if ($stmtTut) {
-                mysqli_stmt_bind_param($stmtTut, "i", $cur_id);
+                mysqli_stmt_bind_param($stmtTut, "ii", $cur_id, $preceptor_id);
                 mysqli_stmt_execute($stmtTut);
                 $resTut = mysqli_stmt_get_result($stmtTut);
                 while ($rt = mysqli_fetch_assoc($resTut)) {
@@ -234,7 +225,7 @@ $stmtConvs = mysqli_prepare(
             LIMIT 1
         ) AS ultima_fecha,
         (
-            SELECT CONCAT(u2.apellido, ', ', u2.nombre, ' (', r2.nombre, ')')
+            SELECT CONCAT(u2.apellido, ', ', u2.nombre, ' (', CASE WHEN r2.nombre = 'Tutor' THEN 'Padre / Tutor' ELSE r2.nombre END, ')')
             FROM conversacion_participantes cp2
             INNER JOIN usuarios u2 ON u2.id = cp2.usuario_id
             INNER JOIN roles r2 ON r2.id = u2.rol_id
@@ -275,27 +266,8 @@ if ($stmtConvs) {
     mysqli_stmt_close($stmtConvs);
 }
 
-// Usuarios disponibles para mensajería privada (EXCLUYE rol Alumno por normativa institucional)
-$usuarios = [];
-$stmtUsr = mysqli_prepare(
-    $conn,
-    "SELECT u.id, u.nombre, u.apellido, r.nombre AS rol
-     FROM usuarios u
-     INNER JOIN roles r ON u.rol_id = r.id
-     WHERE u.id <> ?
-       AND u.activo = 1
-       AND r.nombre <> 'Alumno'
-     ORDER BY r.nombre ASC, u.apellido ASC, u.nombre ASC"
-);
-if ($stmtUsr) {
-    mysqli_stmt_bind_param($stmtUsr, "i", $preceptor_id);
-    mysqli_stmt_execute($stmtUsr);
-    $resUsr = mysqli_stmt_get_result($stmtUsr);
-    while ($row = mysqli_fetch_assoc($resUsr)) {
-        $usuarios[] = $row;
-    }
-    mysqli_stmt_close($stmtUsr);
-}
+// Usuarios disponibles para mensajería privada (solo roles con mensajería activos, excluye Profesor, Alumno y al usuario actual)
+$usuarios = obtenerDestinatariosMensajeria($conn, $preceptor_id);
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -355,7 +327,7 @@ if ($stmtUsr) {
         <div class="main">
             <div class="page-header">
                 <h1>Mensajería Interna</h1>
-                <p>Comunícate de forma privada con tutores, directivos o profesores, o envía avisos generales a los tutores de un curso.</p>
+                <p>Comunícate de forma privada con administradores, directivos, preceptores o padres / tutores, o envía avisos generales a los tutores de un curso.</p>
             </div>
 
             <?php if (!empty($mensaje_resultado)): ?>
@@ -471,7 +443,7 @@ if ($stmtUsr) {
                                         if ($current_role !== $u['rol']) {
                                             if ($current_role !== "") echo "</optgroup>";
                                             $current_role = $u['rol'];
-                                            echo "<optgroup label='" . htmlspecialchars($current_role, ENT_QUOTES, 'UTF-8') . "'>";
+                                            echo "<optgroup label='" . htmlspecialchars(etiquetaRolMensajeria($current_role), ENT_QUOTES, 'UTF-8') . "'>";
                                         }
                                         echo "<option value='" . (int)$u['id'] . "'>" . htmlspecialchars($u['apellido'] . ', ' . $u['nombre'], ENT_QUOTES, 'UTF-8') . "</option>";
                                     }

@@ -13,7 +13,7 @@
 | 1 | **Alta (IDOR)** | `preceptor/retiros.php` | El `POST` no verificaba que `alumno_id` perteneciera a los cursos a cargo del preceptor. | Validación server-side contra `alumno_curso` (`es_actual = 1`) y `$curso_ids` del preceptor antes de insertar. |
 | 2 | **Alta (IDOR / Duplicados)** | `preceptor/alertas.php` | El `POST notificar_alerta` no verificaba si la alerta pertenecía a un curso del preceptor ni si ya había sido notificada (`notificado = 1`). | Validación de pertenencia al curso del preceptor y bloqueo de doble notificación. |
 | 3 | **Alta (IDOR)** | `preceptor/tomar_asistencia.php` | Al guardar `$_POST['asistencia']`, no se filtraban `alumno_id` externos al curso seleccionado. | Precarga de alumnos activos inscriptos en `$curso_id` e ignorado de cualquier `alumno_id` ajeno. |
-| 4 | **Media (Privacidad)** | `directivo/mensajes.php` | El `<select>` ocultaba a los Alumnos, pero el `POST` aún aceptaba un `destinatario_id` de rol `Alumno` manipulado. | Validación server-side con `INNER JOIN roles` exigiendo `r.nombre <> 'Alumno'`. |
+| 4 | **Media (Privacidad / Integridad)** | `directivo/mensajes.php`, `preceptor/mensajeria.php`, `tutor/mensajes.php` | Se permitía seleccionar o enviar mensajes manipulados hacia roles sin mensajería (`Alumno` / `Profesor`) o a cuentas no habilitadas. | Validación centralizada en `includes/mensajeria_helper.php` exigiendo lista blanca de roles con mensajería (`Administrador`, `Directivo`, `Preceptor`, `Tutor`), cuenta activa (`activo = 1` y `estado_cuenta = 'activo'`) y bloqueo explícito de auto-envíos (`u.id <> usuario_actual`). |
 | 5 | **Media (Validación)** | `directivo/reemplazos.php` | Permitía cargar `fecha_fin <= fecha_inicio` y usuarios que no tenían rol `Preceptor`. | Validación de rango temporal y verificación de que ambos usuarios sean preceptores activos. |
 | 6 | **Media (Validación)** | `directivo/crear_usuario.php`, `directivo/editar_usuario.php` | No validaban `email` duplicado antes del `INSERT`/`UPDATE`, exponiendo error crudo de MySQL. | Validación previa de `dni` y `email` duplicados con mensaje controlado. |
 | 7 | **Media (RBAC)** | `directivo/dashboard.php`, `tutor/dashboard.php` | Verificaban rol con `if` manual en lugar de `protegerRol()`, devolviendo `302` en vez de `403` ante acceso indebido de otro rol. | Estandarización a `protegerRol(...)` en todas las vistas protegidas. |
@@ -49,7 +49,7 @@
 ### D. Seguridad, anti-IDOR, validaciones y lógica de negocio (16/16 PASS)
 - Escalamiento de privilegios bloqueado (`Directivo` intentando `rol_id = 1` en `crear_usuario.php`).
 - Validación controlada de email duplicado en `directivo/crear_usuario.php`.
-- Bloqueo de envío de mensajes manipulados hacia `Alumno` tanto en `directivo/mensajes.php` como en `preceptor/mensajeria.php`.
+- Bloqueo de envío de mensajes manipulados hacia `Alumno`, `Profesor`, cuentas inactivas/bloqueadas o hacia el propio usuario en `directivo/mensajes.php`, `preceptor/mensajeria.php` y `tutor/mensajes.php` (solo roles con mensajería habilitada: `Administrador`, `Directivo`, `Preceptor` y `Tutor`).
 - Validación de rango de fechas y rol `Preceptor` en `directivo/reemplazos.php`.
 - Anti-IDOR en `preceptor/tomar_asistencia.php` (redirección a cursos si no tiene el curso asignado; descarte de `alumno_id` ajenos en `POST`), `preceptor/retiros.php` y `preceptor/alertas.php`.
 - Prevención de doble notificación en `preceptor/alertas.php`.

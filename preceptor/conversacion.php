@@ -1,6 +1,7 @@
 <?php
 require_once("../auth.php");
 require_once("../conexion.php");
+require_once("../includes/mensajeria_helper.php");
 
 protegerRol(["Preceptor"]);
 
@@ -36,6 +37,13 @@ if (!$conversacion) {
     exit;
 }
 
+$permiteRespuestas = conversacionPermiteRespuestas(
+    $conn,
+    $conversacion_id,
+    $usuario_id,
+    $conversacion['curso_id'] !== null ? (int)$conversacion['curso_id'] : null
+);
+
 // Enviar respuesta
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['enviar_respuesta'])) {
     $contenido = trim($_POST['contenido'] ?? '');
@@ -44,6 +52,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['enviar_respuesta'])) 
         $tipo_mensaje = "error";
     } elseif (!(int)$conversacion['activa']) {
         $mensaje = "Esta conversación está cerrada.";
+        $tipo_mensaje = "error";
+    } elseif (!$permiteRespuestas) {
+        $mensaje = "No se pueden enviar respuestas porque el destinatario no tiene acceso a mensajería.";
         $tipo_mensaje = "error";
     } else {
         $stmtIns = mysqli_prepare(
@@ -148,7 +159,7 @@ mysqli_stmt_close($stmtMsgs);
                 ?>
                     <div class="chat-msg <?php echo $esPropio ? 'own' : 'other'; ?>">
                         <div class="chat-meta">
-                            <?php echo $esPropio ? 'Tú' : htmlspecialchars($m['nombre'] . ' ' . $m['apellido'] . ' (' . $m['rol'] . ')', ENT_QUOTES, 'UTF-8'); ?>
+                            <?php echo $esPropio ? 'Tú' : htmlspecialchars($m['nombre'] . ' ' . $m['apellido'] . ' (' . etiquetaRolMensajeria($m['rol']) . ')', ENT_QUOTES, 'UTF-8'); ?>
                         </div>
                         <div style="white-space: pre-wrap;"><?php echo htmlspecialchars($m['contenido'], ENT_QUOTES, 'UTF-8'); ?></div>
                         <div class="chat-date"><?php echo date('d/m/Y H:i', strtotime($m['fecha_envio'])); ?></div>
@@ -156,7 +167,7 @@ mysqli_stmt_close($stmtMsgs);
                 <?php endforeach; ?>
             </div>
 
-            <?php if ((int)$conversacion['activa'] === 1): ?>
+            <?php if ((int)$conversacion['activa'] === 1 && $permiteRespuestas): ?>
                 <div class="card">
                     <h3 style="margin-bottom:10px;">Responder</h3>
                     <form method="POST">
@@ -164,6 +175,14 @@ mysqli_stmt_close($stmtMsgs);
                         <textarea name="contenido" rows="4" placeholder="Escribí tu respuesta..." required></textarea>
                         <button type="submit" name="enviar_respuesta" class="btn">Enviar respuesta</button>
                     </form>
+                </div>
+            <?php elseif ((int)$conversacion['activa'] !== 1): ?>
+                <div class="card">
+                    <p style="margin:0; color:#64748b;">Esta conversación está cerrada y no permite nuevas respuestas.</p>
+                </div>
+            <?php else: ?>
+                <div class="card">
+                    <p style="margin:0; color:#64748b;">Esta conversación no admite nuevas respuestas porque el otro participante no tiene acceso a mensajería.</p>
                 </div>
             <?php endif; ?>
         </div>

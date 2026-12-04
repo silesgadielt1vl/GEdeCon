@@ -2,6 +2,7 @@
 
 require_once("../auth.php");
 require_once("../conexion.php");
+require_once("../includes/mensajeria_helper.php");
 
 protegerRol(["Tutor"]);
 
@@ -86,7 +87,7 @@ if (
              */
             $stmt = mysqli_prepare(
                 $conn,
-                "SELECT activa
+                "SELECT activa, curso_id
                  FROM conversaciones
                  WHERE id = ?
                  LIMIT 1"
@@ -120,6 +121,18 @@ if (
 
                 $mensaje =
                     "Esta conversación está cerrada.";
+
+                $tipo_mensaje = "error";
+
+            } elseif (!conversacionPermiteRespuestas(
+                $conn,
+                $conversacion_id,
+                $usuario_id,
+                $conversacion["curso_id"] !== null ? (int)$conversacion["curso_id"] : null
+            )) {
+
+                $mensaje =
+                    "No se pueden enviar respuestas porque el otro participante no tiene acceso a mensajería.";
 
                 $tipo_mensaje = "error";
 
@@ -188,6 +201,7 @@ $stmt = mysqli_prepare(
     $conn,
     "SELECT
         c.id,
+        c.curso_id,
         c.asunto,
         c.creada_at,
         c.activa
@@ -222,6 +236,13 @@ if (!$conversacion) {
     header("Location: mensajes.php");
     exit;
 }
+
+$permiteRespuestas = conversacionPermiteRespuestas(
+    $conn,
+    $conversacion_id,
+    $usuario_id,
+    $conversacion["curso_id"] !== null ? (int)$conversacion["curso_id"] : null
+);
 
 
 /*
@@ -653,7 +674,7 @@ mysqli_stmt_close($stmt);
         </div>
 
 
-        <?php if ((int)$conversacion["activa"] === 1): ?>
+        <?php if ((int)$conversacion["activa"] === 1 && $permiteRespuestas): ?>
 
             <form
                 method="POST"
@@ -698,12 +719,31 @@ mysqli_stmt_close($stmt);
 
             </form>
 
-        <?php else: ?>
+        <?php elseif ((int)$conversacion["activa"] !== 1): ?>
 
             <div class="conversacion-cerrada">
 
                 Esta conversación está cerrada.
                 No se pueden enviar nuevos mensajes.
+
+            </div>
+
+
+            <br>
+
+            <a
+                href="mensajes.php"
+                class="btn-volver"
+            >
+                Volver a mensajes
+            </a>
+
+        <?php else: ?>
+
+            <div class="conversacion-cerrada">
+
+                Esta conversación no admite nuevas respuestas
+                porque el otro participante no tiene acceso a mensajería.
 
             </div>
 

@@ -53,14 +53,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['notificar_alerta'])) 
                 "SELECT t.id AS tutor_id, t.usuario_id
                  FROM alumno_tutor at
                  INNER JOIN tutores t ON t.id = at.tutor_id
-                 INNER JOIN usuarios u ON u.id = t.usuario_id AND u.activo = 1
+                 INNER JOIN usuarios u ON u.id = t.usuario_id AND u.activo = 1 AND u.estado_cuenta = 'activo'
+                 INNER JOIN roles r ON r.id = u.rol_id AND r.nombre = 'Tutor'
                  WHERE at.alumno_id = ?
+                   AND u.id <> ?
                  ORDER BY at.es_principal DESC, t.id ASC
                  LIMIT 1"
             );
             $tutorRow = null;
             if ($stmtTut) {
-                mysqli_stmt_bind_param($stmtTut, "i", $alertaRow['alumno_id']);
+                mysqli_stmt_bind_param($stmtTut, "ii", $alertaRow['alumno_id'], $preceptor_id);
                 mysqli_stmt_execute($stmtTut);
                 $resTut = mysqli_stmt_get_result($stmtTut);
                 $tutorRow = mysqli_fetch_assoc($resTut);

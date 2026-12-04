@@ -3,6 +3,8 @@
  * Helper centralizado de notificaciones internas y conteo de mensajes/certificados pendientes.
  */
 
+require_once __DIR__ . '/mensajeria_helper.php';
+
 function contarMensajesNoLeidos($conn = null, ?int $usuarioId = null): int
 {
     if (!($conn instanceof mysqli)) {
@@ -10,6 +12,9 @@ function contarMensajesNoLeidos($conn = null, ?int $usuarioId = null): int
     }
 
     if ($usuarioId === null) {
+        if (isset($_SESSION['rol']) && !rolTieneMensajeria((string)$_SESSION['rol'])) {
+            return 0;
+        }
         if (isset($_SESSION['usuario_id'])) {
             $usuarioId = (int)$_SESSION['usuario_id'];
         } elseif (isset($_SESSION['id'])) {
