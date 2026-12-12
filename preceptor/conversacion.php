@@ -2,8 +2,10 @@
 require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/mensajeria_helper.php");
+require_once("../includes/permisos_helper.php");
 
 protegerRol(["Preceptor"]);
+requerirPermiso($conn, 'mensajeria');
 
 $usuario_id = (int)$_SESSION['usuario_id'];
 $conversacion_id = (int)($_GET['id'] ?? 0);
@@ -114,79 +116,103 @@ mysqli_stmt_close($stmtMsgs);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Conversación - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130b">
-    <style>
-        .chat-wrap { max-width: 900px; }
-        .chat-box { display: flex; flex-direction: column; gap: 12px; margin: 20px 0; }
-        .chat-msg { max-width: 72%; padding: 12px 16px; border-radius: 10px; }
-        .chat-msg.own { align-self: flex-end; background: #dbeafe; }
-        .chat-msg.other { align-self: flex-start; background: #ffffff; border: 1px solid #e2e8f0; }
-        .chat-meta { font-size: 12px; font-weight: 700; margin-bottom: 4px; color: #334155; }
-        .chat-date { font-size: 11px; color: #64748b; margin-top: 6px; }
-    </style>
+    <link rel="stylesheet" href="../css/style.css?v=20261211c">
 </head>
 <body>
 <div class="container">
     <?php include("../includes/sidebar_preceptor.php"); ?>
 
-    <div class="main">
-        <div class="chat-wrap">
-            <p style="margin-bottom: 14px;">
-                <a href="mensajeria.php" style="color: var(--primary); text-decoration: none; font-weight: 600;">← Volver a Mensajería</a>
-            </p>
+    <?php
+    $esGrupoConv = ($conversacion['curso_id'] !== null);
+    $tituloConv = $conversacion['asunto'] ?: ($esGrupoConv ? 'Aviso general' : 'Sin asunto');
+    $subtituloConv = $esGrupoConv
+        ? ('Canal General · ' . (int)$conversacion['anio'] . '° ' . (int)$conversacion['division'] . 'ª ' . ($conversacion['especialidad'] ?? ''))
+        : ('Conversación privada · Creada el ' . date('d/m/Y H:i', strtotime($conversacion['creada_at'])));
+    ?>
 
-            <div class="card">
-                <h2><?php echo htmlspecialchars($conversacion['asunto'] ?: 'Sin asunto', ENT_QUOTES, 'UTF-8'); ?></h2>
-                <p style="color:#666; font-size:13px; margin-top:6px;">
-                    <?php if ($conversacion['curso_id'] !== null): ?>
-                        Canal General — Curso <?php echo (int)$conversacion['anio']; ?>° <?php echo (int)$conversacion['division']; ?>ª (<?php echo htmlspecialchars($conversacion['especialidad'] ?? '', ENT_QUOTES, 'UTF-8'); ?>)
-                    <?php else: ?>
-                        Conversación privada
-                    <?php endif; ?>
-                    · Creada el <?php echo date('d/m/Y H:i', strtotime($conversacion['creada_at'])); ?>
-                </p>
+    <div class="main">
+        <?php if ($mensaje !== ""): ?>
+            <div class="alert-<?php echo htmlspecialchars($tipo_mensaje, ENT_QUOTES, 'UTF-8'); ?>">
+                <?php echo htmlspecialchars($mensaje, ENT_QUOTES, 'UTF-8'); ?>
+            </div>
+        <?php endif; ?>
+
+        <div class="chat-shell">
+            <div class="chat-shell-head">
+                <div class="chat-head-left">
+                    <a href="mensajeria.php" class="chat-back-btn" title="Volver a Mensajería" aria-label="Volver a Mensajería">←</a>
+                    <span class="msg-avatar <?php echo $esGrupoConv ? 'is-group' : ''; ?>" aria-hidden="true">
+                        <?php echo $esGrupoConv ? ((int)$conversacion['anio'] . '°') : htmlspecialchars(inicialesChat($tituloConv), ENT_QUOTES, 'UTF-8'); ?>
+                    </span>
+                    <div class="chat-head-info">
+                        <h2><?php echo htmlspecialchars($tituloConv, ENT_QUOTES, 'UTF-8'); ?></h2>
+                        <div class="chat-head-sub"><?php echo htmlspecialchars($subtituloConv, ENT_QUOTES, 'UTF-8'); ?></div>
+                    </div>
+                </div>
+                <span class="msg-role-tag">
+                    <?php echo (int)$conversacion['activa'] === 1 ? 'Activa' : 'Cerrada'; ?>
+                </span>
             </div>
 
-            <?php if ($mensaje !== ""): ?>
-                <div class="alert-<?php echo htmlspecialchars($tipo_mensaje, ENT_QUOTES, 'UTF-8'); ?>">
-                    <?php echo htmlspecialchars($mensaje, ENT_QUOTES, 'UTF-8'); ?>
-                </div>
-            <?php endif; ?>
-
-            <div class="chat-box">
-                <?php foreach ($mensajes as $m):
-                    $esPropio = ((int)$m['remitente_id'] === $usuario_id);
+            <div class="chat-thread" id="chatThread">
+                <?php if (count($mensajes) > 0):
+                    $ultimoDiaP = '';
+                    foreach ($mensajes as $m):
+                        $esPropio = ((int)$m['remitente_id'] === $usuario_id);
+                        $diaP = etiquetaDiaChat($m['fecha_envio']);
+                        if ($diaP !== '' && $diaP !== $ultimoDiaP):
+                            $ultimoDiaP = $diaP;
                 ?>
-                    <div class="chat-msg <?php echo $esPropio ? 'own' : 'other'; ?>">
-                        <div class="chat-meta">
-                            <?php echo $esPropio ? 'Tú' : htmlspecialchars($m['nombre'] . ' ' . $m['apellido'] . ' (' . etiquetaRolMensajeria($m['rol']) . ')', ENT_QUOTES, 'UTF-8'); ?>
+                            <div class="chat-day-sep"><?php echo htmlspecialchars($diaP, ENT_QUOTES, 'UTF-8'); ?></div>
+                        <?php endif; ?>
+                        <div class="chat-bubble <?php echo $esPropio ? 'own' : 'other'; ?>">
+                            <?php if (!$esPropio): ?>
+                                <div class="chat-bubble-author">
+                                    <?php echo htmlspecialchars($m['nombre'] . ' ' . $m['apellido'] . ' · ' . etiquetaRolMensajeria($m['rol']), ENT_QUOTES, 'UTF-8'); ?>
+                                </div>
+                            <?php endif; ?>
+                            <div class="chat-bubble-text"><?php echo htmlspecialchars($m['contenido'], ENT_QUOTES, 'UTF-8'); ?></div>
+                            <div class="chat-bubble-time"><?php echo date('H:i', strtotime($m['fecha_envio'])); ?></div>
                         </div>
-                        <div style="white-space: pre-wrap;"><?php echo htmlspecialchars($m['contenido'], ENT_QUOTES, 'UTF-8'); ?></div>
-                        <div class="chat-date"><?php echo date('d/m/Y H:i', strtotime($m['fecha_envio'])); ?></div>
-                    </div>
-                <?php endforeach; ?>
+                    <?php endforeach; ?>
+                <?php else: ?>
+                    <div class="msg-empty-inbox">Todavía no hay mensajes en esta conversación.</div>
+                <?php endif; ?>
             </div>
 
             <?php if ((int)$conversacion['activa'] === 1 && $permiteRespuestas): ?>
-                <div class="card">
-                    <h3 style="margin-bottom:10px;">Responder</h3>
-                    <form method="POST">
-    <?php echo csrfField(); ?>
-                        <textarea name="contenido" rows="4" placeholder="Escribí tu respuesta..." required></textarea>
-                        <button type="submit" name="enviar_respuesta" class="btn">Enviar respuesta</button>
-                    </form>
-                </div>
+                <form method="POST" class="chat-composer" id="chatComposerForm">
+                    <?php echo csrfField(); ?>
+                    <textarea name="contenido" id="chatComposerInput" rows="1" maxlength="2000" placeholder="Escribí un mensaje..." required></textarea>
+                    <button type="submit" name="enviar_respuesta" value="1" class="btn">Enviar</button>
+                </form>
             <?php elseif ((int)$conversacion['activa'] !== 1): ?>
-                <div class="card">
-                    <p style="margin:0; color:#64748b;">Esta conversación está cerrada y no permite nuevas respuestas.</p>
-                </div>
+                <div class="chat-closed-bar">Esta conversación está cerrada y no permite nuevas respuestas.</div>
             <?php else: ?>
-                <div class="card">
-                    <p style="margin:0; color:#64748b;">Esta conversación no admite nuevas respuestas porque el otro participante no tiene acceso a mensajería.</p>
-                </div>
+                <div class="chat-closed-bar">Esta conversación no admite nuevas respuestas porque el otro participante no tiene acceso a mensajería.</div>
             <?php endif; ?>
         </div>
     </div>
 </div>
+<script>
+(function () {
+    var thread = document.getElementById('chatThread');
+    if (thread) { thread.scrollTop = thread.scrollHeight; }
+    var ta = document.getElementById('chatComposerInput');
+    if (ta) {
+        ta.addEventListener('input', function () {
+            ta.style.height = 'auto';
+            ta.style.height = Math.min(ta.scrollHeight, 130) + 'px';
+        });
+        ta.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
+                var btn = document.querySelector('#chatComposerForm button[type="submit"]');
+                if (btn) btn.click();
+            }
+        });
+    }
+})();
+</script>
+</body>
 </body>
 </html>

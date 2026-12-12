@@ -3,10 +3,16 @@ require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/asistencia_helper.php");
 require_once("../includes/auditoria_helper.php");
+require_once("../includes/permisos_helper.php");
 
 protegerRol(["Preceptor"]);
+requerirPermiso($conn, 'alertas');
 
 $preceptor_id = (int)$_SESSION['usuario_id'];
+$cfgInst = obtenerConfigInstitucional($conn);
+$n1Txt = formatearNumeroFalta((float)$cfgInst['alerta_nivel_1_faltas']);
+$n2Txt = formatearNumeroFalta((float)$cfgInst['alerta_nivel_2_faltas']);
+$n3Txt = formatearNumeroFalta((float)$cfgInst['alerta_nivel_3_faltas']);
 $mensaje_resultado = "";
 $tipo_resultado = "";
 
@@ -170,12 +176,7 @@ if (count($curso_ids) > 0) {
         WHERE ac.curso_id IN ($placeholders)
         ORDER BY
             aa.notificado ASC,
-            CASE
-                WHEN aa.nivel_alerta = '28 Faltas' THEN 1
-                WHEN aa.nivel_alerta = '20 Faltas' THEN 2
-                WHEN aa.nivel_alerta = '10 Faltas' THEN 3
-                ELSE 4
-            END ASC,
+            aa.faltas_acumuladas DESC,
             aa.fecha_generacion DESC
     ";
 
@@ -198,7 +199,7 @@ if (count($curso_ids) > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Alertas de Telecomunicados</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130b">
+    <link rel="stylesheet" href="../css/style.css?v=20261211c">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_alertas.css">
 </head>
@@ -209,7 +210,7 @@ if (count($curso_ids) > 0) {
         <div class="main">
             <div class="page-header">
                 <h1>Alertas de Telecomunicados</h1>
-                <p>Monitorea llegadas tarde y alertas automáticas por acumulación de faltas (10, 20 y 28) en tus cursos</p>
+                <p>Monitorea llegadas tarde y alertas automáticas por acumulación de faltas (<?php echo htmlspecialchars("{$n1Txt}, {$n2Txt} y {$n3Txt}", ENT_QUOTES, 'UTF-8'); ?>) en tus cursos</p>
             </div>
 
             <?php if (!empty($mensaje_resultado)): ?>
@@ -237,10 +238,11 @@ if (count($curso_ids) > 0) {
                             <?php if (count($alertas) > 0): ?>
                                 <?php foreach ($alertas as $row): ?>
                                     <?php
+                                        $sevAl = clasificarSeveridadAlerta((string)$row['nivel_alerta'], $cfgInst, (float)$row['faltas_acumuladas']);
                                         $alert_class = 'alert-level-yellow';
-                                        if (strpos($row['nivel_alerta'], '28') !== false) {
+                                        if ($sevAl === 'critical') {
                                             $alert_class = 'alert-level-red';
-                                        } elseif (strpos($row['nivel_alerta'], '20') !== false) {
+                                        } elseif ($sevAl === 'high') {
                                             $alert_class = 'alert-level-orange';
                                         }
                                         $tutor_notificado = ((int)$row['notificado'] === 1);
@@ -249,7 +251,7 @@ if (count($curso_ids) > 0) {
                                         <td class="cell-date"><?php echo date('d/m/Y H:i', strtotime($row['fecha_generacion'])); ?></td>
                                         <td>
                                             <strong><?php echo htmlspecialchars($row['alumno_apellido'] . ', ' . $row['alumno_nombre'], ENT_QUOTES, 'UTF-8'); ?></strong>
-                                            <div class="cell-subtext">Legajo: <?php echo htmlspecialchars($row['legajo'], ENT_QUOTES, 'UTF-8'); ?> | DNI: <?php echo htmlspecialchars($row['alumno_dni'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                            <div class="cell-subtext">DNI: <?php echo htmlspecialchars($row['alumno_dni'], ENT_QUOTES, 'UTF-8'); ?></div>
                                         </td>
                                         <td>
                                             <?php echo (int)$row['anio']; ?>° <?php echo (int)$row['division']; ?>ª

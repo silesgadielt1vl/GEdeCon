@@ -3,231 +3,478 @@ require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/auditoria_helper.php");
 require_once("../includes/notificaciones_helper.php");
+require_once("../includes/fecha_helper.php");
+require_once("../includes/validacion_helper.php");
+require_once("../includes/permisos_helper.php");
 
 protegerRol(["Administrador", "Directivo"]);
+requerirPermiso($conn, 'gestion_cursos');
 
 $rolActual = $_SESSION['rol'];
 $usuario_id = (int)$_SESSION['usuario_id'];
+$turnosValidos = ['Mañana', 'Tarde', 'Vespertino', 'Doble Jornada'];
+
 $mensaje = "";
 $tipo_mensaje = "";
 
-// 1. Reasignar Preceptor Titular de un curso
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reasignar_preceptor'])) {
-    if (!verificarCsrf()) {
-        $mensaje = "Token de seguridad inválido.";
+// Helper interno para verificar si un preceptor existe y está activo
+function obtenerPreceptorActivo(mysqli $conn, int $preceptorId): ?array
+{
+    if ($preceptorId <= 0) {
+        return null;
+    }
+    $stmt = mysqli_prepare(
+        $conn,
+        "SELECT u.id, u.nombre, u.apellido
+         FROM usuarios u
+         INNER JOIN roles r ON r.id = u.rol_id
+         WHERE u.id = ? AND r.nombre = 'Preceptor' AND u.activo = 1
+         LIMIT 1"
+    );
+    if (!$stmt) {
+        return null;
+    }
+    mysqli_stmt_bind_param($stmt, "i", $preceptorId);
+    mysqli_stmt_execute($stmt);
+    $res = mysqli_stmt_get_result($stmt);
+    $row = $res ? mysqli_fetch_assoc($res) : null;
+    mysqli_stmt_close($stmt);
+    return $row ?: null;
+}
+
+// 1. CREAR O EDITAR CURSO Y DIVISIÓN (Año, División, Especialidad, Turno, Ciclo Lectivo, Preceptor Titular)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_curso'])) {
+    $curso_id = (int)($_POST['curso_id'] ?? 0);
+    $anio = (int)($_POST['anio'] ?? 0);
+    $division = (int)($_POST['division'] ?? 0);
+    $especialidad = trim($_POST['especialidad'] ?? '');
+    $turno = trim($_POST['turno'] ?? 'Mañana');
+    $ciclo_lectivo = (int)($_POST['ciclo_lectivo'] ?? 0);
+    $preceptor_id = (int)($_POST['preceptor_id'] ?? 0);
+
+    if (
+        $anio < 1 || $anio > 7 ||
+        $division < 1 || $division > 12 ||
+        !esTextoConLetrasValido($especialidad, 100) ||
+        !in_array($turno, $turnosValidos, true)
+    ) {
+        $mensaje = "Completá correctamente año (1° a 7°), división (1ª a 12ª), especialidad (texto válido con letras) y turno.";
+        $tipo_mensaje = "error";
+    } elseif ($curso_id === 0 && !esCicloLectivoCreacionValido($ciclo_lectivo)) {
+        $mensaje = "Para crear un curso nuevo, el ciclo lectivo debe estar entre " . cicloLectivoCreacionMin() . " y " . cicloLectivoCreacionMax() . " (año actual hasta 4 años adelante).";
         $tipo_mensaje = "error";
     } else {
-        $curso_id = (int)($_POST['curso_id'] ?? 0);
-        $nuevo_preceptor_id = (int)($_POST['preceptor_id'] ?? 0);
-
-        $stmtValP = mysqli_prepare(
-            $conn,
-            "SELECT u.id, u.nombre, u.apellido FROM usuarios u INNER JOIN roles r ON r.id = u.rol_id
-             WHERE u.id = ? AND r.nombre = 'Preceptor' AND u.activo = 1 LIMIT 1"
-        );
-        mysqli_stmt_bind_param($stmtValP, "i", $nuevo_preceptor_id);
-        mysqli_stmt_execute($stmtValP);
-        $rP = mysqli_stmt_get_result($stmtValP);
-        $precRow = $rP ? mysqli_fetch_assoc($rP) : null;
-        mysqli_stmt_close($stmtValP);
-
-        if ($curso_id <= 0 || !$precRow) {
-            $mensaje = "Seleccioná un curso y un preceptor activo válidos.";
+        $precRow = $preceptor_id > 0 ? obtenerPreceptorActivo($conn, $preceptor_id) : null;
+        if ($preceptor_id > 0 && !$precRow) {
+            $mensaje = "El preceptor titular seleccionado no es válido o está inactivo.";
+            $tipo_mensaje = "error";
+        } elseif ($curso_id === 0 && !$precRow) {
+            $mensaje = "Para crear un curso nuevo debés seleccionar un preceptor titular activo.";
             $tipo_mensaje = "error";
         } else {
-            mysqli_begin_transaction($conn);
-            try {
-                $stmtClose = mysqli_prepare(
+            // Si es edición, validar existencia y coherencia del ciclo lectivo (permite año actual..+4 o conservar el ciclo que ya tenía)
+            $cursoPrev = null;
+            $cicloEdicionValido = true;
+            if ($curso_id > 0) {
+                $stmtCurPre = mysqli_prepare(
                     $conn,
-                    "UPDATE asignaciones_preceptores SET activo = 0, fecha_fin = CURDATE()
-                     WHERE curso_id = ? AND tipo = 'Titular' AND activo = 1"
+                    "SELECT id, anio, division, especialidad, ciclo_lectivo, turno FROM cursos WHERE id = ? LIMIT 1"
                 );
-                mysqli_stmt_bind_param($stmtClose, "i", $curso_id);
-                mysqli_stmt_execute($stmtClose);
-                mysqli_stmt_close($stmtClose);
+                mysqli_stmt_bind_param($stmtCurPre, "i", $curso_id);
+                mysqli_stmt_execute($stmtCurPre);
+                $rCurPre = mysqli_stmt_get_result($stmtCurPre);
+                $cursoPrev = $rCurPre ? mysqli_fetch_assoc($rCurPre) : null;
+                mysqli_stmt_close($stmtCurPre);
 
-                $stmtIns = mysqli_prepare(
-                    $conn,
-                    "INSERT INTO asignaciones_preceptores (curso_id, preceptor_id, tipo, fecha_inicio, activo, asignado_por_usuario_id)
-                     VALUES (?, ?, 'Titular', CURDATE(), 1, ?)"
-                );
-                mysqli_stmt_bind_param($stmtIns, "iii", $curso_id, $nuevo_preceptor_id, $usuario_id);
-                mysqli_stmt_execute($stmtIns);
-                mysqli_stmt_close($stmtIns);
+                if (!$cursoPrev) {
+                    $mensaje = "El curso que intentás editar no existe.";
+                    $tipo_mensaje = "error";
+                    $cicloEdicionValido = false;
+                } elseif (!esCicloLectivoEdicionValido($ciclo_lectivo, (int)$cursoPrev['ciclo_lectivo'])) {
+                    $mensaje = "El ciclo lectivo debe estar entre " . cicloLectivoCreacionMin() . " y " . cicloLectivoCreacionMax() . " (o mantener el ciclo actual del curso: " . (int)$cursoPrev['ciclo_lectivo'] . ").";
+                    $tipo_mensaje = "error";
+                    $cicloEdicionValido = false;
+                }
+            }
 
-                registrarAuditoria(
-                    $conn,
-                    'REASIGNAR_PRECEPTOR_TITULAR',
-                    'asignaciones_preceptores',
-                    $curso_id,
-                    "Nuevo titular del curso #$curso_id: {$precRow['apellido']}, {$precRow['nombre']} (#$nuevo_preceptor_id)"
-                );
-                crearNotificacion(
-                    $conn,
-                    $nuevo_preceptor_id,
-                    'SISTEMA',
-                    'Asignación de curso titular',
-                    "Se te asignó la preceptoría titular del curso #$curso_id.",
-                    '../preceptor/cursos.php'
-                );
+            if ($cicloEdicionValido) {
+            // Verificar duplicado en (anio, division, especialidad, ciclo_lectivo)
+            $stmtDup = mysqli_prepare(
+                $conn,
+                "SELECT id FROM cursos
+                 WHERE anio = ? AND division = ? AND especialidad = ? AND ciclo_lectivo = ? AND id <> ?
+                 LIMIT 1"
+            );
+            mysqli_stmt_bind_param($stmtDup, "iisii", $anio, $division, $especialidad, $ciclo_lectivo, $curso_id);
+            mysqli_stmt_execute($stmtDup);
+            $rDup = mysqli_stmt_get_result($stmtDup);
+            $duplicado = ($rDup && mysqli_num_rows($rDup) > 0);
+            mysqli_stmt_close($stmtDup);
 
-                mysqli_commit($conn);
-                $mensaje = "Preceptor titular reasignado correctamente.";
-                $tipo_mensaje = "success";
-            } catch (Throwable $e) {
-                mysqli_rollback($conn);
-                $mensaje = "Error al reasignar el preceptor titular.";
+            if ($duplicado) {
+                $mensaje = "Ya existe un curso {$anio}° {$division}ª ({$especialidad}) para el ciclo lectivo {$ciclo_lectivo}.";
                 $tipo_mensaje = "error";
+            } else {
+                mysqli_begin_transaction($conn);
+                try {
+                    if ($curso_id > 0) {
+                        $stmtUpd = mysqli_prepare(
+                            $conn,
+                            "UPDATE cursos
+                             SET anio = ?, division = ?, especialidad = ?, ciclo_lectivo = ?, turno = ?
+                             WHERE id = ?"
+                        );
+                        mysqli_stmt_bind_param($stmtUpd, "iisisi", $anio, $division, $especialidad, $ciclo_lectivo, $turno, $curso_id);
+                        if (!mysqli_stmt_execute($stmtUpd)) {
+                            throw new Exception("No se pudo actualizar el curso.");
+                        }
+                        mysqli_stmt_close($stmtUpd);
+
+                        // Si se seleccionó un preceptor titular distinto al actual, actualizar asignación
+                        if ($precRow) {
+                            $stmtCurPrec = mysqli_prepare(
+                                $conn,
+                                "SELECT preceptor_id FROM asignaciones_preceptores
+                                 WHERE curso_id = ? AND tipo = 'Titular' AND activo = 1 LIMIT 1"
+                            );
+                            mysqli_stmt_bind_param($stmtCurPrec, "i", $curso_id);
+                            mysqli_stmt_execute($stmtCurPrec);
+                            $rCP = mysqli_stmt_get_result($stmtCurPrec);
+                            $rowCP = $rCP ? mysqli_fetch_assoc($rCP) : null;
+                            mysqli_stmt_close($stmtCurPrec);
+
+                            $precActualId = $rowCP ? (int)$rowCP['preceptor_id'] : 0;
+                            if ($precActualId !== $preceptor_id) {
+                                $stmtClose = mysqli_prepare(
+                                    $conn,
+                                    "UPDATE asignaciones_preceptores SET activo = 0, fecha_fin = CURDATE()
+                                     WHERE curso_id = ? AND tipo = 'Titular' AND activo = 1"
+                                );
+                                mysqli_stmt_bind_param($stmtClose, "i", $curso_id);
+                                mysqli_stmt_execute($stmtClose);
+                                mysqli_stmt_close($stmtClose);
+
+                                $stmtInsP = mysqli_prepare(
+                                    $conn,
+                                    "INSERT INTO asignaciones_preceptores (curso_id, preceptor_id, tipo, fecha_inicio, activo, asignado_por_usuario_id)
+                                     VALUES (?, ?, 'Titular', CURDATE(), 1, ?)"
+                                );
+                                mysqli_stmt_bind_param($stmtInsP, "iii", $curso_id, $preceptor_id, $usuario_id);
+                                mysqli_stmt_execute($stmtInsP);
+                                mysqli_stmt_close($stmtInsP);
+
+                                crearNotificacion(
+                                    $conn,
+                                    $preceptor_id,
+                                    'SISTEMA',
+                                    'Asignación de curso titular',
+                                    "Se te asignó la preceptoría titular de {$anio}° {$division}ª ({$especialidad} {$ciclo_lectivo}).",
+                                    '../preceptor/cursos.php'
+                                );
+                            }
+                        }
+
+                        registrarAuditoria(
+                            $conn,
+                            'EDITAR_CURSO',
+                            'cursos',
+                            $curso_id,
+                            "Editado de {$cursoPrev['anio']}° {$cursoPrev['division']}ª {$cursoPrev['especialidad']} ({$cursoPrev['ciclo_lectivo']}, {$cursoPrev['turno']}) a {$anio}° {$division}ª {$especialidad} ({$ciclo_lectivo}, {$turno})"
+                        );
+                        mysqli_commit($conn);
+                        header("Location: gestion_cursos.php?ok=editado");
+                        exit;
+                    } else {
+                        $stmtIns = mysqli_prepare(
+                            $conn,
+                            "INSERT INTO cursos (anio, division, especialidad, ciclo_lectivo, turno, activo)
+                             VALUES (?, ?, ?, ?, ?, 1)"
+                        );
+                        mysqli_stmt_bind_param($stmtIns, "iisis", $anio, $division, $especialidad, $ciclo_lectivo, $turno);
+                        if (!mysqli_stmt_execute($stmtIns)) {
+                            throw new Exception("No se pudo crear el curso.");
+                        }
+                        $nuevo_curso_id = mysqli_insert_id($conn);
+                        mysqli_stmt_close($stmtIns);
+
+                        $stmtInsP = mysqli_prepare(
+                            $conn,
+                            "INSERT INTO asignaciones_preceptores (curso_id, preceptor_id, tipo, fecha_inicio, activo, asignado_por_usuario_id)
+                             VALUES (?, ?, 'Titular', CURDATE(), 1, ?)"
+                        );
+                        mysqli_stmt_bind_param($stmtInsP, "iii", $nuevo_curso_id, $preceptor_id, $usuario_id);
+                        mysqli_stmt_execute($stmtInsP);
+                        mysqli_stmt_close($stmtInsP);
+
+                        registrarAuditoria(
+                            $conn,
+                            'CREAR_CURSO',
+                            'cursos',
+                            $nuevo_curso_id,
+                            "Curso {$anio}° {$division}ª {$especialidad} ({$ciclo_lectivo}, {$turno}) asignado a preceptor #{$preceptor_id}"
+                        );
+                        mysqli_commit($conn);
+                        header("Location: gestion_cursos.php?ok=creado");
+                        exit;
+                    }
+                } catch (Throwable $e) {
+                    mysqli_rollback($conn);
+                    $mensaje = $e->getMessage();
+                    $tipo_mensaje = "error";
+                }
+            }
             }
         }
     }
 }
 
-// 2. Promoción / Pase de año de alumnos entre cursos (conservando historial)
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['promover_alumnos'])) {
-    if (!verificarCsrf()) {
-        $mensaje = "Token de seguridad inválido.";
+// 2. SUSPENDER / REACTIVAR CURSO (nunca se eliminan cursos para resguardar los datos e historial de los alumnos)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cambiar_estado_curso'])) {
+    $cid = (int)($_POST['curso_id'] ?? 0);
+    $nuevoEstado = (int)($_POST['nuevo_estado'] ?? -1);
+
+    if ($cid > 0 && in_array($nuevoEstado, [0, 1], true)) {
+        $stmtEx = mysqli_prepare($conn, "SELECT id, anio, division, especialidad FROM cursos WHERE id = ? LIMIT 1");
+        mysqli_stmt_bind_param($stmtEx, "i", $cid);
+        mysqli_stmt_execute($stmtEx);
+        $rEx = mysqli_stmt_get_result($stmtEx);
+        $cursoObj = $rEx ? mysqli_fetch_assoc($rEx) : null;
+        mysqli_stmt_close($stmtEx);
+
+        if (!$cursoObj) {
+            $mensaje = "El curso seleccionado no existe.";
+            $tipo_mensaje = "error";
+        } elseif ($nuevoEstado === 0) {
+            $stmtUp = mysqli_prepare($conn, "UPDATE cursos SET activo = 0 WHERE id = ?");
+            mysqli_stmt_bind_param($stmtUp, "i", $cid);
+            mysqli_stmt_execute($stmtUp);
+            mysqli_stmt_close($stmtUp);
+            registrarAuditoria(
+                $conn,
+                'SUSPENDER_CURSO',
+                'cursos',
+                $cid,
+                "Curso #{$cid} ({$cursoObj['anio']}° {$cursoObj['division']}ª {$cursoObj['especialidad']}) suspendido sin eliminar datos de alumnos"
+            );
+            header("Location: gestion_cursos.php?ok=suspendido");
+            exit;
+        } else {
+            $stmtUp = mysqli_prepare($conn, "UPDATE cursos SET activo = 1 WHERE id = ?");
+            mysqli_stmt_bind_param($stmtUp, "i", $cid);
+            mysqli_stmt_execute($stmtUp);
+            mysqli_stmt_close($stmtUp);
+            registrarAuditoria(
+                $conn,
+                'REACTIVAR_CURSO',
+                'cursos',
+                $cid,
+                "Curso #{$cid} ({$cursoObj['anio']}° {$cursoObj['division']}ª {$cursoObj['especialidad']}) reactivado"
+            );
+            header("Location: gestion_cursos.php?ok=reactivado");
+            exit;
+        }
+    }
+}
+
+// 3. PASE DE AÑO ALUMNO POR ALUMNO (Promover / Repite / Egresado)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aplicar_pase_anio'])) {
+    $curso_origen = (int)($_POST['curso_origen_id'] ?? 0);
+    $curso_destino = (int)($_POST['curso_destino_id'] ?? 0);
+    $acciones_post = isset($_POST['accion_alumno']) && is_array($_POST['accion_alumno']) ? $_POST['accion_alumno'] : [];
+
+    if ($curso_origen <= 0) {
+        $mensaje = "Seleccioná un curso de origen válido para realizar el pase de año.";
+        $tipo_mensaje = "error";
+    } elseif (count($acciones_post) === 0) {
+        $mensaje = "No se seleccionaron alumnos para procesar.";
         $tipo_mensaje = "error";
     } else {
-        $curso_origen = (int)($_POST['curso_origen_id'] ?? 0);
-        $curso_destino = (int)($_POST['curso_destino_id'] ?? 0);
+        // Cargar alumnos activos válidos del curso origen (anti-IDOR)
+        $alumnosValidos = [];
+        $stmtAl = mysqli_prepare(
+            $conn,
+            "SELECT ac.alumno_id
+             FROM alumno_curso ac
+             INNER JOIN alumnos a ON a.id = ac.alumno_id
+             WHERE ac.curso_id = ? AND ac.es_actual = 1 AND a.estado = 'Activo'"
+        );
+        mysqli_stmt_bind_param($stmtAl, "i", $curso_origen);
+        mysqli_stmt_execute($stmtAl);
+        $rAl = mysqli_stmt_get_result($stmtAl);
+        while ($rAl && ($row = mysqli_fetch_assoc($rAl))) {
+            $alumnosValidos[(int)$row['alumno_id']] = true;
+        }
+        mysqli_stmt_close($stmtAl);
 
-        if ($curso_origen <= 0 || $curso_destino <= 0) {
-            $mensaje = "Seleccioná el curso de origen y el curso de destino.";
+        $promoverIds = [];
+        $repetirIds = [];
+        $egresarIds = [];
+
+        foreach ($acciones_post as $aidRaw => $acc) {
+            $aid = (int)$aidRaw;
+            if (!isset($alumnosValidos[$aid])) {
+                continue;
+            }
+            if ($acc === 'promover') {
+                $promoverIds[] = $aid;
+            } elseif ($acc === 'egresar') {
+                $egresarIds[] = $aid;
+            } elseif ($acc === 'repetir') {
+                $repetirIds[] = $aid;
+            }
+        }
+
+        if (count($promoverIds) === 0 && count($egresarIds) === 0 && count($repetirIds) === 0) {
+            $mensaje = "No hay alumnos válidos para procesar en el curso seleccionado.";
             $tipo_mensaje = "error";
-        } elseif ($curso_origen === $curso_destino) {
-            $mensaje = "El curso de destino debe ser distinto del curso de origen.";
+        } elseif (count($promoverIds) > 0 && ($curso_destino <= 0 || $curso_destino === $curso_origen)) {
+            $mensaje = "Seleccioná un curso de destino válido (distinto del curso de origen) para los alumnos marcados como Promover.";
             $tipo_mensaje = "error";
         } else {
-            mysqli_begin_transaction($conn);
-            try {
-                $stmtAl = mysqli_prepare(
-                    $conn,
-                    "SELECT ac.alumno_id
-                     FROM alumno_curso ac
-                     INNER JOIN alumnos a ON a.id = ac.alumno_id
-                     WHERE ac.curso_id = ? AND ac.es_actual = 1 AND a.estado = 'Activo'"
-                );
-                mysqli_stmt_bind_param($stmtAl, "i", $curso_origen);
-                mysqli_stmt_execute($stmtAl);
-                $rAl = mysqli_stmt_get_result($stmtAl);
-                $idsPromover = [];
-                while ($rAl && ($row = mysqli_fetch_assoc($rAl))) {
-                    $idsPromover[] = (int)$row['alumno_id'];
-                }
-                mysqli_stmt_close($stmtAl);
+            // Si hay promociones, verificar que el curso destino exista y esté activo
+            $destinoOk = true;
+            if (count($promoverIds) > 0) {
+                $stmtDest = mysqli_prepare($conn, "SELECT id FROM cursos WHERE id = ? AND activo = 1 LIMIT 1");
+                mysqli_stmt_bind_param($stmtDest, "i", $curso_destino);
+                mysqli_stmt_execute($stmtDest);
+                $rD = mysqli_stmt_get_result($stmtDest);
+                $destinoOk = ($rD && mysqli_num_rows($rD) > 0);
+                mysqli_stmt_close($stmtDest);
+            }
 
-                if (count($idsPromover) === 0) {
-                    mysqli_rollback($conn);
-                    $mensaje = "El curso de origen no tiene alumnos activos para promover.";
-                    $tipo_mensaje = "error";
-                } else {
-                    $stmtCloseAc = mysqli_prepare(
-                        $conn,
-                        "UPDATE alumno_curso SET es_actual = 0, fecha_fin = CURDATE()
-                         WHERE alumno_id = ? AND es_actual = 1"
-                    );
-                    $stmtInsAc = mysqli_prepare(
-                        $conn,
-                        "INSERT INTO alumno_curso (alumno_id, curso_id, fecha_inicio, es_actual)
-                         VALUES (?, ?, CURDATE(), 1)"
-                    );
-                    foreach ($idsPromover as $aid) {
-                        mysqli_stmt_bind_param($stmtCloseAc, "i", $aid);
-                        mysqli_stmt_execute($stmtCloseAc);
+            if (!$destinoOk) {
+                $mensaje = "El curso de destino seleccionado no existe o está suspendido.";
+                $tipo_mensaje = "error";
+            } else {
+                mysqli_begin_transaction($conn);
+                try {
+                    if (count($promoverIds) > 0 || count($egresarIds) > 0) {
+                        $stmtCloseAc = mysqli_prepare(
+                            $conn,
+                            "UPDATE alumno_curso SET es_actual = 0, fecha_fin = CURDATE()
+                             WHERE alumno_id = ? AND es_actual = 1"
+                        );
+                        $stmtInsAc = mysqli_prepare(
+                            $conn,
+                            "INSERT INTO alumno_curso (alumno_id, curso_id, fecha_inicio, es_actual)
+                             VALUES (?, ?, CURDATE(), 1)"
+                        );
+                        $stmtEgr = mysqli_prepare(
+                            $conn,
+                            "UPDATE alumnos SET estado = 'Egresado' WHERE id = ?"
+                        );
 
-                        mysqli_stmt_bind_param($stmtInsAc, "ii", $aid, $curso_destino);
-                        mysqli_stmt_execute($stmtInsAc);
+                        foreach ($promoverIds as $aid) {
+                            mysqli_stmt_bind_param($stmtCloseAc, "i", $aid);
+                            mysqli_stmt_execute($stmtCloseAc);
+
+                            mysqli_stmt_bind_param($stmtInsAc, "ii", $aid, $curso_destino);
+                            mysqli_stmt_execute($stmtInsAc);
+                        }
+
+                        foreach ($egresarIds as $aid) {
+                            mysqli_stmt_bind_param($stmtCloseAc, "i", $aid);
+                            mysqli_stmt_execute($stmtCloseAc);
+
+                            mysqli_stmt_bind_param($stmtEgr, "i", $aid);
+                            mysqli_stmt_execute($stmtEgr);
+                        }
+
+                        mysqli_stmt_close($stmtCloseAc);
+                        mysqli_stmt_close($stmtInsAc);
+                        mysqli_stmt_close($stmtEgr);
                     }
-                    mysqli_stmt_close($stmtCloseAc);
-                    mysqli_stmt_close($stmtInsAc);
 
-                    $cnt = count($idsPromover);
+                    $nProm = count($promoverIds);
+                    $nRep = count($repetirIds);
+                    $nEgr = count($egresarIds);
+
                     registrarAuditoria(
                         $conn,
-                        'PROMOVER_ALUMNOS',
+                        'PASE_DE_ANIO',
                         'alumno_curso',
-                        $curso_destino,
-                        "Promoción masiva de $cnt alumno(s) desde curso #$curso_origen hacia curso #$curso_destino"
+                        $nProm > 0 ? $curso_destino : $curso_origen,
+                        "Pase de año desde curso #{$curso_origen}: {$nProm} promovido(s)" . ($nProm > 0 ? " a curso #{$curso_destino}" : "") . ", {$nRep} repite(n), {$nEgr} egresado(s)"
                     );
 
                     mysqli_commit($conn);
-                    $mensaje = "Se promovieron $cnt alumno(s) al nuevo curso conservando todo el historial anterior.";
-                    $tipo_mensaje = "success";
+                    header("Location: gestion_cursos.php?ok=pase&prom={$nProm}&rep={$nRep}&egr={$nEgr}&curso_origen_id={$curso_origen}#pase-de-anio");
+                    exit;
+                } catch (Throwable $e) {
+                    mysqli_rollback($conn);
+                    $mensaje = "Error al aplicar el pase de año: " . $e->getMessage();
+                    $tipo_mensaje = "error";
                 }
-            } catch (Throwable $e) {
-                mysqli_rollback($conn);
-                $mensaje = "Error al realizar el pase de curso.";
-                $tipo_mensaje = "error";
             }
         }
     }
 }
 
-// 3. Alta / Baja de feriados y días no laborables
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['agregar_feriado'])) {
-    if (!verificarCsrf()) {
-        $mensaje = "Token de seguridad inválido.";
-        $tipo_mensaje = "error";
-    } else {
-        $fechaF = trim($_POST['fecha_feriado'] ?? '');
-        $descF = trim($_POST['descripcion_feriado'] ?? '');
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaF) || $descF === '') {
-            $mensaje = "Ingresá una fecha y descripción válidas.";
-            $tipo_mensaje = "error";
-        } else {
-            $stmtF = mysqli_prepare(
-                $conn,
-                "INSERT INTO dias_no_laborables (fecha, descripcion, creado_por_usuario_id)
-                 VALUES (?, ?, ?)
-                 ON DUPLICATE KEY UPDATE descripcion = VALUES(descripcion)"
-            );
-            mysqli_stmt_bind_param($stmtF, "ssi", $fechaF, $descF, $usuario_id);
-            if (mysqli_stmt_execute($stmtF)) {
-                registrarAuditoria($conn, 'AGREGAR_FERIADO', 'dias_no_laborables', null, "$fechaF - $descF");
-                $mensaje = "Fecha no laborable guardada correctamente.";
-                $tipo_mensaje = "success";
-            } else {
-                $mensaje = "No se pudo guardar el feriado.";
-                $tipo_mensaje = "error";
-            }
-            mysqli_stmt_close($stmtF);
-        }
-    }
-}
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['eliminar_feriado'])) {
-    if (verificarCsrf()) {
-        $fid = (int)($_POST['feriado_id'] ?? 0);
-        if ($fid > 0) {
-            $stmtDel = mysqli_prepare($conn, "DELETE FROM dias_no_laborables WHERE id = ?");
-            mysqli_stmt_bind_param($stmtDel, "i", $fid);
-            mysqli_stmt_execute($stmtDel);
-            mysqli_stmt_close($stmtDel);
-            registrarAuditoria($conn, 'ELIMINAR_FERIADO', 'dias_no_laborables', $fid, "Feriado #$fid eliminado");
-            $mensaje = "Fecha no laborable eliminada.";
+// Mensajes tras redirección PRG
+if (isset($_GET['ok'])) {
+    switch ($_GET['ok']) {
+        case 'creado':
+            $mensaje = "Curso y división creados correctamente.";
             $tipo_mensaje = "success";
-        }
+            break;
+        case 'editado':
+            $mensaje = "Curso y división actualizados correctamente.";
+            $tipo_mensaje = "success";
+            break;
+        case 'suspendido':
+            $mensaje = "Curso suspendido correctamente. Se conservan todos los datos e historial de los alumnos y podés reactivarlo cuando quieras.";
+            $tipo_mensaje = "success";
+            break;
+        case 'reactivado':
+            $mensaje = "Curso reactivado correctamente.";
+            $tipo_mensaje = "success";
+            break;
+        case 'pase':
+            $nProm = (int)($_GET['prom'] ?? 0);
+            $nRep = (int)($_GET['rep'] ?? 0);
+            $nEgr = (int)($_GET['egr'] ?? 0);
+            $mensaje = "Pase de año aplicado correctamente: {$nProm} promovido(s), {$nRep} repiten en el curso y {$nEgr} egresado(s). El historial anterior se conservó intacto.";
+            $tipo_mensaje = "success";
+            break;
     }
 }
 
 // Consultas de apoyo
-$cursos = [];
+$todosLosCursos = [];
+$cursosActivos = [];
+$cursosPorId = [];
 $rCur = mysqli_query(
     $conn,
-    "SELECT c.id, c.anio, c.division, c.especialidad, c.ciclo_lectivo, c.turno,
+    "SELECT c.id, c.anio, c.division, c.especialidad, c.ciclo_lectivo, c.turno, c.activo,
+            ap.preceptor_id AS titular_id,
             u.nombre AS prec_nombre, u.apellido AS prec_apellido,
             (SELECT COUNT(*) FROM alumno_curso ac INNER JOIN alumnos a ON a.id = ac.alumno_id WHERE ac.curso_id = c.id AND ac.es_actual = 1 AND a.estado = 'Activo') AS cant_alumnos
      FROM cursos c
      LEFT JOIN asignaciones_preceptores ap ON ap.curso_id = c.id AND ap.activo = 1 AND ap.tipo = 'Titular'
      LEFT JOIN usuarios u ON u.id = ap.preceptor_id
-     WHERE c.activo = 1
-     ORDER BY c.ciclo_lectivo DESC, c.anio ASC, c.division ASC"
+     ORDER BY c.activo DESC, c.ciclo_lectivo DESC, c.anio ASC, c.division ASC"
 );
 while ($rCur && ($row = mysqli_fetch_assoc($rCur))) {
-    $cursos[] = $row;
+    $todosLosCursos[] = $row;
+    $cursosPorId[(int)$row['id']] = $row;
+    if ((int)$row['activo'] === 1) {
+        $cursosActivos[] = $row;
+    }
 }
 
+// Curso seleccionado para edición
+$editarCursoId = (int)($_GET['editar_curso'] ?? 0);
+$cursoEditando = ($editarCursoId > 0 && isset($cursosPorId[$editarCursoId])) ? $cursosPorId[$editarCursoId] : null;
+
+// Especialidades sugeridas
+$especialidadesSugeridas = ['Programación', 'Electrónica', 'Ciclo Básico'];
+foreach ($todosLosCursos as $c) {
+    if (!empty($c['especialidad']) && !in_array($c['especialidad'], $especialidadesSugeridas, true)) {
+        $especialidadesSugeridas[] = $c['especialidad'];
+    }
+}
+
+// Preceptores activos
 $preceptores = [];
 $rPrec = mysqli_query(
     $conn,
@@ -240,11 +487,62 @@ while ($rPrec && ($row = mysqli_fetch_assoc($rPrec))) {
     $preceptores[] = $row;
 }
 
-$feriados = [];
-$rFer = mysqli_query($conn, "SELECT id, fecha, descripcion FROM dias_no_laborables ORDER BY fecha ASC");
-while ($rFer && ($row = mysqli_fetch_assoc($rFer))) {
-    $feriados[] = $row;
+// Datos para el pase de año alumno por alumno
+$cursoOrigenSel = (int)($_GET['curso_origen_id'] ?? $_POST['curso_origen_id'] ?? 0);
+if ($cursoOrigenSel <= 0 && count($cursosActivos) > 0) {
+    // Preseleccionar el primer curso activo que tenga alumnos (o el primero activo)
+    $cursoOrigenSel = (int)$cursosActivos[0]['id'];
+    foreach ($cursosActivos as $ca) {
+        if ((int)$ca['cant_alumnos'] > 0) {
+            $cursoOrigenSel = (int)$ca['id'];
+            break;
+        }
+    }
 }
+$cursoOrigenInfo = ($cursoOrigenSel > 0 && isset($cursosPorId[$cursoOrigenSel]) && (int)$cursosPorId[$cursoOrigenSel]['activo'] === 1)
+    ? $cursosPorId[$cursoOrigenSel]
+    : null;
+
+$alumnosOrigen = [];
+if ($cursoOrigenInfo) {
+    $stmtAlOr = mysqli_prepare(
+        $conn,
+        "SELECT
+            a.id AS alumno_id,
+            a.legajo,
+            u.apellido,
+            u.nombre,
+            COALESCE((
+                SELECT SUM(asist.valor_falta)
+                FROM asistencias asist
+                WHERE asist.alumno_id = a.id
+                  AND asist.justificada = 0
+                  AND YEAR(asist.fecha) = ?
+            ), 0.00) AS faltas_ciclo
+         FROM alumno_curso ac
+         INNER JOIN alumnos a ON a.id = ac.alumno_id
+         INNER JOIN usuarios u ON u.id = a.usuario_id
+         WHERE ac.curso_id = ?
+           AND ac.es_actual = 1
+           AND a.estado = 'Activo'
+         ORDER BY u.apellido ASC, u.nombre ASC"
+    );
+    $cicloOrigen = (int)$cursoOrigenInfo['ciclo_lectivo'];
+    mysqli_stmt_bind_param($stmtAlOr, "ii", $cicloOrigen, $cursoOrigenSel);
+    mysqli_stmt_execute($stmtAlOr);
+    $rAlOr = mysqli_stmt_get_result($stmtAlOr);
+    while ($rAlOr && ($row = mysqli_fetch_assoc($rAlOr))) {
+        $alumnosOrigen[] = $row;
+    }
+    mysqli_stmt_close($stmtAlOr);
+}
+
+$anioFormDef = $cursoEditando ? (int)$cursoEditando['anio'] : (int)($_POST['anio'] ?? 0);
+$divFormDef = $cursoEditando ? (int)$cursoEditando['division'] : (int)($_POST['division'] ?? 0);
+$espFormDef = $cursoEditando ? (string)$cursoEditando['especialidad'] : trim($_POST['especialidad'] ?? '');
+$turnoFormDef = $cursoEditando ? (string)$cursoEditando['turno'] : trim($_POST['turno'] ?? 'Mañana');
+$cicloFormDef = $cursoEditando ? (int)$cursoEditando['ciclo_lectivo'] : (int)($_POST['ciclo_lectivo'] ?? (int)date('Y'));
+$precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)($_POST['preceptor_id'] ?? 0);
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -252,8 +550,15 @@ while ($rFer && ($row = mysqli_fetch_assoc($rFer))) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
-    <title>Gestión de Cursos y Calendario - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130b">
+    <title>Gestión de Cursos y Pase de Año - GEdeCon</title>
+    <link rel="stylesheet" href="../css/style.css?v=20261211c">
+    <style>
+        .badge-curso-activo { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; background:#dcfce7; color:#166534; }
+        .badge-curso-suspendido { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; background:#fef3c7; color:#92400e; }
+        .acciones-inline { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+        .pase-ayuda { background:var(--surface-alt, #f8fafc); border:1px solid var(--border, #e2e8f0); border-radius:10px; padding:12px 16px; margin-bottom:16px; font-size:13px; line-height:1.5; }
+        .pase-quick-bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+    </style>
 </head>
 <body>
 <div class="container">
@@ -261,8 +566,8 @@ while ($rFer && ($row = mysqli_fetch_assoc($rFer))) {
 
     <div class="main">
         <div class="page-header">
-            <h1>Gestión de Cursos, Promoción y Feriados</h1>
-            <p>Reasigná preceptores titulares, promoví alumnos de curso conservando su historial y administrá días no laborables.</p>
+            <h1>Gestión de Cursos, Divisiones y Pase de Año</h1>
+            <p>Creá, editá o suspendé cursos y divisiones (ej. 7° 2ª), asigná preceptores titulares y gestioná el pase de año alumno por alumno. Los cursos no se eliminan para resguardar los datos e historial de los alumnos.</p>
         </div>
 
         <?php if ($mensaje !== ""): ?>
@@ -271,111 +576,179 @@ while ($rFer && ($row = mysqli_fetch_assoc($rFer))) {
             </div>
         <?php endif; ?>
 
-        <div class="ged-charts-grid">
-            <div class="card">
-                <h2>Reasignar Preceptor Titular</h2>
-                <p>Cambia el preceptor titular de un curso cerrando la asignación anterior con fecha de hoy.</p>
-                <form method="POST">
-                    <?php echo csrfField(); ?>
+        <!-- 1. CREAR O EDITAR CURSO Y DIVISIÓN -->
+        <div class="card" id="editar-curso">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+                <h2 style="margin:0;">
+                    <?php if ($cursoEditando): ?>
+                        Editar Curso: <?php echo (int)$cursoEditando['anio'] . '° ' . (int)$cursoEditando['division'] . 'ª — ' . htmlspecialchars($cursoEditando['especialidad'], ENT_QUOTES, 'UTF-8'); ?>
+                    <?php else: ?>
+                        Crear Nuevo Curso y División
+                    <?php endif; ?>
+                </h2>
+                <?php if ($cursoEditando): ?>
+                    <a href="gestion_cursos.php" class="btn-secondary" style="padding:8px 14px; font-size:0.85rem;">Cancelar edición</a>
+                <?php endif; ?>
+            </div>
+
+            <form method="POST">
+                <?php echo csrfField(); ?>
+                <input type="hidden" name="curso_id" value="<?php echo $cursoEditando ? (int)$cursoEditando['id'] : 0; ?>">
+
+                <div class="form-grid">
                     <div class="form-group">
-                        <label for="curso_id">Curso *</label>
-                        <select id="curso_id" name="curso_id" required>
-                            <option value="">Seleccionar curso...</option>
-                            <?php foreach ($cursos as $c): ?>
-                                <option value="<?php echo (int)$c['id']; ?>">
-                                    <?php echo (int)$c['anio'] . '° ' . (int)$c['division'] . 'ª ' . htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8') . ' (' . (int)$c['ciclo_lectivo'] . ') — Titular: ' . ($c['prec_apellido'] ? htmlspecialchars($c['prec_apellido'] . ', ' . $c['prec_nombre'], ENT_QUOTES, 'UTF-8') : 'Sin asignar'); ?>
+                        <label for="anio">Año *</label>
+                        <select id="anio" name="anio" required>
+                            <option value="">Seleccionar...</option>
+                            <?php for ($i = 1; $i <= 7; $i++): ?>
+                                <option value="<?php echo $i; ?>" <?php echo $anioFormDef === $i ? 'selected' : ''; ?>>
+                                    <?php echo $i; ?>°
+                                </option>
+                            <?php endfor; ?>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="division">División *</label>
+                        <select id="division" name="division" required>
+                            <option value="">Seleccionar...</option>
+                            <?php for ($i = 1; $i <= 12; $i++): ?>
+                                <option value="<?php echo $i; ?>" <?php echo $divFormDef === $i ? 'selected' : ''; ?>>
+                                    <?php echo $i; ?>ª
+                                </option>
+                            <?php endfor; ?>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="especialidad">Especialidad *</label>
+                        <input
+                            type="text"
+                            id="especialidad"
+                            name="especialidad"
+                            list="lista_especialidades_gestion"
+                            maxlength="100"
+                            placeholder="Ej: Programación, Electrónica, Ciclo Básico..."
+                            value="<?php echo htmlspecialchars($espFormDef, ENT_QUOTES, 'UTF-8'); ?>"
+                            required
+                        >
+                        <datalist id="lista_especialidades_gestion">
+                            <?php foreach ($especialidadesSugeridas as $esp): ?>
+                                <option value="<?php echo htmlspecialchars($esp, ENT_QUOTES, 'UTF-8'); ?>">
+                            <?php endforeach; ?>
+                        </datalist>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="turno">Turno *</label>
+                        <select id="turno" name="turno" required>
+                            <?php foreach ($turnosValidos as $t): ?>
+                                <option value="<?php echo htmlspecialchars($t, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $turnoFormDef === $t ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars($t, ENT_QUOTES, 'UTF-8'); ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
                     </div>
+
                     <div class="form-group">
-                        <label for="preceptor_id">Nuevo Preceptor Titular *</label>
-                        <select id="preceptor_id" name="preceptor_id" required>
-                            <option value="">Seleccionar preceptor...</option>
+                        <label for="ciclo_lectivo">Ciclo Lectivo * (<?php echo cicloLectivoCreacionMin() . '–' . cicloLectivoCreacionMax(); ?>)</label>
+                        <select id="ciclo_lectivo" name="ciclo_lectivo" required>
+                            <?php
+                            $aniosCicloOpciones = range(cicloLectivoCreacionMin(), cicloLectivoCreacionMax());
+                            if ($cursoEditando && (int)$cursoEditando['ciclo_lectivo'] < cicloLectivoCreacionMin()) {
+                                array_unshift($aniosCicloOpciones, (int)$cursoEditando['ciclo_lectivo']);
+                            }
+                            foreach ($aniosCicloOpciones as $y):
+                                $esHistoricoActual = ($cursoEditando && $y < cicloLectivoCreacionMin());
+                            ?>
+                                <option value="<?php echo $y; ?>" <?php echo $cicloFormDef === $y ? 'selected' : ''; ?>>
+                                    <?php echo $y . ($esHistoricoActual ? ' (ciclo actual del curso)' : ''); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="preceptor_id">Preceptor Titular <?php echo $cursoEditando ? '(opcional si mantiene el actual)' : '*'; ?></label>
+                        <select id="preceptor_id" name="preceptor_id" <?php echo $cursoEditando ? '' : 'required'; ?>>
+                            <option value="0"><?php echo $cursoEditando ? 'Mantener actual / Sin cambios' : 'Seleccionar preceptor...'; ?></option>
                             <?php foreach ($preceptores as $p): ?>
-                                <option value="<?php echo (int)$p['id']; ?>">
+                                <option value="<?php echo (int)$p['id']; ?>" <?php echo $precFormDef === (int)$p['id'] ? 'selected' : ''; ?>>
                                     <?php echo htmlspecialchars($p['apellido'] . ', ' . $p['nombre'], ENT_QUOTES, 'UTF-8'); ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <button type="submit" name="reasignar_preceptor" class="btn">Guardar reasignación</button>
-                </form>
-            </div>
-
-            <div class="card">
-                <h2>Pase de Año / Promoción de Alumnos</h2>
-                <p>Transfiere los alumnos activos de un curso al nuevo ciclo lectivo sin borrar su historial anterior.</p>
-                <form method="POST" onsubmit="return confirm('¿Confirmás promover todos los alumnos activos del curso de origen al curso de destino?');">
-                    <?php echo csrfField(); ?>
-                    <div class="form-group">
-                        <label for="curso_origen_id">Curso origen *</label>
-                        <select id="curso_origen_id" name="curso_origen_id" required>
-                            <option value="">Seleccionar curso origen...</option>
-                            <?php foreach ($cursos as $c): ?>
-                                <option value="<?php echo (int)$c['id']; ?>">
-                                    <?php echo (int)$c['anio'] . '° ' . (int)$c['division'] . 'ª ' . htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8') . ' (' . (int)$c['cant_alumnos'] . ' alumnos)'; ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="curso_destino_id">Curso destino *</label>
-                        <select id="curso_destino_id" name="curso_destino_id" required>
-                            <option value="">Seleccionar curso destino...</option>
-                            <?php foreach ($cursos as $c): ?>
-                                <option value="<?php echo (int)$c['id']; ?>">
-                                    <?php echo (int)$c['anio'] . '° ' . (int)$c['division'] . 'ª ' . htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8') . ' (' . (int)$c['ciclo_lectivo'] . ')'; ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <button type="submit" name="promover_alumnos" class="btn">Promover alumnos</button>
-                </form>
-            </div>
-        </div>
-
-        <div class="card">
-            <h2>Calendario de Feriados y Días No Laborables</h2>
-            <p>Las fechas cargadas acá muestran un aviso automático al intentar tomar asistencia en esos días.</p>
-            <form method="POST" class="filter-grid" style="margin-bottom:20px;">
-                <?php echo csrfField(); ?>
-                <div>
-                    <label for="fecha_feriado">Fecha *</label>
-                    <input type="date" id="fecha_feriado" name="fecha_feriado" required>
                 </div>
-                <div>
-                    <label for="descripcion_feriado">Motivo / Feriado *</label>
-                    <input type="text" id="descripcion_feriado" name="descripcion_feriado" placeholder="Ej: Feriado Nacional, Jornada Docente..." required>
-                </div>
-                <div class="filter-buttons">
-                    <button type="submit" name="agregar_feriado" class="btn">Agregar fecha</button>
+
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <button type="submit" name="guardar_curso" class="btn">
+                        <?php echo $cursoEditando ? 'Guardar cambios del curso' : 'Crear curso'; ?>
+                    </button>
+                    <?php if ($cursoEditando): ?>
+                        <a href="gestion_cursos.php" class="btn-secondary">Cancelar</a>
+                    <?php endif; ?>
                 </div>
             </form>
+        </div>
 
+        <!-- 2. LISTADO DE CURSOS Y DIVISIONES -->
+        <div class="card">
+            <h2 style="margin-bottom:14px;">Cursos y Divisiones Registrados (<?php echo count($todosLosCursos); ?>)</h2>
             <div class="table-wrapper">
                 <table>
                     <thead>
                         <tr>
-                            <th>Fecha</th>
-                            <th>Descripción</th>
-                            <th>Acción</th>
+                            <th>Curso / División</th>
+                            <th>Especialidad</th>
+                            <th>Ciclo</th>
+                            <th>Turno</th>
+                            <th>Preceptor Titular</th>
+                            <th>Alumnos</th>
+                            <th>Estado</th>
+                            <th>Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if (count($feriados) === 0): ?>
-                            <tr><td colspan="3" style="text-align:center; padding:20px;">No hay días no laborables cargados.</td></tr>
+                        <?php if (count($todosLosCursos) === 0): ?>
+                            <tr><td colspan="8" style="text-align:center; padding:20px;">No hay cursos registrados todavía.</td></tr>
                         <?php else: ?>
-                            <?php foreach ($feriados as $f): ?>
+                            <?php foreach ($todosLosCursos as $c): ?>
                                 <tr>
-                                    <td><strong><?php echo date('d/m/Y', strtotime($f['fecha'])); ?></strong></td>
-                                    <td><?php echo htmlspecialchars($f['descripcion'], ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <td><strong><?php echo (int)$c['anio'] . '° ' . (int)$c['division'] . 'ª'; ?></strong></td>
+                                    <td><?php echo htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <td><?php echo (int)$c['ciclo_lectivo']; ?></td>
+                                    <td><?php echo htmlspecialchars($c['turno'], ENT_QUOTES, 'UTF-8'); ?></td>
                                     <td>
-                                        <form method="POST" style="display:inline;" onsubmit="return confirm('¿Eliminar esta fecha no laborable?');">
-                                            <?php echo csrfField(); ?>
-                                            <input type="hidden" name="feriado_id" value="<?php echo (int)$f['id']; ?>">
-                                            <button type="submit" name="eliminar_feriado" class="btn-small btn-danger">Eliminar</button>
-                                        </form>
+                                        <?php echo $c['prec_apellido'] ? htmlspecialchars($c['prec_apellido'] . ', ' . $c['prec_nombre'], ENT_QUOTES, 'UTF-8') : 'Sin asignar'; ?>
+                                    </td>
+                                    <td><strong><?php echo (int)$c['cant_alumnos']; ?></strong></td>
+                                    <td>
+                                        <?php if ((int)$c['activo'] === 1): ?>
+                                            <span class="badge-curso-activo">Activo</span>
+                                        <?php else: ?>
+                                            <span class="badge-curso-suspendido">Suspendido</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <div class="acciones-inline">
+                                            <a href="gestion_cursos.php?editar_curso=<?php echo (int)$c['id']; ?>#editar-curso" class="btn-small">Editar</a>
+                                            <?php if ((int)$c['activo'] === 1): ?>
+                                                <form method="POST" style="display:inline;" onsubmit="return confirm('¿Suspender el curso <?php echo (int)$c['anio']; ?>° <?php echo (int)$c['division']; ?>ª? No se eliminará ningún dato ni historial de los alumnos y podrás reactivarlo cuando quieras.');">
+                                                    <?php echo csrfField(); ?>
+                                                    <input type="hidden" name="curso_id" value="<?php echo (int)$c['id']; ?>">
+                                                    <input type="hidden" name="nuevo_estado" value="0">
+                                                    <button type="submit" name="cambiar_estado_curso" class="btn-small btn-secondary">Suspender</button>
+                                                </form>
+                                            <?php else: ?>
+                                                <form method="POST" style="display:inline;">
+                                                    <?php echo csrfField(); ?>
+                                                    <input type="hidden" name="curso_id" value="<?php echo (int)$c['id']; ?>">
+                                                    <input type="hidden" name="nuevo_estado" value="1">
+                                                    <button type="submit" name="cambiar_estado_curso" class="btn-small">Reactivar</button>
+                                                </form>
+                                            <?php endif; ?>
+                                        </div>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
@@ -384,7 +757,133 @@ while ($rFer && ($row = mysqli_fetch_assoc($rFer))) {
                 </table>
             </div>
         </div>
+
+        <!-- 3. PASE DE AÑO ALUMNO POR ALUMNO -->
+        <div class="card" id="pase-de-anio">
+            <h2 style="margin-bottom:8px;">Pase de Año / Promoción Alumno por Alumno</h2>
+            <p style="margin-bottom:14px;">Elegí un curso de origen y definí individualmente qué alumno promueve al siguiente curso, quién repite y quién egresa (ideal para 7° año), conservando siempre todo el historial anterior.</p>
+
+            <div class="pase-ayuda">
+                <strong>¿Cómo funciona?</strong>
+                <ul style="margin:6px 0 0 18px; padding:0;">
+                    <li><strong>Promover:</strong> cierra la cursada actual del alumno (<code>es_actual = 0</code>) y lo inscribe en el <em>Curso destino</em> elegido, manteniendo visibles sus asistencias previas.</li>
+                    <li><strong>Repite:</strong> el alumno permanece en el curso de origen sin cambios.</li>
+                    <li><strong>Egresado:</strong> cierra la cursada actual y cambia el estado del alumno a <em>Egresado</em> (sin necesidad de elegir curso destino).</li>
+                </ul>
+            </div>
+
+            <form method="GET" action="gestion_cursos.php#pase-de-anio" class="filter-grid" style="margin-bottom:20px;">
+                <div>
+                    <label for="curso_origen_sel">1. Seleccionar curso origen</label>
+                    <select id="curso_origen_sel" name="curso_origen_id" onchange="this.form.submit()">
+                        <option value="">Seleccionar curso origen...</option>
+                        <?php foreach ($cursosActivos as $c): ?>
+                            <option value="<?php echo (int)$c['id']; ?>" <?php echo $cursoOrigenSel === (int)$c['id'] ? 'selected' : ''; ?>>
+                                <?php echo (int)$c['anio'] . '° ' . (int)$c['division'] . 'ª ' . htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8') . ' (' . (int)$c['ciclo_lectivo'] . ') — ' . (int)$c['cant_alumnos'] . ' alumno(s)'; ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </form>
+
+            <?php if ($cursoOrigenInfo): ?>
+                <?php if (count($alumnosOrigen) === 0): ?>
+                    <p style="margin-bottom:0; color:#64748b;">
+                        El curso <strong><?php echo (int)$cursoOrigenInfo['anio'] . '° ' . (int)$cursoOrigenInfo['division'] . 'ª'; ?></strong> no tiene alumnos activos actualmente para procesar.
+                    </p>
+                <?php else: ?>
+                    <?php $esSeptimo = ((int)$cursoOrigenInfo['anio'] >= 7); ?>
+                    <form method="POST" id="formPaseAnio" onsubmit="return confirmarPaseAnio();">
+                        <?php echo csrfField(); ?>
+                        <input type="hidden" name="curso_origen_id" value="<?php echo (int)$cursoOrigenInfo['id']; ?>">
+
+                        <div class="form-group" style="max-width:520px; margin-bottom:16px;">
+                            <label for="curso_destino_id">2. Curso destino (obligatorio si algún alumno está marcado en "Promover")</label>
+                            <select id="curso_destino_id" name="curso_destino_id">
+                                <option value="0"><?php echo $esSeptimo ? 'No requerido si todos egresan / repiten' : 'Seleccionar curso destino...'; ?></option>
+                                <?php foreach ($cursosActivos as $c): ?>
+                                    <?php if ((int)$c['id'] === (int)$cursoOrigenInfo['id']) continue; ?>
+                                    <?php $esSiguiente = ((int)$c['anio'] === ((int)$cursoOrigenInfo['anio'] + 1)); ?>
+                                    <option value="<?php echo (int)$c['id']; ?>">
+                                        <?php echo (int)$c['anio'] . '° ' . (int)$c['division'] . 'ª ' . htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8') . ' (' . (int)$c['ciclo_lectivo'] . ')' . ($esSiguiente ? ' ★ Año siguiente' : ''); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="pase-quick-bar">
+                            <button type="button" class="btn-secondary" style="padding:7px 12px; font-size:0.84rem;" onclick="marcarTodosPase('promover')">Marcar todos: Promover</button>
+                            <button type="button" class="btn-secondary" style="padding:7px 12px; font-size:0.84rem;" onclick="marcarTodosPase('repetir')">Marcar todos: Repite</button>
+                            <button type="button" class="btn-secondary" style="padding:7px 12px; font-size:0.84rem;" onclick="marcarTodosPase('egresar')">Marcar todos: Egresado</button>
+                        </div>
+
+                        <div class="table-wrapper" style="margin-bottom:16px;">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Alumno</th>
+                                        <th>Faltas ciclo <?php echo (int)$cursoOrigenInfo['ciclo_lectivo']; ?></th>
+                                        <th>Decisión de pase de año</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($alumnosOrigen as $al):
+                                        $aid = (int)$al['alumno_id'];
+                                        $accionDef = $esSeptimo ? 'egresar' : 'promover';
+                                    ?>
+                                        <tr>
+                                            <td><strong><?php echo htmlspecialchars($al['apellido'] . ', ' . $al['nombre'], ENT_QUOTES, 'UTF-8'); ?></strong></td>
+                                            <td><?php echo number_format((float)$al['faltas_ciclo'], 2); ?></td>
+                                            <td>
+                                                <select name="accion_alumno[<?php echo $aid; ?>]" class="select-pase-alumno" style="margin-bottom:0; max-width:240px;">
+                                                    <option value="promover" <?php echo $accionDef === 'promover' ? 'selected' : ''; ?>>Promover al curso destino</option>
+                                                    <option value="repetir" <?php echo $accionDef === 'repetir' ? 'selected' : ''; ?>>Repite (queda en este curso)</option>
+                                                    <option value="egresar" <?php echo $accionDef === 'egresar' ? 'selected' : ''; ?>>Marcar como Egresado</option>
+                                                </select>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <button type="submit" name="aplicar_pase_anio" class="btn">Aplicar Pase de Año</button>
+                    </form>
+                <?php endif; ?>
+            <?php endif; ?>
+        </div>
     </div>
 </div>
+
+<script>
+function marcarTodosPase(accion) {
+    document.querySelectorAll('.select-pase-alumno').forEach(function (sel) {
+        sel.value = accion;
+    });
+}
+
+function confirmarPaseAnio() {
+    let prom = 0, rep = 0, egr = 0;
+    document.querySelectorAll('.select-pase-alumno').forEach(function (sel) {
+        if (sel.value === 'promover') prom++;
+        else if (sel.value === 'repetir') rep++;
+        else if (sel.value === 'egresar') egr++;
+    });
+
+    const destSel = document.getElementById('curso_destino_id');
+    if (prom > 0 && (!destSel || !destSel.value || destSel.value === '0')) {
+        alert('Seleccioná un curso de destino para los alumnos marcados en "Promover".');
+        if (destSel) destSel.focus();
+        return false;
+    }
+
+    return confirm(
+        '¿Confirmás aplicar el pase de año?\n' +
+        '• Promueven: ' + prom + '\n' +
+        '• Repiten: ' + rep + '\n' +
+        '• Egresan: ' + egr
+    );
+}
+</script>
 </body>
 </html>

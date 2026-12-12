@@ -40,13 +40,22 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["nuevo_mensaje"])) {
     } elseif (!in_array($dest_id, $destinatarios_ids, true) || !esDestinatarioMensajeriaValido($conn, $usuario_id, $dest_id)) {
         $mensaje = "Seleccione un destinatario institucional válido.";
         $tipo_mensaje = "error";
+    } elseif ($asunto === "") {
+        $mensaje = "El asunto es obligatorio.";
+        $tipo_mensaje = "error";
+    } elseif (mb_strlen($asunto, "UTF-8") > 150) {
+        $mensaje = "El asunto no puede superar los 150 caracteres.";
+        $tipo_mensaje = "error";
     } elseif ($contenido === "") {
         $mensaje = "El mensaje no puede estar vacío.";
+        $tipo_mensaje = "error";
+    } elseif (mb_strlen($contenido, "UTF-8") > 2000) {
+        $mensaje = "El mensaje no puede superar los 2000 caracteres.";
         $tipo_mensaje = "error";
     } else {
         mysqli_begin_transaction($conn);
         try {
-            $asuntoFinal = $asunto !== "" ? $asunto : "Consulta de Tutor";
+            $asuntoFinal = $asunto;
 
             $stmtConv = mysqli_prepare(
                 $conn,
@@ -134,20 +143,26 @@ $sql = "
     INNER JOIN conversacion_participantes cp
         ON cp.conversacion_id = c.id
     WHERE cp.usuario_id = ?
-    ORDER BY COALESCE(fecha_ultimo_mensaje, c.creada_at) DESC
+    ORDER BY (mensajes_no_leidos > 0) DESC, COALESCE(fecha_ultimo_mensaje, c.creada_at) DESC
 ";
 
-$resultado = null;
+$listaConvsTutor = [];
+$totalNoLeidosTutor = 0;
 $stmt = mysqli_prepare($conn, $sql);
 if ($stmt) {
     mysqli_stmt_bind_param($stmt, "iii", $usuario_id, $usuario_id, $usuario_id);
     mysqli_stmt_execute($stmt);
     $resultado = mysqli_stmt_get_result($stmt);
+    while ($resultado && ($rowT = mysqli_fetch_assoc($resultado))) {
+        $listaConvsTutor[] = $rowT;
+        $totalNoLeidosTutor += (int)($rowT['mensajes_no_leidos'] ?? 0);
+    }
     mysqli_stmt_close($stmt);
 } else {
     $mensaje = "Error al cargar las conversaciones.";
     $tipo_mensaje = "error";
 }
+$abrirModalTutorErr = ($tipo_mensaje === 'error');
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -156,29 +171,22 @@ if ($stmt) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Mensajes - Tutor | GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130b">
-    <style>
-        .mensajes-layout { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; align-items: start; }
-        .conversaciones { display: flex; flex-direction: column; gap: 12px; }
-        .conversacion { display: block; text-decoration: none; color: inherit; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; transition: 0.2s; }
-        .conversacion:hover { border-color: var(--primary); transform: translateY(-1px); }
-        .conversacion-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-        .asunto { font-size: 16px; font-weight: 700; }
-        .fecha { font-size: 12px; color: #777; white-space: nowrap; }
-        .ultimo-mensaje { margin-top: 8px; color: #555; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .badge { display: inline-block; background: #dc3545; color: #fff; font-size: 11px; font-weight: 700; border-radius: 20px; padding: 3px 8px; margin-left: 6px; }
-        .badge-grupal { display: inline-block; background: #e8f0fe; color: #0067B8; font-size: 11px; font-weight: 600; border-radius: 12px; padding: 2px 8px; margin-left: 6px; }
-        .sin-mensajes { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 30px; text-align: center; color: #777; }
-        @media (max-width: 900px) { .mensajes-layout { grid-template-columns: 1fr; } }
-    </style>
+    <link rel="stylesheet" href="../css/style.css?v=20261211c">
 </head>
 <body>
 <div class="container">
     <?php include("../includes/sidebar_tutor.php"); ?>
 
     <main class="main">
-        <h1>Mensajes</h1>
-        <p style="color:#666; margin-top:4px; margin-bottom:20px;">Comunicación directa con Preceptoría y Dirección, y avisos generales del curso.</p>
+        <div class="msg-top-bar">
+            <div>
+                <h1>Mensajes</h1>
+                <p style="margin:0; color:var(--muted); font-size:0.9rem;">Comunicación con Preceptoría y Dirección, y avisos generales del curso.</p>
+            </div>
+            <div class="msg-top-actions">
+                <button type="button" id="btnAbrirNuevoMensaje" class="btn">+ Nuevo mensaje</button>
+            </div>
+        </div>
 
         <?php if ($mensaje !== ""): ?>
             <div class="alert-<?php echo htmlspecialchars($tipo_mensaje, ENT_QUOTES, "UTF-8"); ?>">
@@ -186,86 +194,156 @@ if ($stmt) {
             </div>
         <?php endif; ?>
 
-        <div class="mensajes-layout">
-            <!-- Lista de conversaciones -->
-            <div>
-                <h2 style="margin-bottom:14px; font-size:18px;">Mis conversaciones</h2>
-                <div class="conversaciones">
-                    <?php if ($resultado && mysqli_num_rows($resultado) > 0): ?>
-                        <?php while ($conversacion = mysqli_fetch_assoc($resultado)): ?>
-                            <a class="conversacion" href="conversacion.php?id=<?php echo (int)$conversacion["id"]; ?>">
-                                <div class="conversacion-top">
-                                    <div class="asunto">
-                                        <?php echo htmlspecialchars($conversacion["asunto"] ?: "Sin asunto", ENT_QUOTES, "UTF-8"); ?>
-                                        <?php if ($conversacion["curso_id"] !== null): ?>
-                                            <span class="badge-grupal">Aviso grupal</span>
-                                        <?php endif; ?>
-                                        <?php if ((int)$conversacion["mensajes_no_leidos"] > 0): ?>
-                                            <span class="badge"><?php echo (int)$conversacion["mensajes_no_leidos"]; ?> nuevo(s)</span>
-                                        <?php endif; ?>
-                                    </div>
-                                    <div class="fecha">
-                                        <?php
-                                        $f = $conversacion["fecha_ultimo_mensaje"] ?: $conversacion["creada_at"];
-                                        echo date("d/m/Y H:i", strtotime($f));
-                                        ?>
-                                    </div>
-                                </div>
-                                <div class="ultimo-mensaje">
-                                    <?php echo htmlspecialchars($conversacion["ultimo_mensaje"] ?: "Todavía no hay mensajes.", ENT_QUOTES, "UTF-8"); ?>
-                                </div>
-                            </a>
-                        <?php endwhile; ?>
-                    <?php else: ?>
-                        <div class="sin-mensajes">
-                            <h3>No tenés conversaciones</h3>
-                            <p style="margin-top:6px;">Podés iniciar una consulta a Preceptoría o Dirección usando el formulario.</p>
-                        </div>
-                    <?php endif; ?>
+        <div class="msg-inbox-shell">
+            <div class="msg-inbox-toolbar">
+                <div class="msg-search-wrap">
+                    <input type="text" id="buscarChatInput" placeholder="Buscar por asunto o mensaje..." autocomplete="off">
+                </div>
+                <div class="msg-filter-pills">
+                    <button type="button" class="msg-pill-btn active" data-chat-filter="all">
+                        Todos (<?php echo count($listaConvsTutor); ?>)
+                    </button>
+                    <button type="button" class="msg-pill-btn" data-chat-filter="unread">
+                        No leídos (<?php echo $totalNoLeidosTutor; ?>)
+                    </button>
                 </div>
             </div>
 
-            <!-- Nuevo mensaje a la institución -->
-            <div class="card">
-                <h2 style="margin-bottom:14px; font-size:18px;">Escribir a la Institución</h2>
+            <div class="msg-conv-list" id="listaChats">
+                <?php if (count($listaConvsTutor) > 0): ?>
+                    <?php foreach ($listaConvsTutor as $conversacion):
+                        $noLeidos = (int)($conversacion["mensajes_no_leidos"] ?? 0);
+                        $esGrupal = ($conversacion["curso_id"] !== null);
+                        $asuntoC = (string)($conversacion["asunto"] ?: "Sin asunto");
+                        $ultimo = (string)($conversacion["ultimo_mensaje"] ?: "Todavía no hay mensajes.");
+                        $fechaC = $conversacion["fecha_ultimo_mensaje"] ?: $conversacion["creada_at"];
+                        $searchStr = mb_strtolower($asuntoC . ' ' . $ultimo, 'UTF-8');
+                    ?>
+                        <a class="msg-conv-row <?php echo $noLeidos > 0 ? 'is-unread' : ''; ?>"
+                           href="conversacion.php?id=<?php echo (int)$conversacion["id"]; ?>"
+                           data-unread="<?php echo $noLeidos > 0 ? '1' : '0'; ?>"
+                           data-search="<?php echo htmlspecialchars($searchStr, ENT_QUOTES, 'UTF-8'); ?>">
+                            <span class="msg-avatar <?php echo $esGrupal ? 'is-group' : ''; ?>" aria-hidden="true">
+                                <?php echo htmlspecialchars(inicialesChat($asuntoC), ENT_QUOTES, 'UTF-8'); ?>
+                            </span>
+                            <div class="msg-conv-body">
+                                <div class="msg-conv-head">
+                                    <div class="msg-conv-name">
+                                        <span><?php echo htmlspecialchars($asuntoC, ENT_QUOTES, "UTF-8"); ?></span>
+                                        <?php if ($esGrupal): ?>
+                                            <span class="msg-role-tag">Aviso grupal</span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <span class="msg-conv-time"><?php echo htmlspecialchars(formatearHoraChat($fechaC), ENT_QUOTES, "UTF-8"); ?></span>
+                                </div>
+                                <div class="msg-conv-preview-line">
+                                    <span class="msg-conv-preview"><?php echo htmlspecialchars($ultimo, ENT_QUOTES, "UTF-8"); ?></span>
+                                    <?php if ($noLeidos > 0): ?>
+                                        <span class="msg-unread-count"><?php echo $noLeidos > 99 ? '99+' : $noLeidos; ?></span>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        </a>
+                    <?php endforeach; ?>
+                <?php else: ?>
+                    <div class="msg-empty-inbox">
+                        <h3 style="margin-bottom:6px;">No tenés conversaciones todavía</h3>
+                        <p style="margin-bottom:14px;">Tocá <strong>+ Nuevo mensaje</strong> para escribir a Preceptoría o Dirección.</p>
+                        <button type="button" class="btn" onclick="document.getElementById('btnAbrirNuevoMensaje').click()">+ Nuevo mensaje</button>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </div>
+
+        <!-- Modal escribir a la Institución -->
+        <div class="msg-modal-backdrop <?php echo $abrirModalTutorErr ? 'open' : ''; ?>" id="modalNuevoMensaje" role="dialog" aria-modal="true" aria-labelledby="tituloModalTutor">
+            <div class="msg-modal-card">
+                <div class="msg-modal-head">
+                    <h2 id="tituloModalTutor">Escribir a la Institución</h2>
+                    <button type="button" class="msg-modal-close" id="btnCerrarModalMensaje" aria-label="Cerrar">&times;</button>
+                </div>
                 <form method="POST">
-    <?php echo csrfField(); ?>
-                    <label>Destinatario (Preceptor / Directivo)</label>
-                    <select name="destinatario_id" required>
-                        <option value="">Seleccionar destinatario...</option>
-                        <?php
-                        $rolActualDest = "";
-                        foreach ($destinatarios as $d):
-                            if ($rolActualDest !== $d['rol']) {
-                                if ($rolActualDest !== "") {
-                                    echo "</optgroup>";
+                    <?php echo csrfField(); ?>
+                    <div class="form-group">
+                        <label>Destinatario (Preceptor / Directivo) *</label>
+                        <select name="destinatario_id" required>
+                            <option value="">Seleccionar destinatario...</option>
+                            <?php
+                            $rolActualDest = "";
+                            foreach ($destinatarios as $d):
+                                if ($rolActualDest !== $d['rol']) {
+                                    if ($rolActualDest !== "") {
+                                        echo "</optgroup>";
+                                    }
+                                    $rolActualDest = $d['rol'];
+                                    echo '<optgroup label="' . htmlspecialchars(etiquetaRolMensajeria($rolActualDest), ENT_QUOTES, 'UTF-8') . '">';
                                 }
-                                $rolActualDest = $d['rol'];
-                                echo '<optgroup label="' . htmlspecialchars(etiquetaRolMensajeria($rolActualDest), ENT_QUOTES, 'UTF-8') . '">';
+                            ?>
+                                <option value="<?php echo (int)$d['id']; ?>">
+                                    <?php echo htmlspecialchars($d['apellido'] . ', ' . $d['nombre'], ENT_QUOTES, 'UTF-8'); ?>
+                                </option>
+                            <?php
+                            endforeach;
+                            if ($rolActualDest !== "") {
+                                echo "</optgroup>";
                             }
-                        ?>
-                            <option value="<?php echo (int)$d['id']; ?>">
-                                <?php echo htmlspecialchars($d['apellido'] . ', ' . $d['nombre'], ENT_QUOTES, 'UTF-8'); ?>
-                            </option>
-                        <?php
-                        endforeach;
-                        if ($rolActualDest !== "") {
-                            echo "</optgroup>";
-                        }
-                        ?>
-                    </select>
+                            ?>
+                        </select>
+                    </div>
 
-                    <label>Asunto</label>
-                    <input type="text" name="asunto" maxlength="150" placeholder="Ej: Justificación de inasistencia, consulta...">
+                    <div class="form-group">
+                        <label>Asunto *</label>
+                        <input type="text" name="asunto" maxlength="150" required placeholder="Ej: Justificación de inasistencia, consulta...">
+                    </div>
 
-                    <label>Mensaje</label>
-                    <textarea name="contenido" rows="5" required placeholder="Escribí tu mensaje para el preceptor o directivo..."></textarea>
+                    <div class="form-group">
+                        <label>Mensaje *</label>
+                        <textarea name="contenido" rows="5" maxlength="2000" required placeholder="Escribí tu mensaje para el preceptor o directivo..."></textarea>
+                    </div>
 
-                    <button type="submit" name="nuevo_mensaje" class="btn">Enviar mensaje</button>
+                    <div style="display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap;">
+                        <button type="button" class="btn-secondary" id="btnCancelarModalMensaje">Cancelar</button>
+                        <button type="submit" name="nuevo_mensaje" class="btn">Enviar mensaje</button>
+                    </div>
                 </form>
             </div>
         </div>
     </main>
 </div>
+
+<script>
+(function () {
+    var modal = document.getElementById('modalNuevoMensaje');
+    var btnAbrir = document.getElementById('btnAbrirNuevoMensaje');
+    var btnCerrar = document.getElementById('btnCerrarModalMensaje');
+    var btnCancelar = document.getElementById('btnCancelarModalMensaje');
+    function cerrar() { if (modal) modal.classList.remove('open'); }
+    if (btnAbrir) btnAbrir.addEventListener('click', function () { if (modal) modal.classList.add('open'); });
+    if (btnCerrar) btnCerrar.addEventListener('click', cerrar);
+    if (btnCancelar) btnCancelar.addEventListener('click', cerrar);
+    if (modal) modal.addEventListener('click', function (e) { if (e.target === modal) cerrar(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cerrar(); });
+
+    var filtro = 'all';
+    var inp = document.getElementById('buscarChatInput');
+    function filtrar() {
+        var q = inp ? inp.value.trim().toLowerCase() : '';
+        document.querySelectorAll('#listaChats .msg-conv-row').forEach(function (row) {
+            var okT = (row.getAttribute('data-search') || '').indexOf(q) !== -1;
+            var okU = filtro !== 'unread' || row.getAttribute('data-unread') === '1';
+            row.style.display = (okT && okU) ? '' : 'none';
+        });
+    }
+    if (inp) inp.addEventListener('input', filtrar);
+    document.querySelectorAll('[data-chat-filter]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            document.querySelectorAll('[data-chat-filter]').forEach(function (b) { b.classList.remove('active'); });
+            btn.classList.add('active');
+            filtro = btn.getAttribute('data-chat-filter') || 'all';
+            filtrar();
+        });
+    });
+})();
+</script>
 </body>
 </html>

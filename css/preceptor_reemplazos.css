@@ -2,18 +2,19 @@
 
 .list-card {
     padding: 24px;
-    background: var(--white);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 12px;
     margin-bottom: 24px;
 }
 
 .list-card h2 {
     font-size: 18px;
-    font-weight: 600;
-    color: #111;
+    font-weight: 700;
+    color: var(--text);
     margin-bottom: 20px;
     padding-bottom: 8px;
-    border-bottom: 2px solid var(--gray-light);
+    border-bottom: 2px solid var(--border);
 }
 
 .table-container {
@@ -79,17 +80,18 @@
 
 .status-active {
     background: var(--primary);
-    color: var(--white);
+    color: var(--on-accent);
 }
 
 .status-inactive {
-    background: #e0e0e0;
-    color: var(--gray-dark);
+    background: var(--surface-alt);
+    color: var(--muted);
+    border: 1px solid var(--border);
 }
 
 .empty-table {
     text-align: center;
-    color: var(--gray-dark);
+    color: var(--muted);
     padding: 40px !important;
 }
 
@@ -98,14 +100,14 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    background: rgba(0, 103, 184, 0.05);
-    border: 1px solid rgba(0, 103, 184, 0.15);
+    background: var(--info-bg);
+    border: 1px solid var(--primary-border);
     border-radius: 8px;
     padding: 16px;
 }
 
 .info-footer p {
     font-size: 13px;
-    color: #444;
+    color: var(--info-text);
     line-height: 1.4;
 }

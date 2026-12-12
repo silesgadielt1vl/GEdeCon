@@ -1,8 +1,10 @@
 <?php
 require_once("../auth.php");
 require_once("../conexion.php");
+require_once("../includes/permisos_helper.php");
 
 protegerRol(["Preceptor"]);
+requerirPermiso($conn, 'reemplazos');
 
 $preceptor_id = (int)$_SESSION['usuario_id'];
 
@@ -40,7 +42,7 @@ if ($stmt) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Mis Reemplazos</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130b">
+    <link rel="stylesheet" href="../css/style.css?v=20261211c">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_reemplazos.css">
 </head>

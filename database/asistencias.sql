@@ -20,7 +20,8 @@ DROP VIEW IF EXISTS `vw_resumen_asistencia_alumno`;
 DROP VIEW IF EXISTS `vw_preceptores_actuales`;
 DROP VIEW IF EXISTS `vw_curso_actual_alumno`;
 
-DROP TABLE IF EXISTS `dias_no_laborables`;
+DROP TABLE IF EXISTS `usuario_permisos`;
+DROP TABLE IF EXISTS `configuracion_institucional`;
 DROP TABLE IF EXISTS `notificaciones`;
 DROP TABLE IF EXISTS `certificados`;
 DROP TABLE IF EXISTS `logs_auditoria`;
@@ -308,8 +309,8 @@ CREATE TABLE `horarios_materia` (
     `id` INT NOT NULL AUTO_INCREMENT,
     `curso_materia_id` INT NOT NULL,
     `dia_semana` TINYINT NOT NULL COMMENT '1=Lunes .. 7=Domingo',
-    `hora_inicio` TINYINT NOT NULL COMMENT 'Hora cátedra de inicio (1..6)',
-    `hora_fin` TINYINT NOT NULL COMMENT 'Hora cátedra de fin (1..6)',
+    `hora_inicio` TINYINT NOT NULL COMMENT 'Hora cátedra de inicio (1..6 Mañana, 7..12 Tarde, 13..18 Vespertino)',
+    `hora_fin` TINYINT NOT NULL COMMENT 'Hora cátedra de fin (1..6 Mañana, 7..12 Tarde, 13..18 Vespertino)',
     `aula` VARCHAR(60) DEFAULT NULL,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_horario_bloque` (`curso_materia_id`, `dia_semana`, `hora_inicio`),
@@ -450,7 +451,7 @@ CREATE TABLE `alertas_asistencia` (
     `id` INT NOT NULL AUTO_INCREMENT,
     `alumno_id` INT NOT NULL,
     `faltas_acumuladas` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
-    `nivel_alerta` ENUM('Llegada Tarde', '10 Faltas', '20 Faltas', '28 Faltas') NOT NULL,
+    `nivel_alerta` VARCHAR(60) NOT NULL,
     `mensaje` VARCHAR(500) DEFAULT NULL,
     `fecha_generacion` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `notificado` TINYINT(1) NOT NULL DEFAULT 0,
@@ -464,6 +465,34 @@ CREATE TABLE `alertas_asistencia` (
     CONSTRAINT `fk_alerta_tutor` FOREIGN KEY (`notificado_tutor_id`) REFERENCES `tutores` (`id`)
         ON UPDATE CASCADE ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------------------------
+-- 12b. CONFIGURACIÓN INSTITUCIONAL (ADAPTABLE A CADA ESCUELA)
+-- ----------------------------------------------------------------------------
+CREATE TABLE `configuracion_institucional` (
+    `clave` VARCHAR(60) NOT NULL,
+    `valor` VARCHAR(255) NOT NULL,
+    `actualizado_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `actualizado_por_usuario_id` INT DEFAULT NULL,
+    PRIMARY KEY (`clave`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO `configuracion_institucional` (`clave`, `valor`) VALUES
+('nombre_escuela', 'GEdeCon - Institución Educativa'),
+('alerta_nivel_1_faltas', '10'),
+('alerta_nivel_1_etiqueta', 'Telecomunicado'),
+('alerta_nivel_2_faltas', '20'),
+('alerta_nivel_2_etiqueta', 'Acta formal'),
+('alerta_nivel_3_faltas', '28'),
+('alerta_nivel_3_etiqueta', 'Límite máximo'),
+('alerta_llegada_tarde_activa', '1'),
+('bloqueo_automatico_activo', '1'),
+('minutos_tolerancia_tarde', '15'),
+('porcentaje_asistencia_minimo', '75'),
+('valor_falta_tarde', '0.25'),
+('valor_falta_ausente_presente', '0.50'),
+('valor_falta_media_jornada', '0.50'),
+('valor_falta_ausente', '1.00');
 
 -- ----------------------------------------------------------------------------
 -- 13. MENSAJERÍA NORMALIZADA (PRIVADO Y GRUPAL POR CURSO)
@@ -545,31 +574,6 @@ CREATE TABLE `notificaciones` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ----------------------------------------------------------------------------
--- 14B. DÍAS NO LABORABLES / FERIADOS
--- ----------------------------------------------------------------------------
-CREATE TABLE `dias_no_laborables` (
-    `id` INT NOT NULL AUTO_INCREMENT,
-    `fecha` DATE NOT NULL,
-    `descripcion` VARCHAR(160) NOT NULL,
-    `creado_por_usuario_id` INT DEFAULT NULL,
-    `creado_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_feriado_fecha` (`fecha`),
-    CONSTRAINT `fk_feriado_usuario` FOREIGN KEY (`creado_por_usuario_id`) REFERENCES `usuarios` (`id`)
-        ON UPDATE CASCADE ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-INSERT INTO `dias_no_laborables` (`fecha`, `descripcion`, `creado_por_usuario_id`) VALUES
-('2026-03-24', 'Día Nacional de la Memoria por la Verdad y la Justicia', 3),
-('2026-04-02', 'Día del Veterano y de los Caídos en la Guerra de Malvinas', 3),
-('2026-05-01', 'Día del Trabajador', 3),
-('2026-05-25', 'Día de la Revolución de Mayo', 3),
-('2026-06-20', 'Paso a la Inmortalidad del Gral. Manuel Belgrano', 3),
-('2026-07-09', 'Día de la Independencia', 3),
-('2026-12-08', 'Día de la Inmaculada Concepción de María', 3),
-('2026-12-25', 'Navidad', 3);
-
--- ----------------------------------------------------------------------------
 -- 15. REPORTES GENERADOS
 -- ----------------------------------------------------------------------------
 CREATE TABLE `reportes` (
@@ -607,6 +611,24 @@ CREATE TABLE `logs_auditoria` (
     KEY `idx_log_tabla` (`tabla_afectada`),
     KEY `idx_log_fecha` (`fecha_hora`),
     CONSTRAINT `fk_log_usuario` FOREIGN KEY (`usuario_id`) REFERENCES `usuarios` (`id`)
+        ON UPDATE CASCADE ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------------------------
+-- 16b. PERMISOS GRANULARES POR USUARIO (CONTROL EXCLUSIVO DEL ADMINISTRADOR)
+-- ----------------------------------------------------------------------------
+CREATE TABLE `usuario_permisos` (
+    `usuario_id` INT NOT NULL,
+    `permiso` VARCHAR(60) NOT NULL,
+    `habilitado` TINYINT(1) NOT NULL DEFAULT 1,
+    `actualizado_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `actualizado_por_usuario_id` INT DEFAULT NULL,
+    PRIMARY KEY (`usuario_id`, `permiso`),
+    KEY `idx_up_permiso` (`permiso`),
+    KEY `idx_up_actualizado_por` (`actualizado_por_usuario_id`),
+    CONSTRAINT `fk_up_usuario` FOREIGN KEY (`usuario_id`) REFERENCES `usuarios` (`id`)
+        ON UPDATE CASCADE ON DELETE CASCADE,
+    CONSTRAINT `fk_up_admin` FOREIGN KEY (`actualizado_por_usuario_id`) REFERENCES `usuarios` (`id`)
         ON UPDATE CASCADE ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

@@ -1,34 +1,46 @@
-Usuarios de la demo:
+Usuarios de la demo - GEdeCon
+===================================================
 
-1. Usuario: admin (Administrador)
-Contraseña: 123456
+[Administrador]
+- Usuario: admin | Contraseña: 123456 (Administrador Sistema)
 
-2. Usuario: ENZO_91231 (Directivo)
-Contraseña: 123
+[Directivos]
+- Usuario: ENZO_91231  | Contraseña: 123    (Puntano, Enzo)
+- Usuario: Gadigol     | Contraseña: gastax (Siles, Gadiel)
+- Usuario: dir_morales | Contraseña: 123456 (Morales, Valeria)
+- Usuario: dir_acosta  | Contraseña: 123456 (Acosta, Roberto)
+- Usuario: dir_vega    | Contraseña: 123456 (Vega, Marcela)
 
-3. Usuario: Gadigol (Directivo)
-Contraseña: gastax
+[Preceptores]
+- Usuario: Martin        | Contraseña: tincho (Hofstetter, Martín - Titular 5° 1ª)
+- Usuario: suplente1     | Contraseña: 123456 (Gómez, Cintia - Titular 7° 2ª)
+- Usuario: prec_navarro  | Contraseña: 123456 (Navarro, Diego - Titular 6° 2ª)
+- Usuario: prec_silva    | Contraseña: 123456 (Silva, Carolina)
+- Usuario: prec_ferreyra | Contraseña: 123456 (Ferreyra, Lucas)
+- Usuario: prec_castro   | Contraseña: 123456 (Castro, Florencia)
 
-4. Usuario: Martin (Preceptor)
-Contraseña: tincho
+[Profesores]
+- Usuario: Messi        | Contraseña: Messi  (Messi, Lionel)
+- Usuario: prof_benitez | Contraseña: 123456 (Benítez, Laura)
+- Usuario: prof_cabrera | Contraseña: 123456 (Cabrera, Matías)
+- Usuario: prof_sosa    | Contraseña: 123456 (Sosa, Fernando)
+- Usuario: prof_mendez  | Contraseña: 123456 (Méndez, Patricia)
+- Usuario: prof_rojas   | Contraseña: 123456 (Rojas, Gabriel)
+- Usuario: prof_herrera | Contraseña: 123456 (Herrera, Natalia)
+- Usuario: prof_peralta | Contraseña: 123456 (Peralta, Sebastián)
 
-5. Usuario: Messi (Profesor)
-Contraseña: Messi
+[Alumnos (muestra)]
+- Usuario: Lautaro        | Contraseña: toro   (Alumno)
+- Resto de alumnos demo   | Contraseña: 123456 (ej: martina.diaz, lucas.romero, etc.)
 
-6. Usuario: Lautaro (Alumno)
-Contraseña: toro
+[Tutores (muestra)]
+- Todos los tutores demo  | Contraseña: 123456
+
 ---------------------------------------------------
-Roles:
-
+Roles del sistema:
 1 Administrador
-
 2 Directivo
-
 3 Preceptor
-
-4 Alumno
-  Estudiante
-
-5 Tutor
-
+4 Alumno (Estudiante)
+5 Tutor (Padre / Tutor)
 6 Profesor

@@ -2,6 +2,7 @@
 require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/asistencia_helper.php");
+require_once("../includes/permisos_helper.php");
 
 verificarSesion();
 
@@ -63,9 +64,11 @@ if (in_array($rol, ['Administrador', 'Directivo'], true)) {
         mysqli_stmt_close($stmtT);
     }
 } elseif ($rol === 'Preceptor') {
-    $cursos = obtenerCursosDePreceptor($conn, $uid);
-    $cursoIds = array_map(fn($c) => (int)$c['id'], $cursos);
-    $autorizado = in_array((int)($cert['curso_id'] ?? 0), $cursoIds, true);
+    if (usuarioTienePermiso($conn, 'certificados')) {
+        $cursos = obtenerCursosDePreceptor($conn, $uid);
+        $cursoIds = array_map(fn($c) => (int)$c['id'], $cursos);
+        $autorizado = in_array((int)($cert['curso_id'] ?? 0), $cursoIds, true);
+    }
 }
 
 if (!$autorizado) {

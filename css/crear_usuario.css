@@ -1,10 +1,10 @@
 /* Formulario de Crear / Editar Usuario — unificado con css/style.css */
 
 .form-box {
-    background: var(--white);
+    background: var(--surface);
     padding: 26px;
     border-radius: var(--radius-lg);
-    border: 1px solid #E9EEF5;
+    border: 1px solid var(--border);
     max-width: 640px;
     margin-top: 12px;
     box-shadow: var(--shadow-card);

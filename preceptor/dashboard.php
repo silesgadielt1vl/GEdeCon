@@ -2,6 +2,7 @@
 require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/asistencia_helper.php");
+require_once("../includes/permisos_helper.php");
 
 protegerRol(["Preceptor"]);
 
@@ -115,7 +116,7 @@ foreach ($cursos_preceptor as $cp) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Inicio - Preceptor | GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130b">
+    <link rel="stylesheet" href="../css/style.css?v=20261211c">
     <link rel="stylesheet" href="../css/preceptor.css">
 </head>
 <body>
@@ -145,9 +146,12 @@ foreach ($cursos_preceptor as $cp) {
             </div>
         </div>
 
-        <div style="margin-top:24px;">
-            <a href="cursos.php" class="btn-primary">Tomar asistencia por materia</a>
-        </div>
+        <?php $puedeCursosAsist = usuarioTienePermiso($conn, 'cursos_asistencia'); ?>
+        <?php if ($puedeCursosAsist): ?>
+            <div style="margin-top:24px;">
+                <a href="cursos.php" class="btn-primary">Tomar asistencia por materia</a>
+            </div>
+        <?php endif; ?>
 
         <div class="section-title">Mis cursos y materias</div>
         <ul class="course-list">
@@ -158,9 +162,13 @@ foreach ($cursos_preceptor as $cp) {
                 <li class="course-item">
                     <span class="course-division"><?php echo (int)$c['anio'] . '°' . (int)$c['division'] . 'ª'; ?></span>
                     <span class="course-name">
-                        <a href="tomar_asistencia.php?curso_materia_id=<?php echo (int)$c['curso_materia_id']; ?>&fecha=<?php echo date('Y-m-d'); ?>" style="color:#111; text-decoration:none; font-weight:600;">
-                            <?php echo htmlspecialchars($c['materia'], ENT_QUOTES, 'UTF-8'); ?>
-                        </a>
+                        <?php if ($puedeCursosAsist): ?>
+                            <a href="tomar_asistencia.php?curso_materia_id=<?php echo (int)$c['curso_materia_id']; ?>&fecha=<?php echo date('Y-m-d'); ?>" style="color:#111; text-decoration:none; font-weight:600;">
+                                <?php echo htmlspecialchars($c['materia'], ENT_QUOTES, 'UTF-8'); ?>
+                            </a>
+                        <?php else: ?>
+                            <span style="font-weight:600;"><?php echo htmlspecialchars($c['materia'], ENT_QUOTES, 'UTF-8'); ?></span>
+                        <?php endif; ?>
                     </span>
                     <?php if (($coberturaPorCurso[(int)$c['curso_id']] ?? '') === 'Reemplazo'): ?>
                         <span class="badge-reemplazo-sm">Reemplazo</span>
@@ -172,21 +180,40 @@ foreach ($cursos_preceptor as $cp) {
             <?php endforeach; ?>
         </ul>
 
-        <div class="section-title">Acciones rápidas</div>
-        <div class="quick-actions">
-            <a href="retiros.php" class="quick-action-btn">Registrar retiro</a>
-            <a href="reemplazos.php" class="quick-action-btn">Ver reemplazos</a>
-            <a href="mensajeria.php" class="quick-action-btn">Mensajería</a>
-            <a href="reportes.php" class="quick-action-btn">Reportes</a>
-        </div>
+        <?php
+        $accionesPrec = [];
+        if (usuarioTienePermiso($conn, 'retiros')) {
+            $accionesPrec[] = ['href' => 'retiros.php', 'label' => 'Registrar retiro'];
+        }
+        if (usuarioTienePermiso($conn, 'reemplazos')) {
+            $accionesPrec[] = ['href' => 'reemplazos.php', 'label' => 'Ver reemplazos'];
+        }
+        if (usuarioTienePermiso($conn, 'mensajeria')) {
+            $accionesPrec[] = ['href' => 'mensajeria.php', 'label' => 'Mensajería'];
+        }
+        if (usuarioTienePermiso($conn, 'reportes')) {
+            $accionesPrec[] = ['href' => 'reportes.php', 'label' => 'Reportes'];
+        }
+        ?>
+        <?php if (count($accionesPrec) > 0): ?>
+            <div class="section-title">Acciones rápidas</div>
+            <div class="quick-actions">
+                <?php foreach ($accionesPrec as $ap): ?>
+                    <a href="<?php echo htmlspecialchars($ap['href'], ENT_QUOTES, 'UTF-8'); ?>" class="quick-action-btn"><?php echo htmlspecialchars($ap['label'], ENT_QUOTES, 'UTF-8'); ?></a>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
 
         <div class="section-title">Alertas importantes</div>
         <?php if (count($alertas_lista) === 0): ?>
             <p style="color:#777; font-size:14px;">Sin alertas activas.</p>
         <?php endif; ?>
-        <?php foreach ($alertas_lista as $al):
+        <?php
+        $cfgPrecDash = obtenerConfigInstitucional($conn);
+        foreach ($alertas_lista as $al):
             $nivel = (float)$al['faltas_acumuladas'];
-            $clase = $nivel >= 28 ? 'level-28' : ($nivel >= 20 ? 'level-20' : 'level-10');
+            $sev = clasificarSeveridadAlerta((string)$al['nivel_alerta'], $cfgPrecDash, $nivel);
+            $clase = $sev === 'critical' ? 'level-28' : ($sev === 'high' ? 'level-20' : 'level-10');
         ?>
             <div class="alert-item <?php echo $clase; ?>">
                 <div>
@@ -207,21 +234,27 @@ foreach ($cursos_preceptor as $cp) {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
         Inicio
     </a>
-    <a href="cursos.php">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-        Cursos
-    </a>
-    <a href="mensajeria.php" style="position:relative;">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
-        Mensajes
-        <span class="sidebar-badge <?php echo ($mensajesNoLeidos ?? 0) > 0 ? '' : 'hidden-badge'; ?>" data-unread-messages-badge="1" style="position:absolute; top:2px; right:14%; min-width:18px; height:18px; font-size:10px;">
-            <?php echo ($mensajesNoLeidos ?? 0) > 99 ? '99+' : ($mensajesNoLeidos ?? 0); ?>
-        </span>
-    </a>
-    <a href="alertas.php">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/></svg>
-        Alertas
-    </a>
+    <?php if (usuarioTienePermiso($conn, 'cursos_asistencia')): ?>
+        <a href="cursos.php">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            Cursos
+        </a>
+    <?php endif; ?>
+    <?php if (usuarioTienePermiso($conn, 'mensajeria')): ?>
+        <a href="mensajeria.php" style="position:relative;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+            Mensajes
+            <span class="sidebar-badge <?php echo ($mensajesNoLeidos ?? 0) > 0 ? '' : 'hidden-badge'; ?>" data-unread-messages-badge="1" style="position:absolute; top:2px; right:14%; min-width:18px; height:18px; font-size:10px;">
+                <?php echo ($mensajesNoLeidos ?? 0) > 99 ? '99+' : ($mensajesNoLeidos ?? 0); ?>
+            </span>
+        </a>
+    <?php endif; ?>
+    <?php if (usuarioTienePermiso($conn, 'alertas')): ?>
+        <a href="alertas.php">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/></svg>
+            Alertas
+        </a>
+    <?php endif; ?>
 </nav>
 </body>
 </html>

@@ -4,8 +4,10 @@ require_once("../conexion.php");
 require_once("../includes/asistencia_helper.php");
 require_once("../includes/auditoria_helper.php");
 require_once("../includes/notificaciones_helper.php");
+require_once("../includes/permisos_helper.php");
 
 protegerRol(["Preceptor"]);
+requerirPermiso($conn, 'certificados');
 
 $preceptor_id = (int)$_SESSION['usuario_id'];
 $cursos_preceptor = obtenerCursosDePreceptor($conn, $preceptor_id);
@@ -57,8 +59,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion_certificado'])
         } elseif ($cert['estado'] !== 'Pendiente') {
             $mensaje = "Este certificado ya fue procesado anteriormente.";
             $tipo_mensaje = "error";
-        } elseif ($accion === 'rechazar' && $motivo_rechazo === '') {
-            $mensaje = "Debés indicar un motivo para rechazar el certificado.";
+        } elseif ($accion === 'rechazar' && ($motivo_rechazo === '' || mb_strlen($motivo_rechazo, 'UTF-8') > 255)) {
+            $mensaje = "Debés indicar un motivo de rechazo (hasta 255 caracteres).";
             $tipo_mensaje = "error";
         } else {
             mysqli_begin_transaction($conn);
@@ -196,7 +198,7 @@ if (count($curso_ids) > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Validación de Certificados - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130b">
+    <link rel="stylesheet" href="../css/style.css?v=20261211c">
 </head>
 <body>
 <div class="container">
@@ -253,7 +255,7 @@ if (count($curso_ids) > 0) {
                                 <tr>
                                     <td>
                                         <strong><?php echo htmlspecialchars($c['alumno_apellido'] . ', ' . $c['alumno_nombre'], ENT_QUOTES, 'UTF-8'); ?></strong><br>
-                                        <span class="cell-subtext"><?php echo (int)$c['anio'] . '° ' . (int)$c['division'] . 'ª · Leg. ' . htmlspecialchars($c['legajo'], ENT_QUOTES, 'UTF-8'); ?></span>
+                                        <span class="cell-subtext"><?php echo (int)$c['anio'] . '° ' . (int)$c['division'] . 'ª'; ?></span>
                                     </td>
                                     <td>
                                         <?php echo date('d/m/Y', strtotime($c['fecha_falta'])); ?><br>
@@ -285,7 +287,7 @@ if (count($curso_ids) > 0) {
                                             <form method="POST" style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                                                 <?php echo csrfField(); ?>
                                                 <input type="hidden" name="certificado_id" value="<?php echo (int)$c['id']; ?>">
-                                                <input type="text" name="motivo_rechazo" placeholder="Motivo del rechazo..." required style="min-height:32px; padding:5px 8px; margin-bottom:0; width:170px; font-size:12px;">
+                                                <input type="text" name="motivo_rechazo" maxlength="255" placeholder="Motivo del rechazo..." required style="min-height:32px; padding:5px 8px; margin-bottom:0; width:170px; font-size:12px;">
                                                 <button type="submit" name="accion_certificado" value="rechazar" class="btn-small btn-danger">Rechazar</button>
                                             </form>
                                         <?php else: ?>

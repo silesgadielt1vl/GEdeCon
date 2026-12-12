@@ -1,9 +1,9 @@
 /* Formulario de Alta de Alumno — unificado con css/style.css */
 
 .form-section {
-    background: var(--white);
+    background: var(--surface);
     border-radius: var(--radius-lg);
-    border: 1px solid #E9EEF5;
+    border: 1px solid var(--border);
     padding: 22px 24px;
     margin-bottom: 18px;
     box-shadow: var(--shadow-card);
@@ -14,14 +14,14 @@
     font-size: 15px;
     font-weight: 700;
     margin-bottom: 16px;
-    border-bottom: 1px solid var(--gray-light);
+    border-bottom: 1px solid var(--border);
     padding-bottom: 10px;
 }
 
 .btn-guardar {
     width: auto;
     background: var(--primary);
-    color: var(--white);
+    color: var(--on-accent);
     border: none;
     border-radius: var(--radius-sm);
     padding: 12px 26px;
@@ -36,12 +36,12 @@
 }
 
 .tutor-section {
-    background: var(--white);
+    background: var(--surface);
     border-radius: var(--radius-lg);
     padding: 22px 24px;
     margin-bottom: 18px;
     box-shadow: var(--shadow-card);
-    border: 2px dashed #CBD5E1;
+    border: 2px dashed var(--input-border);
     display: none;
 }
 
@@ -55,7 +55,7 @@
     gap: 10px;
     margin-bottom: 16px;
     font-size: 14px;
-    color: #334155;
+    color: var(--text-secondary);
 }
 
 .checkbox-row label {

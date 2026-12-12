@@ -2,8 +2,13 @@
 require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/asistencia_helper.php");
+require_once("../includes/permisos_helper.php");
 
 protegerRol(["Preceptor", "Directivo", "Administrador"]);
+if ($_SESSION['rol'] === 'Preceptor') {
+    requerirPermiso($conn, 'retiros');
+}
+$cfgInst = obtenerConfigInstitucional($conn);
 
 $retiro_id = (int)($_GET['id'] ?? 0);
 if ($retiro_id <= 0) {
@@ -61,7 +66,7 @@ if ($_SESSION['rol'] === 'Preceptor') {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Comprobante de Retiro #<?php echo (int)$retiro['id']; ?> - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130b">
+    <link rel="stylesheet" href="../css/style.css?v=20261211c">
     <style>
         .receipt-wrap { max-width: 720px; margin: 32px auto; padding: 0 16px; }
         .receipt-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 32px; box-shadow: var(--shadow-md); }
@@ -92,7 +97,7 @@ if ($_SESSION['rol'] === 'Preceptor') {
     <div class="receipt-card">
         <div class="receipt-head">
             <div>
-                <h1 style="margin:0; font-size:1.45rem; color:var(--primary);">GEdeCon</h1>
+                <h1 style="margin:0; font-size:1.45rem; color:var(--primary);"><?php echo htmlspecialchars((string)$cfgInst['nombre_escuela'], ENT_QUOTES, 'UTF-8'); ?></h1>
                 <p style="margin:4px 0 0; color:var(--muted); font-size:0.88rem;">Comprobante Oficial de Retiro Anticipado</p>
             </div>
             <div style="text-align:right;">
@@ -107,8 +112,8 @@ if ($_SESSION['rol'] === 'Preceptor') {
                 <strong><?php echo htmlspecialchars($retiro['al_apellido'] . ', ' . $retiro['al_nombre'], ENT_QUOTES, 'UTF-8'); ?></strong>
             </div>
             <div class="receipt-item">
-                <span>DNI / Legajo</span>
-                <strong>DNI <?php echo htmlspecialchars($retiro['al_dni'], ENT_QUOTES, 'UTF-8'); ?> · Leg. <?php echo htmlspecialchars($retiro['legajo'], ENT_QUOTES, 'UTF-8'); ?></strong>
+                <span>DNI</span>
+                <strong>DNI <?php echo htmlspecialchars($retiro['al_dni'], ENT_QUOTES, 'UTF-8'); ?></strong>
             </div>
             <div class="receipt-item">
                 <span>Curso y Especialidad</span>
@@ -119,7 +124,7 @@ if ($_SESSION['rol'] === 'Preceptor') {
                 <strong><?php echo htmlspecialchars($retiro['prec_apellido'] . ', ' . $retiro['prec_nombre'], ENT_QUOTES, 'UTF-8'); ?></strong>
             </div>
             <div class="receipt-item" style="grid-column: 1 / -1;">
-                <span>Adulto autorizado / Condición de retiro</span>
+                <span>Tutor / Condición de retiro</span>
                 <strong>
                     <?php if (!empty($retiro['tut_apellido'])): ?>
                         <?php echo htmlspecialchars($retiro['tut_apellido'] . ', ' . $retiro['tut_nombre'], ENT_QUOTES, 'UTF-8'); ?>

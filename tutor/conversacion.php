@@ -350,420 +350,110 @@ mysqli_stmt_close($stmt);
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130b"
+        href="../css/style.css?v=20261211c"
     >
-
-    <style>
-
-        .conversacion-container {
-            max-width: 1000px;
-        }
-
-        .conversacion-header {
-            background: #ffffff;
-            border: 1px solid #ddd;
-            border-radius: 8px;
-            padding: 20px;
-            margin-bottom: 15px;
-        }
-
-        .conversacion-header h1 {
-            margin: 0 0 8px 0;
-        }
-
-        .conversacion-fecha {
-            color: #777;
-            font-size: 13px;
-        }
-
-        .mensajes-lista {
-            background: #f5f5f5;
-            border: 1px solid #ddd;
-            border-radius: 8px;
-            padding: 20px;
-            min-height: 350px;
-            max-height: 550px;
-            overflow-y: auto;
-        }
-
-        .mensaje {
-            margin-bottom: 15px;
-            display: flex;
-        }
-
-        .mensaje-propio {
-            justify-content: flex-end;
-        }
-
-        .mensaje-otro {
-            justify-content: flex-start;
-        }
-
-        .mensaje-contenido {
-            max-width: 70%;
-            padding: 12px 15px;
-            border-radius: 10px;
-        }
-
-        .mensaje-propio .mensaje-contenido {
-            background: #d9edf7;
-        }
-
-        .mensaje-otro .mensaje-contenido {
-            background: #ffffff;
-            border: 1px solid #ddd;
-        }
-
-        .mensaje-remitente {
-            font-size: 12px;
-            font-weight: bold;
-            margin-bottom: 5px;
-        }
-
-        .mensaje-texto {
-            white-space: pre-wrap;
-            word-wrap: break-word;
-        }
-
-        .mensaje-fecha {
-            font-size: 11px;
-            color: #777;
-            margin-top: 6px;
-        }
-
-        .sin-mensajes {
-            text-align: center;
-            color: #777;
-            padding: 80px 20px;
-        }
-
-        .respuesta {
-            margin-top: 15px;
-            background: #ffffff;
-            border: 1px solid #ddd;
-            border-radius: 8px;
-            padding: 15px;
-        }
-
-        .respuesta textarea {
-            width: 100%;
-            min-height: 100px;
-            resize: vertical;
-            box-sizing: border-box;
-            padding: 10px;
-            font-family: inherit;
-            border: 1px solid #ccc;
-            border-radius: 6px;
-        }
-
-        .respuesta-footer {
-            margin-top: 10px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-
-        .btn-enviar {
-            border: none;
-            padding: 10px 18px;
-            border-radius: 6px;
-            cursor: pointer;
-        }
-
-        .btn-volver {
-            text-decoration: none;
-            padding: 9px 15px;
-            border-radius: 6px;
-            background: #eee;
-            color: #333;
-        }
-
-        .conversacion-cerrada {
-            margin-top: 15px;
-            background: #f8d7da;
-            color: #721c24;
-            padding: 12px;
-            border-radius: 6px;
-            border: 1px solid #f5c6cb;
-        }
-
-    </style>
-
 </head>
-
 <body>
-
 <div class="container">
-
     <?php include("../includes/sidebar_tutor.php"); ?>
 
+    <?php
+    $asuntoT = trim((string)($conversacion["asunto"] ?? ""));
+    if ($asuntoT === "") {
+        $asuntoT = "Sin asunto";
+    }
+    $esGrupalT = ($conversacion["curso_id"] !== null);
+    $mensajesTutor = [];
+    while ($resultadoMensajes && ($filaM = mysqli_fetch_assoc($resultadoMensajes))) {
+        $mensajesTutor[] = $filaM;
+    }
+    ?>
 
-    <main class="main conversacion-container">
-
-
-        <div class="conversacion-header">
-
-            <h1>
-
-                <?php
-
-                $asunto =
-                    $conversacion["asunto"];
-
-                if (
-                    $asunto === null ||
-                    trim($asunto) === ""
-                ) {
-                    $asunto = "Sin asunto";
-                }
-
-                echo htmlspecialchars(
-                    $asunto,
-                    ENT_QUOTES,
-                    "UTF-8"
-                );
-
-                ?>
-
-            </h1>
-
-
-            <div class="conversacion-fecha">
-
-                Creada el
-
-                <?php
-                echo htmlspecialchars(
-                    $conversacion["creada_at"],
-                    ENT_QUOTES,
-                    "UTF-8"
-                );
-                ?>
-
-            </div>
-
-        </div>
-
-
+    <main class="main">
         <?php if ($mensaje !== ""): ?>
-
-            <div class="alert-<?php echo htmlspecialchars(
-                $tipo_mensaje,
-                ENT_QUOTES,
-                "UTF-8"
-            ); ?>">
-
-                <?php
-                echo htmlspecialchars(
-                    $mensaje,
-                    ENT_QUOTES,
-                    "UTF-8"
-                );
-                ?>
-
+            <div class="alert-<?php echo htmlspecialchars($tipo_mensaje, ENT_QUOTES, "UTF-8"); ?>">
+                <?php echo htmlspecialchars($mensaje, ENT_QUOTES, "UTF-8"); ?>
             </div>
-
         <?php endif; ?>
 
-
-        <div class="mensajes-lista">
-
-
-            <?php if (
-                mysqli_num_rows($resultadoMensajes) > 0
-            ): ?>
-
-
-                <?php while (
-                    $fila = mysqli_fetch_assoc(
-                        $resultadoMensajes
-                    )
-                ): ?>
-
-
-                    <?php
-                    $esPropio =
-                        (int)$fila["remitente_id"] ===
-                        $usuario_id;
-                    ?>
-
-
-                    <div
-                        class="mensaje <?php
-
-                        echo $esPropio
-                            ? "mensaje-propio"
-                            : "mensaje-otro";
-
-                        ?>"
-                    >
-
-                        <div class="mensaje-contenido">
-
-
-                            <div class="mensaje-remitente">
-
-                                <?php
-
-                                if ($esPropio) {
-
-                                    echo "Vos";
-
-                                } else {
-
-                                    echo htmlspecialchars(
-                                        $fila["nombre"] .
-                                        " " .
-                                        $fila["apellido"],
-                                        ENT_QUOTES,
-                                        "UTF-8"
-                                    );
-
-                                }
-
-                                ?>
-
-                            </div>
-
-
-                            <div class="mensaje-texto">
-
-                                <?php
-                                echo htmlspecialchars(
-                                    $fila["contenido"],
-                                    ENT_QUOTES,
-                                    "UTF-8"
-                                );
-                                ?>
-
-                            </div>
-
-
-                            <div class="mensaje-fecha">
-
-                                <?php
-                                echo htmlspecialchars(
-                                    $fila["fecha_envio"],
-                                    ENT_QUOTES,
-                                    "UTF-8"
-                                );
-                                ?>
-
-                            </div>
-
+        <div class="chat-shell">
+            <div class="chat-shell-head">
+                <div class="chat-head-left">
+                    <a href="mensajes.php" class="chat-back-btn" title="Volver a Mensajes" aria-label="Volver a Mensajes">←</a>
+                    <span class="msg-avatar <?php echo $esGrupalT ? 'is-group' : ''; ?>" aria-hidden="true">
+                        <?php echo htmlspecialchars(inicialesChat($asuntoT), ENT_QUOTES, 'UTF-8'); ?>
+                    </span>
+                    <div class="chat-head-info">
+                        <h2><?php echo htmlspecialchars($asuntoT, ENT_QUOTES, "UTF-8"); ?></h2>
+                        <div class="chat-head-sub">
+                            <?php echo $esGrupalT ? 'Aviso grupal del curso' : 'Conversación con la Institución'; ?>
+                            · Creada el <?php echo date('d/m/Y H:i', strtotime($conversacion["creada_at"])); ?>
                         </div>
-
                     </div>
+                </div>
+                <span class="msg-role-tag">
+                    <?php echo (int)$conversacion["activa"] === 1 ? "Activa" : "Cerrada"; ?>
+                </span>
+            </div>
 
+            <div class="chat-thread" id="chatThread">
+                <?php if (count($mensajesTutor) > 0):
+                    $ultimoDiaT = '';
+                    foreach ($mensajesTutor as $fila):
+                        $esPropio = ((int)$fila["remitente_id"] === $usuario_id);
+                        $diaT = etiquetaDiaChat($fila["fecha_envio"]);
+                        if ($diaT !== '' && $diaT !== $ultimoDiaT):
+                            $ultimoDiaT = $diaT;
+                ?>
+                            <div class="chat-day-sep"><?php echo htmlspecialchars($diaT, ENT_QUOTES, 'UTF-8'); ?></div>
+                        <?php endif; ?>
+                        <div class="chat-bubble <?php echo $esPropio ? 'own' : 'other'; ?>">
+                            <?php if (!$esPropio): ?>
+                                <div class="chat-bubble-author">
+                                    <?php echo htmlspecialchars($fila["nombre"] . " " . $fila["apellido"], ENT_QUOTES, "UTF-8"); ?>
+                                </div>
+                            <?php endif; ?>
+                            <div class="chat-bubble-text"><?php echo htmlspecialchars($fila["contenido"], ENT_QUOTES, "UTF-8"); ?></div>
+                            <div class="chat-bubble-time"><?php echo date("H:i", strtotime($fila["fecha_envio"])); ?></div>
+                        </div>
+                    <?php endforeach; ?>
+                <?php else: ?>
+                    <div class="msg-empty-inbox">Todavía no hay mensajes en esta conversación.</div>
+                <?php endif; ?>
+            </div>
 
-                <?php endwhile; ?>
-
-
+            <?php if ((int)$conversacion["activa"] === 1 && $permiteRespuestas): ?>
+                <form method="POST" class="chat-composer" id="chatComposerForm">
+                    <?php echo csrfField(); ?>
+                    <textarea id="chatComposerInput" name="contenido" rows="1" maxlength="2000" placeholder="Escribí un mensaje..." required></textarea>
+                    <button type="submit" name="enviar" value="1" class="btn">Enviar</button>
+                </form>
+            <?php elseif ((int)$conversacion["activa"] !== 1): ?>
+                <div class="chat-closed-bar">Esta conversación está cerrada. No se pueden enviar nuevos mensajes.</div>
             <?php else: ?>
-
-                <div class="sin-mensajes">
-
-                    Todavía no hay mensajes
-                    en esta conversación.
-
-                </div>
-
+                <div class="chat-closed-bar">Esta conversación no admite nuevas respuestas porque el otro participante no tiene acceso a mensajería.</div>
             <?php endif; ?>
-
-
         </div>
-
-
-        <?php if ((int)$conversacion["activa"] === 1 && $permiteRespuestas): ?>
-
-            <form
-                method="POST"
-                class="respuesta"
-            >
-    <?php echo csrfField(); ?>
-
-                <label for="contenido">
-
-                    Escribir respuesta
-
-                </label>
-
-
-                <textarea
-                    id="contenido"
-                    name="contenido"
-                    placeholder="Escribí tu mensaje..."
-                    required
-                ></textarea>
-
-
-                <div class="respuesta-footer">
-
-                    <a
-                        href="mensajes.php"
-                        class="btn-volver"
-                    >
-                        Volver a mensajes
-                    </a>
-
-
-                    <button
-                        type="submit"
-                        name="enviar"
-                        class="btn-enviar"
-                    >
-                        Enviar mensaje
-                    </button>
-
-                </div>
-
-            </form>
-
-        <?php elseif ((int)$conversacion["activa"] !== 1): ?>
-
-            <div class="conversacion-cerrada">
-
-                Esta conversación está cerrada.
-                No se pueden enviar nuevos mensajes.
-
-            </div>
-
-
-            <br>
-
-            <a
-                href="mensajes.php"
-                class="btn-volver"
-            >
-                Volver a mensajes
-            </a>
-
-        <?php else: ?>
-
-            <div class="conversacion-cerrada">
-
-                Esta conversación no admite nuevas respuestas
-                porque el otro participante no tiene acceso a mensajería.
-
-            </div>
-
-
-            <br>
-
-            <a
-                href="mensajes.php"
-                class="btn-volver"
-            >
-                Volver a mensajes
-            </a>
-
-        <?php endif; ?>
-
-
     </main>
-
 </div>
-
+<script>
+(function () {
+    var thread = document.getElementById('chatThread');
+    if (thread) { thread.scrollTop = thread.scrollHeight; }
+    var ta = document.getElementById('chatComposerInput');
+    if (ta) {
+        ta.addEventListener('input', function () {
+            ta.style.height = 'auto';
+            ta.style.height = Math.min(ta.scrollHeight, 130) + 'px';
+        });
+        ta.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
+                var btn = document.querySelector('#chatComposerForm button[type="submit"]');
+                if (btn) btn.click();
+            }
+        });
+    }
+})();
+</script>
 </body>
-
 </html>

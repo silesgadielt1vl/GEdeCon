@@ -1,8 +1,12 @@
 <?php
 require_once("../auth.php");
 require_once("../conexion.php");
+require_once("../includes/config_institucional_helper.php");
 
 protegerRol(["Alumno"]);
+$cfgInst = obtenerConfigInstitucional($conn);
+$n2Alu = (float)$cfgInst['alerta_nivel_2_faltas'];
+$pctMinAlu = (int)$cfgInst['porcentaje_asistencia_minimo'];
 
 $usuario_id = (int)$_SESSION['usuario_id'];
 
@@ -38,7 +42,7 @@ $alumno = mysqli_fetch_assoc($resAl);
 mysqli_stmt_close($stmtAl);
 
 if (!$alumno) {
-    die("No se encontró el legajo de alumno asociado a este usuario.");
+    die("No se encontró el perfil de alumno asociado a este usuario.");
 }
 
 $alumno_id = (int)$alumno['alumno_id'];
@@ -121,13 +125,13 @@ if ($stmtUlt) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Panel del Alumno - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130b">
+    <link rel="stylesheet" href="../css/style.css?v=20261211c">
     <style>
         .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 20px 0; }
         .stat-card { background: #fff; padding: 20px; border-radius: 12px; border: 1px solid #E9EEF5; box-shadow: var(--shadow-card); }
         .stat-card h3 { font-size: 13px; color: #64748B; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.4px; }
         .stat-card .val { font-size: 28px; font-weight: 700; color: #0067B8; }
-        .perfil-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
+        .perfil-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 12px; }
         .perfil-item { background: #f8fafc; padding: 12px; border-radius: 8px; font-size: 14px; }
         .perfil-item span { display: block; font-size: 12px; color: #64748b; margin-bottom: 4px; }
         @media (max-width: 900px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } .perfil-grid { grid-template-columns: 1fr; } }
@@ -144,10 +148,6 @@ if ($stmtUlt) {
         <div class="card" style="margin-top:20px;">
             <h2>Mis datos escolares</h2>
             <div class="perfil-grid">
-                <div class="perfil-item">
-                    <span>Legajo</span>
-                    <strong><?php echo htmlspecialchars($alumno['legajo'], ENT_QUOTES, 'UTF-8'); ?></strong>
-                </div>
                 <div class="perfil-item">
                     <span>DNI</span>
                     <strong><?php echo htmlspecialchars($alumno['dni'], ENT_QUOTES, 'UTF-8'); ?></strong>
@@ -168,13 +168,13 @@ if ($stmtUlt) {
         <div class="stats-grid">
             <div class="stat-card">
                 <h3>Faltas acumuladas</h3>
-                <div class="val" style="color: <?php echo (float)$resumen['faltas_acumuladas'] >= 20 ? '#BE292F' : '#0067B8'; ?>;">
+                <div class="val" style="color: <?php echo (float)$resumen['faltas_acumuladas'] >= $n2Alu ? '#BE292F' : '#0067B8'; ?>;">
                     <?php echo number_format((float)$resumen['faltas_acumuladas'], 2); ?>
                 </div>
             </div>
             <div class="stat-card">
                 <h3>Porcentaje de asistencia</h3>
-                <div class="val" style="color: <?php echo $porcentaje_asistencia < 75 ? '#BE292F' : '#008750'; ?>;">
+                <div class="val" style="color: <?php echo $porcentaje_asistencia < $pctMinAlu ? '#BE292F' : '#008750'; ?>;">
                     <?php echo number_format($porcentaje_asistencia, 1); ?>%
                 </div>
             </div>

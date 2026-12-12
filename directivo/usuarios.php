@@ -2,13 +2,17 @@
 
 require_once("../auth.php");
 require_once("../conexion.php");
+require_once("../includes/config_institucional_helper.php");
+require_once("../includes/permisos_helper.php");
 
 /*
  * Administradores y Directivos pueden gestionar usuarios.
  */
 protegerRol(["Administrador", "Directivo"]);
+requerirPermiso($conn, 'usuarios');
 
 $rolActual = $_SESSION["rol"];
+$cfgInst = obtenerConfigInstitucional($conn);
 
 
 /*
@@ -135,7 +139,7 @@ if (isset($_GET["ok"])) {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130b"
+        href="../css/style.css?v=20261211c"
     >
 
     <link
@@ -316,7 +320,7 @@ if (isset($_GET["ok"])) {
                                 }
                                 ?>
                             >
-                                Bloqueados (28 faltas)
+                                Bloqueados (<?php echo htmlspecialchars(formatearNumeroFalta((float)$cfgInst['alerta_nivel_3_faltas']), ENT_QUOTES, 'UTF-8'); ?> faltas)
                             </option>
 
                             <option

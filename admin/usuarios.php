@@ -1,8 +1,11 @@
 <?php
 require_once("../auth.php");
 require_once("../conexion.php");
+require_once("../includes/config_institucional_helper.php");
+require_once("../includes/permisos_helper.php");
 
 protegerRol(["Administrador"]);
+$cfgInst = obtenerConfigInstitucional($conn);
 
 $busqueda = trim($_GET["buscar"] ?? "");
 $filtroRol = trim($_GET["rol"] ?? "");
@@ -58,6 +61,13 @@ $typesList = $types . "ii";
 mysqli_stmt_bind_param($stmt, $typesList, ...$paramsList);
 mysqli_stmt_execute($stmt);
 $resultado = mysqli_stmt_get_result($stmt);
+$usuariosPagina = [];
+while ($resultado && ($filaU = mysqli_fetch_assoc($resultado))) {
+    $usuariosPagina[] = $filaU;
+}
+mysqli_stmt_close($stmt);
+$rolesConPermisos = rolesConPermisosGestionables();
+$mapaPermisosPagina = obtenerMapaPermisosUsuarios($conn, $usuariosPagina);
 
 $rolesRes = mysqli_query($conn, "SELECT nombre FROM roles ORDER BY nombre");
 
@@ -83,7 +93,7 @@ function buildAdminUsersPageUrl(int $p, string $b, string $r, string $e): string
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Gestión de Usuarios - Administrador</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130b">
+    <link rel="stylesheet" href="../css/style.css?v=20261211c">
     <link rel="stylesheet" href="../css/usuarios.css">
 </head>
 <body>
@@ -96,7 +106,10 @@ function buildAdminUsersPageUrl(int $p, string $b, string $r, string $e): string
                 <h1>Gestión de Usuarios</h1>
                 <p>Administrá todas las cuentas registradas en el sistema (<?php echo $totalRegistros; ?> en total).</p>
             </div>
-            <a href="crear_usuario.php" class="btn">+ Crear Usuario</a>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <a href="permisos.php" class="btn-secondary">Gestionar Permisos</a>
+                <a href="crear_usuario.php" class="btn">+ Crear Usuario</a>
+            </div>
         </div>
 
         <?php if ($mensaje !== ""): ?>
@@ -130,7 +143,7 @@ function buildAdminUsersPageUrl(int $p, string $b, string $r, string $e): string
                         <select name="estado">
                             <option value="">Todos</option>
                             <option value="1" <?php echo $filtroEstado === '1' ? 'selected' : ''; ?>>Activos</option>
-                            <option value="bloqueado" <?php echo $filtroEstado === 'bloqueado' ? 'selected' : ''; ?>>Bloqueados (28 faltas)</option>
+                            <option value="bloqueado" <?php echo $filtroEstado === 'bloqueado' ? 'selected' : ''; ?>>Bloqueados (<?php echo htmlspecialchars(formatearNumeroFalta((float)$cfgInst['alerta_nivel_3_faltas']), ENT_QUOTES, 'UTF-8'); ?> faltas)</option>
                             <option value="0" <?php echo $filtroEstado === '0' ? 'selected' : ''; ?>>Inactivos / Baja</option>
                         </select>
                     </div>
@@ -158,18 +171,32 @@ function buildAdminUsersPageUrl(int $p, string $b, string $r, string $e): string
                     </tr>
                 </thead>
                 <tbody>
-                    <?php if ($resultado && mysqli_num_rows($resultado) > 0): ?>
-                        <?php while ($usuario = mysqli_fetch_assoc($resultado)): ?>
+                    <?php if (count($usuariosPagina) > 0): ?>
+                        <?php foreach ($usuariosPagina as $usuario):
+                            $uidFila = (int)$usuario['id'];
+                            $rolFila = (string)$usuario['rol'];
+                            $puedeGestionarPerm = in_array($rolFila, $rolesConPermisos, true);
+                            $permActivosFila = 0;
+                            $permTotalFila = 0;
+                            if ($puedeGestionarPerm && isset($mapaPermisosPagina[$uidFila])) {
+                                $permTotalFila = count($mapaPermisosPagina[$uidFila]);
+                                foreach ($mapaPermisosPagina[$uidFila] as $hab) {
+                                    if ($hab) {
+                                        $permActivosFila++;
+                                    }
+                                }
+                            }
+                        ?>
                             <tr>
-                                <td><?php echo (int)$usuario['id']; ?></td>
+                                <td><?php echo $uidFila; ?></td>
                                 <td><strong><?php echo htmlspecialchars($usuario['username'], ENT_QUOTES, 'UTF-8'); ?></strong></td>
                                 <td><?php echo htmlspecialchars($usuario['nombre'], ENT_QUOTES, 'UTF-8'); ?></td>
                                 <td><?php echo htmlspecialchars($usuario['apellido'], ENT_QUOTES, 'UTF-8'); ?></td>
                                 <td><?php echo htmlspecialchars($usuario['email'], ENT_QUOTES, 'UTF-8'); ?></td>
                                 <td><?php echo htmlspecialchars($usuario['dni'], ENT_QUOTES, 'UTF-8'); ?></td>
                                 <td>
-                                    <span class="badge-<?php echo htmlspecialchars(strtolower($usuario['rol']), ENT_QUOTES, 'UTF-8'); ?>">
-                                        <?php echo htmlspecialchars($usuario['rol'], ENT_QUOTES, 'UTF-8'); ?>
+                                    <span class="badge-<?php echo htmlspecialchars(strtolower($rolFila), ENT_QUOTES, 'UTF-8'); ?>">
+                                        <?php echo htmlspecialchars($rolFila, ENT_QUOTES, 'UTF-8'); ?>
                                     </span>
                                 </td>
                                 <td>
@@ -182,11 +209,19 @@ function buildAdminUsersPageUrl(int $p, string $b, string $r, string $e): string
                                     <?php endif; ?>
                                 </td>
                                 <td style="white-space:nowrap;">
-                                    <a href="../directivo/editar_usuario.php?id=<?php echo (int)$usuario['id']; ?>" class="btn-small">Editar</a>
-                                    <?php if ((int)$usuario['id'] !== (int)$_SESSION['usuario_id']): ?>
+                                    <a href="../directivo/editar_usuario.php?id=<?php echo $uidFila; ?>" class="btn-small">Editar</a>
+                                    <?php if ($puedeGestionarPerm): ?>
+                                        <a href="permisos.php?usuario_id=<?php echo $uidFila; ?>"
+                                           class="btn-small"
+                                           style="<?php echo $permActivosFila < $permTotalFila ? 'background:rgba(245,158,11,0.18); color:var(--warning); border:1px solid rgba(245,158,11,0.45);' : 'background:var(--surface-alt); color:var(--text); border:1px solid var(--border);'; ?>"
+                                           title="Configurar funciones habilitadas para este usuario">
+                                            Permisos<?php echo $permTotalFila > 0 && $permActivosFila < $permTotalFila ? ' (' . $permActivosFila . '/' . $permTotalFila . ')' : ''; ?>
+                                        </a>
+                                    <?php endif; ?>
+                                    <?php if ($uidFila !== (int)$_SESSION['usuario_id']): ?>
                                         <form method="POST" action="../directivo/cambiar_estado_usuario.php" style="display:inline;" onsubmit="return confirm('<?php echo (int)$usuario['activo'] === 1 ? '¿Desactivar este usuario?' : '¿Activar / desbloquear este usuario?'; ?>');">
                                             <?php echo csrfField(); ?>
-                                            <input type="hidden" name="id" value="<?php echo (int)$usuario['id']; ?>">
+                                            <input type="hidden" name="id" value="<?php echo $uidFila; ?>">
                                             <input type="hidden" name="estado" value="<?php echo (int)$usuario['activo'] === 1 ? '0' : '1'; ?>">
                                             <?php if ((int)$usuario['activo'] === 1): ?>
                                                 <button type="submit" class="btn-small btn-danger">Desactivar</button>
@@ -199,7 +234,7 @@ function buildAdminUsersPageUrl(int $p, string $b, string $r, string $e): string
                                     <?php endif; ?>
                                 </td>
                             </tr>
-                        <?php endwhile; ?>
+                        <?php endforeach; ?>
                     <?php else: ?>
                         <tr>
                             <td colspan="9" style="text-align:center; padding:24px;">No se encontraron usuarios con esos filtros.</td>

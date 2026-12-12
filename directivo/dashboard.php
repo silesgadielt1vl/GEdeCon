@@ -2,8 +2,11 @@
 
 require_once("../auth.php");
 require_once("../conexion.php");
+require_once("../includes/config_institucional_helper.php");
+require_once("../includes/permisos_helper.php");
 
 protegerRol(["Directivo"]);
+$cfgInst = obtenerConfigInstitucional($conn);
 
 
 /*
@@ -170,7 +173,7 @@ $ultimasAlertas = mysqli_query(
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130b"
+        href="../css/style.css?v=20261211c"
     >
 
     <link
@@ -208,7 +211,7 @@ $ultimasAlertas = mysqli_query(
             </h1>
 
             <p>
-                Resumen general de la institución.
+                Resumen general — <?php echo htmlspecialchars((string)$cfgInst['nombre_escuela'], ENT_QUOTES, 'UTF-8'); ?>.
             </p>
 
         </div>
@@ -501,10 +504,14 @@ $ultimasAlertas = mysqli_query(
                     <p style="margin-bottom:0;">Sin faltas injustificadas acumuladas.</p>
                 <?php else: ?>
                     <div class="ged-hbar-list">
-                        <?php foreach ($riesgoDir as $alD):
+                        <?php
+                        $n1Dir = (float)$cfgInst['alerta_nivel_1_faltas'];
+                        $n2Dir = (float)$cfgInst['alerta_nivel_2_faltas'];
+                        $n3Dir = max(1.0, (float)$cfgInst['alerta_nivel_3_faltas']);
+                        foreach ($riesgoDir as $alD):
                             $fD = (float)$alD['faltas_acumuladas'];
-                            $pctRD = min(100, round(($fD / 28) * 100));
-                            $clsRD = $fD >= 20 ? 'danger' : ($fD >= 10 ? 'warning' : '');
+                            $pctRD = min(100, round(($fD / $n3Dir) * 100));
+                            $clsRD = $fD >= $n2Dir ? 'danger' : ($fD >= $n1Dir ? 'warning' : '');
                         ?>
                             <div class="ged-hbar-row">
                                 <span class="ged-hbar-label"><?php echo htmlspecialchars($alD['apellido'] . ', ' . $alD['nombre'], ENT_QUOTES, 'UTF-8'); ?></span>
@@ -519,38 +526,42 @@ $ultimasAlertas = mysqli_query(
 
 
         <!-- ACCIONES RÁPIDAS -->
-
+        <?php
+        $accionesDir = [];
+        if (usuarioTienePermiso($conn, 'alta_alumno')) {
+            $accionesDir[] = ['href' => 'alta_alumno.php', 'label' => 'Alta de Alumno'];
+        }
+        if (usuarioTienePermiso($conn, 'usuarios')) {
+            $accionesDir[] = ['href' => 'usuarios.php', 'label' => 'Gestión de Usuarios'];
+        }
+        if (usuarioTienePermiso($conn, 'crear_tutor')) {
+            $accionesDir[] = ['href' => 'crear_tutor.php', 'label' => 'Crear Tutor'];
+        }
+        if (usuarioTienePermiso($conn, 'gestion_cursos')) {
+            $accionesDir[] = ['href' => 'gestion_cursos.php', 'label' => 'Gestión de Cursos'];
+        }
+        if (usuarioTienePermiso($conn, 'config_alertas')) {
+            $accionesDir[] = ['href' => 'configuracion_alertas.php', 'label' => 'Alertas y Reglas'];
+        }
+        if (usuarioTienePermiso($conn, 'reportes')) {
+            $accionesDir[] = ['href' => 'reportes.php', 'label' => 'Reportes'];
+        }
+        ?>
         <div class="info-box">
 
             <h2>Acciones rápidas</h2>
 
-
-            <div class="quick-actions">
-
-                <a
-                    href="alta_alumno.php"
-                    class="quick-action-btn"
-                >
-                    Alta de Alumno
-                </a>
-
-
-                <a
-                    href="usuarios.php"
-                    class="quick-action-btn"
-                >
-                    Gestión de Usuarios
-                </a>
-
-
-                <a
-                    href="crear_tutor.php"
-                    class="quick-action-btn"
-                >
-                    Crear Tutor
-                </a>
-
-            </div>
+            <?php if (count($accionesDir) > 0): ?>
+                <div class="quick-actions">
+                    <?php foreach ($accionesDir as $acc): ?>
+                        <a href="<?php echo htmlspecialchars($acc['href'], ENT_QUOTES, 'UTF-8'); ?>" class="quick-action-btn">
+                            <?php echo htmlspecialchars($acc['label'], ENT_QUOTES, 'UTF-8'); ?>
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+            <?php else: ?>
+                <p style="margin:0; color:var(--muted);">No hay acciones rápidas habilitadas para tu cuenta. Consultá con el Administrador si necesitás permisos adicionales.</p>
+            <?php endif; ?>
 
         </div>
 

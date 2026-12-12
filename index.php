@@ -145,7 +145,7 @@ $pwaBase = "";
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("includes/pwa-meta.php"); ?>
     <title>GEdeCon - Gestor de Asistencias</title>
-    <link rel="stylesheet" href="css/style.css?v=20261130b">
+    <link rel="stylesheet" href="css/style.css?v=20261211c">
 </head>
 <body>
 <div class="login-container">

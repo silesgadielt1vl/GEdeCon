@@ -43,6 +43,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['presentar_certificado
         if ($asistencia_id <= 0 || !$archivo || (int)$archivo['error'] !== UPLOAD_ERR_OK) {
             $mensaje = "Seleccioná una inasistencia y adjuntá el archivo del certificado (PDF, JPG o PNG).";
             $tipo_mensaje = "error";
+        } elseif (mb_strlen($observaciones, 'UTF-8') > 500) {
+            $mensaje = "Las observaciones no pueden superar los 500 caracteres.";
+            $tipo_mensaje = "error";
         } elseif ((int)$archivo['size'] > 5 * 1024 * 1024) {
             $mensaje = "El archivo supera el tamaño máximo permitido de 5 MB.";
             $tipo_mensaje = "error";
@@ -50,9 +53,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['presentar_certificado
             // Validar que la asistencia pertenezca al alumno, sea falta no justificada y sin certificado pendiente
             $stmtAs = mysqli_prepare(
                 $conn,
-                "SELECT id, fecha, estado
-                 FROM asistencias
-                 WHERE id = ? AND alumno_id = ? AND justificada = 0 AND valor_falta > 0
+                "SELECT a.id, a.fecha, a.estado,
+                        EXISTS(SELECT 1 FROM certificados c WHERE c.asistencia_id = a.id AND c.estado = 'Pendiente') AS tiene_pendiente
+                 FROM asistencias a
+                 WHERE a.id = ? AND a.alumno_id = ? AND a.justificada = 0 AND a.valor_falta > 0
                  LIMIT 1"
             );
             mysqli_stmt_bind_param($stmtAs, "ii", $asistencia_id, $alumno_id);
@@ -63,6 +67,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['presentar_certificado
 
             if (!$asistRow) {
                 $mensaje = "La inasistencia seleccionada no es válida o ya está justificada.";
+                $tipo_mensaje = "error";
+            } elseif ((int)$asistRow['tiene_pendiente'] === 1) {
+                $mensaje = "Ya existe un certificado pendiente de revisión para esa inasistencia.";
                 $tipo_mensaje = "error";
             } else {
                 $finfo = new finfo(FILEINFO_MIME_TYPE);
@@ -166,7 +173,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['presentar_certificado
     }
 }
 
-// Inasistencias justificables (valor_falta > 0 y aún no justificadas)
+// Inasistencias justificables (valor_falta > 0, no justificadas y sin certificado pendiente)
 $inasistencias = [];
 $stmtIn = mysqli_prepare(
     $conn,
@@ -177,6 +184,10 @@ $stmtIn = mysqli_prepare(
      WHERE a.alumno_id = ?
        AND a.justificada = 0
        AND a.valor_falta > 0
+       AND NOT EXISTS (
+           SELECT 1 FROM certificados c
+           WHERE c.asistencia_id = a.id AND c.estado = 'Pendiente'
+       )
      ORDER BY a.fecha DESC, a.id DESC"
 );
 if ($stmtIn) {
@@ -219,7 +230,7 @@ if ($stmtCert) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Certificados de Falta - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130b">
+    <link rel="stylesheet" href="../css/style.css?v=20261211c">
 </head>
 <body>
 <div class="container">
@@ -263,7 +274,7 @@ if ($stmtCert) {
                     </div>
                     <div class="form-group">
                         <label for="observaciones">Observaciones (opcional)</label>
-                        <textarea id="observaciones" name="observaciones" placeholder="Ej: Certificado médico emitido por hospital / clínica..."></textarea>
+                        <textarea id="observaciones" name="observaciones" maxlength="500" placeholder="Ej: Certificado médico emitido por hospital / clínica..."></textarea>
                     </div>
                     <button type="submit" name="presentar_certificado" class="btn">Enviar certificado</button>
                 </form>

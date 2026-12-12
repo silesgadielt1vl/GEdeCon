@@ -3,13 +3,23 @@
 require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/auditoria_helper.php");
+require_once("../includes/asistencia_helper.php");
+require_once("../includes/validacion_helper.php");
+require_once("../includes/permisos_helper.php");
 
 /*
  * Los tres roles pueden crear tutores.
  */
 protegerRol(["Administrador", "Directivo", "Preceptor"]);
+requerirPermiso($conn, 'crear_tutor');
 
 $rolActual = $_SESSION["rol"];
+$usuarioActualId = (int)($_SESSION["usuario_id"] ?? 0);
+$cursoIdsPreceptor = [];
+if ($rolActual === "Preceptor") {
+    $cursosPrec = obtenerCursosDePreceptor($conn, $usuarioActualId);
+    $cursoIdsPreceptor = array_map(fn($c) => (int)$c['id'], $cursosPrec);
+}
 
 $mensaje = "";
 $tipo_mensaje = "";
@@ -31,12 +41,11 @@ if (isset($_POST["guardar"])) {
 
     $alumno_id  = (int)($_POST["alumno_id"] ?? 0);
     $parentesco = trim($_POST["parentesco"] ?? "");
-
-    $autorizado_retiro = isset($_POST["autorizado_retiro"]) ? 1 : 0;
+    $autorizado_retiro = 1;
 
 
     /*
-     * Validaciones básicas.
+     * Validaciones básicas: todos los campos son obligatorios.
      */
     if (
         $username === "" ||
@@ -44,10 +53,49 @@ if (isset($_POST["guardar"])) {
         $email === "" ||
         $nombre === "" ||
         $apellido === "" ||
-        $dni === ""
+        $dni === "" ||
+        $telefono === "" ||
+        $direccion === "" ||
+        $alumno_id <= 0 ||
+        $parentesco === ""
     ) {
 
         $mensaje = "Complete todos los campos obligatorios.";
+        $tipo_mensaje = "error";
+
+    } elseif (!esUsernameValido($username)) {
+
+        $mensaje = "El nombre de usuario debe tener entre 3 y 50 caracteres (solo letras, números, punto, guion o guion bajo, sin espacios).";
+        $tipo_mensaje = "error";
+
+    } elseif (!esPasswordNuevaValida($password)) {
+
+        $mensaje = "La contraseña debe tener al menos " . GEDEC_PASSWORD_MIN . " caracteres.";
+        $tipo_mensaje = "error";
+
+    } elseif (!esNombrePersonaValido($nombre) || !esNombrePersonaValido($apellido)) {
+
+        $mensaje = "El nombre y el apellido solo pueden contener letras y espacios (no se permiten números).";
+        $tipo_mensaje = "error";
+
+    } elseif (!esDniValido($dni)) {
+
+        $mensaje = "El DNI debe contener exactamente " . GEDEC_DNI_DIGITOS . " números (sin puntos ni letras).";
+        $tipo_mensaje = "error";
+
+    } elseif (!esTelefonoValido($telefono)) {
+
+        $mensaje = "El teléfono debe contener solo números (entre 8 y 15 dígitos).";
+        $tipo_mensaje = "error";
+
+    } elseif (mb_strlen($direccion, 'UTF-8') > 200) {
+
+        $mensaje = "La dirección no puede superar los 200 caracteres.";
+        $tipo_mensaje = "error";
+
+    } elseif (!esParentescoValido($parentesco)) {
+
+        $mensaje = "El parentesco seleccionado no es válido.";
         $tipo_mensaje = "error";
 
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -202,50 +250,51 @@ if (isset($_POST["guardar"])) {
 
 
             /*
-             * Si se seleccionó un alumno, comprobar que exista.
+             * Comprobar que el alumno exista, esté activo y (si es Preceptor) pertenezca a sus cursos a cargo.
              */
             if ($alumno_id > 0) {
-
-                $stmt = mysqli_prepare(
-                    $conn,
-                    "SELECT id
-                     FROM alumnos
-                     WHERE id = ?
-                     LIMIT 1"
-                );
-
-                mysqli_stmt_bind_param(
-                    $stmt,
-                    "i",
-                    $alumno_id
-                );
+                if ($rolActual === "Preceptor") {
+                    if (count($cursoIdsPreceptor) === 0) {
+                        throw new Exception("No tenés cursos asignados para vincular tutores.");
+                    }
+                    $phPrec = implode(',', array_fill(0, count($cursoIdsPreceptor), '?'));
+                    $typesPrec = 'i' . str_repeat('i', count($cursoIdsPreceptor));
+                    $paramsPrec = array_merge([$alumno_id], $cursoIdsPreceptor);
+                    $stmt = mysqli_prepare(
+                        $conn,
+                        "SELECT a.id
+                         FROM alumnos a
+                         INNER JOIN usuarios u ON u.id = a.usuario_id
+                         INNER JOIN alumno_curso ac ON ac.alumno_id = a.id AND ac.es_actual = 1
+                         WHERE a.id = ? AND a.estado = 'Activo' AND u.activo = 1 AND ac.curso_id IN ($phPrec)
+                         LIMIT 1"
+                    );
+                    mysqli_stmt_bind_param($stmt, $typesPrec, ...$paramsPrec);
+                } else {
+                    $stmt = mysqli_prepare(
+                        $conn,
+                        "SELECT a.id
+                         FROM alumnos a
+                         INNER JOIN usuarios u ON u.id = a.usuario_id
+                         WHERE a.id = ? AND a.estado = 'Activo' AND u.activo = 1
+                         LIMIT 1"
+                    );
+                    mysqli_stmt_bind_param($stmt, "i", $alumno_id);
+                }
 
                 mysqli_stmt_execute($stmt);
-
                 $resultadoAlumno = mysqli_stmt_get_result($stmt);
 
-                if (mysqli_num_rows($resultadoAlumno) === 0) {
-
+                if (!$resultadoAlumno || mysqli_num_rows($resultadoAlumno) === 0) {
                     mysqli_stmt_close($stmt);
-
                     throw new Exception(
-                        "El alumno seleccionado no existe."
+                        $rolActual === "Preceptor"
+                            ? "El alumno seleccionado no está activo o no pertenece a tus cursos a cargo."
+                            : "El alumno seleccionado no existe o no está activo."
                     );
                 }
 
                 mysqli_stmt_close($stmt);
-
-
-                /*
-                 * Si se seleccionó un alumno, el parentesco
-                 * también es obligatorio.
-                 */
-                if ($parentesco === "") {
-
-                    throw new Exception(
-                        "Debe seleccionar el parentesco del tutor."
-                    );
-                }
             }
 
 
@@ -420,21 +469,43 @@ if (isset($_GET["ok"]) && $_GET["ok"] == "1") {
 
 
 /*
- * Obtener alumnos disponibles para vincular.
+ * Obtener alumnos disponibles para vincular (para Preceptor: solo alumnos activos de sus cursos a cargo).
  */
-$alumnos = mysqli_query(
-    $conn,
-    "SELECT
-        a.id,
-        u.nombre,
-        u.apellido,
-        u.dni
-     FROM alumnos a
-     INNER JOIN usuarios u
-        ON u.id = a.usuario_id
-     WHERE u.activo = 1
-     ORDER BY u.apellido, u.nombre"
-);
+if ($rolActual === "Preceptor") {
+    if (count($cursoIdsPreceptor) > 0) {
+        $phList = implode(',', array_fill(0, count($cursoIdsPreceptor), '?'));
+        $tList = str_repeat('i', count($cursoIdsPreceptor));
+        $stmtAlList = mysqli_prepare(
+            $conn,
+            "SELECT DISTINCT a.id, u.nombre, u.apellido, u.dni
+             FROM alumnos a
+             INNER JOIN usuarios u ON u.id = a.usuario_id
+             INNER JOIN alumno_curso ac ON ac.alumno_id = a.id AND ac.es_actual = 1
+             WHERE a.estado = 'Activo' AND u.activo = 1 AND ac.curso_id IN ($phList)
+             ORDER BY u.apellido, u.nombre"
+        );
+        mysqli_stmt_bind_param($stmtAlList, $tList, ...$cursoIdsPreceptor);
+        mysqli_stmt_execute($stmtAlList);
+        $alumnos = mysqli_stmt_get_result($stmtAlList);
+    } else {
+        $alumnos = mysqli_query($conn, "SELECT a.id, u.nombre, u.apellido, u.dni FROM alumnos a INNER JOIN usuarios u ON u.id = a.usuario_id WHERE 1 = 0");
+    }
+} else {
+    $alumnos = mysqli_query(
+        $conn,
+        "SELECT
+            a.id,
+            u.nombre,
+            u.apellido,
+            u.dni
+         FROM alumnos a
+         INNER JOIN usuarios u
+            ON u.id = a.usuario_id
+         WHERE a.estado = 'Activo'
+           AND u.activo = 1
+         ORDER BY u.apellido, u.nombre"
+    );
+}
 
 
 /*
@@ -473,7 +544,7 @@ if ($rolActual === "Administrador") {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130b"
+        href="../css/style.css?v=20261211c"
     >
 
     <link
@@ -494,7 +565,7 @@ if ($rolActual === "Administrador") {
 
         <div class="page-header">
             <h1>Crear Tutor</h1>
-            <p>Registrá un padre o tutor responsable y vinculalo opcionalmente a un alumno existente.</p>
+            <p>Registrá un padre o tutor responsable y vinculalo a un alumno existente. Todos los campos son obligatorios.</p>
         </div>
 
 
@@ -542,6 +613,11 @@ if ($rolActual === "Administrador") {
                         <input
                             type="text"
                             name="username"
+                            minlength="3"
+                            maxlength="50"
+                            pattern="[A-Za-z0-9._-]{3,50}"
+                            data-username="1"
+                            title="3 a 50 caracteres sin espacios"
                             required
                             value="<?php echo htmlspecialchars(
                                 $_POST["username"] ?? "",
@@ -563,6 +639,9 @@ if ($rolActual === "Administrador") {
                         <input
                             type="password"
                             name="password"
+                            minlength="6"
+                            maxlength="100"
+                            title="Mínimo 6 caracteres"
                             required
                         >
 
@@ -613,6 +692,9 @@ if ($rolActual === "Administrador") {
                         <input
                             type="text"
                             name="nombre"
+                            pattern="[^0-9]+"
+                            data-no-digits="1"
+                            title="No se permiten números en el nombre"
                             required
                             value="<?php echo htmlspecialchars(
                                 $_POST["nombre"] ?? "",
@@ -634,6 +716,9 @@ if ($rolActual === "Administrador") {
                         <input
                             type="text"
                             name="apellido"
+                            pattern="[^0-9]+"
+                            data-no-digits="1"
+                            title="No se permiten números en el apellido"
                             required
                             value="<?php echo htmlspecialchars(
                                 $_POST["apellido"] ?? "",
@@ -659,6 +744,13 @@ if ($rolActual === "Administrador") {
                         <input
                             type="text"
                             name="dni"
+                            placeholder="8 dígitos sin puntos"
+                            inputmode="numeric"
+                            pattern="[0-9]{8}"
+                            minlength="8"
+                            maxlength="8"
+                            data-only-digits="1"
+                            title="Ingresá exactamente 8 números sin puntos"
                             required
                             value="<?php echo htmlspecialchars(
                                 $_POST["dni"] ?? "",
@@ -672,11 +764,22 @@ if ($rolActual === "Administrador") {
 
                     <div class="form-group">
 
-                        <label>Teléfono</label>
+                        <label>
+                            Teléfono
+                            <span class="req">*</span>
+                        </label>
 
                         <input
                             type="text"
                             name="telefono"
+                            placeholder="Solo números (ej: 1145678910)"
+                            inputmode="numeric"
+                            pattern="[0-9]{8,15}"
+                            minlength="8"
+                            maxlength="15"
+                            data-only-digits="1"
+                            title="Ingresá solo números (entre 8 y 15 dígitos)"
+                            required
                             value="<?php echo htmlspecialchars(
                                 $_POST["telefono"] ?? "",
                                 ENT_QUOTES,
@@ -691,11 +794,16 @@ if ($rolActual === "Administrador") {
 
                 <div class="form-group">
 
-                    <label>Dirección</label>
+                    <label>
+                        Dirección
+                        <span class="req">*</span>
+                    </label>
 
                     <input
                         type="text"
                         name="direccion"
+                        maxlength="200"
+                        required
                         value="<?php echo htmlspecialchars(
                             $_POST["direccion"] ?? "",
                             ENT_QUOTES,
@@ -714,23 +822,20 @@ if ($rolActual === "Administrador") {
 
                 <h3>
                     Vincular a alumno
-
-                    <span
-                        style="font-weight:normal; font-size:13px; color:#888;"
-                    >
-                        (opcional)
-                    </span>
                 </h3>
 
 
                 <div class="form-group">
 
-                    <label>Alumno</label>
+                    <label>
+                        Alumno
+                        <span class="req">*</span>
+                    </label>
 
-                    <select name="alumno_id">
+                    <select name="alumno_id" required>
 
                         <option value="">
-                            Sin vincular por ahora
+                            Seleccionar alumno...
                         </option>
 
 
@@ -784,9 +889,12 @@ echo htmlspecialchars(
 
                     <div class="form-group">
 
-                        <label>Parentesco</label>
+                        <label>
+                            Parentesco
+                            <span class="req">*</span>
+                        </label>
 
-                        <select name="parentesco">
+                        <select name="parentesco" required>
 
                             <option value="">
                                 Seleccionar
@@ -849,33 +957,6 @@ echo htmlspecialchars(
                             </option>
 
                         </select>
-
-                    </div>
-
-
-                    <div
-                        class="form-group"
-                        style="display:flex; align-items:center; gap:8px; padding-top:28px;"
-                    >
-
-                        <input
-                            type="checkbox"
-                            id="autorizado_retiro"
-                            name="autorizado_retiro"
-                            value="1"
-                            <?php
-                            if (
-                                !isset($_POST["guardar"]) ||
-                                isset($_POST["autorizado_retiro"])
-                            ) {
-                                echo "checked";
-                            }
-                            ?>
-                        >
-
-                        <label for="autorizado_retiro">
-                            Autorizado para retiro
-                        </label>
 
                     </div>
 

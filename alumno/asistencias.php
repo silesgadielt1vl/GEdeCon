@@ -1,8 +1,11 @@
 <?php
 require_once("../auth.php");
 require_once("../conexion.php");
+require_once("../includes/config_institucional_helper.php");
 
 protegerRol(["Alumno"]);
+$cfgInst = obtenerConfigInstitucional($conn);
+$pctMinAsist = (int)$cfgInst['porcentaje_asistencia_minimo'];
 
 $usuario_id = (int)$_SESSION['usuario_id'];
 
@@ -84,7 +87,7 @@ if ($stmtDet) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Mis Asistencias - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130b">
+    <link rel="stylesheet" href="../css/style.css?v=20261211c">
     <style>
         .badge-ok { background: #E6F4EA; color: #137333; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
         .badge-risk { background: #FCE8E6; color: #C5221F; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
@@ -96,7 +99,7 @@ if ($stmtDet) {
 
     <div class="main">
         <h1>Mis Asistencias</h1>
-        <p style="color:#666; margin-top:4px; margin-bottom:20px;">Seguimiento de asistencia por materia (se requiere al menos 75% por materia para aprobar)</p>
+        <p style="color:#666; margin-top:4px; margin-bottom:20px;">Seguimiento de asistencia por materia (se requiere al menos <?php echo $pctMinAsist; ?>% por materia para aprobar)</p>
 
         <div class="card">
             <h2 style="margin-bottom:12px;">Estado por materia</h2>
@@ -111,7 +114,7 @@ if ($stmtDet) {
                                 <th>Clases registradas</th>
                                 <th>Faltas</th>
                                 <th>% Asistencia</th>
-                                <th>Condición (75%)</th>
+                                <th>Condición (<?php echo $pctMinAsist; ?>%)</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -126,10 +129,10 @@ if ($stmtDet) {
                                     <td><?php echo number_format((float)$pm['faltas'], 2); ?></td>
                                     <td><strong><?php echo number_format($pct, 1); ?>%</strong></td>
                                     <td>
-                                        <?php if ($pct >= 75): ?>
+                                        <?php if ($pct >= $pctMinAsist): ?>
                                             <span class="badge-ok">En condiciones</span>
                                         <?php else: ?>
-                                            <span class="badge-risk">Debajo del 75%</span>
+                                            <span class="badge-risk">Debajo del <?php echo $pctMinAsist; ?>%</span>
                                         <?php endif; ?>
                                     </td>
                                 </tr>

@@ -209,7 +209,7 @@ if ($totalAlumnos > 0) {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130b"
+        href="../css/style.css?v=20261211c"
     >
 
     <style>
@@ -525,21 +525,6 @@ if ($totalAlumnos > 0) {
 
 
                         <div class="datos-alumno">
-
-
-                            <div class="dato">
-
-                                <strong>Legajo</strong>
-
-                                <?php
-                                echo htmlspecialchars(
-                                    $alumno["legajo"],
-                                    ENT_QUOTES,
-                                    "UTF-8"
-                                );
-                                ?>
-
-                            </div>
 
 
                             <div class="dato">

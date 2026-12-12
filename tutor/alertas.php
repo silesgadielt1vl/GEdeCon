@@ -152,7 +152,7 @@ foreach ($alertas as $alerta) {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130b"
+        href="../css/style.css?v=20261211c"
     >
 
     <style>
@@ -224,11 +224,6 @@ foreach ($alertas as $alerta) {
         .alerta-alumno {
             margin: 0 0 5px 0;
             font-size: 20px;
-        }
-
-        .alerta-legajo {
-            color: #777;
-            font-size: 14px;
         }
 
         .badge {
@@ -449,21 +444,6 @@ foreach ($alertas as $alerta) {
                                     ?>
 
                                 </h2>
-
-
-                                <div class="alerta-legajo">
-
-                                    Legajo:
-
-                                    <?php
-                                    echo htmlspecialchars(
-                                        $alerta["legajo"],
-                                        ENT_QUOTES,
-                                        "UTF-8"
-                                    );
-                                    ?>
-
-                                </div>
 
                             </div>
 

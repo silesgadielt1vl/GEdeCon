@@ -64,15 +64,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['presentar_certificado
         if ($asistencia_id <= 0 || !$archivo || (int)$archivo['error'] !== UPLOAD_ERR_OK) {
             $mensaje = "Seleccioná una inasistencia y adjuntá el certificado (PDF, JPG o PNG).";
             $tipo_mensaje = "error";
+        } elseif (mb_strlen($observaciones, 'UTF-8') > 500) {
+            $mensaje = "Las observaciones no pueden superar los 500 caracteres.";
+            $tipo_mensaje = "error";
         } elseif ((int)$archivo['size'] > 5 * 1024 * 1024) {
             $mensaje = "El archivo supera el máximo permitido de 5 MB.";
             $tipo_mensaje = "error";
         } else {
             $stmtAs = mysqli_prepare(
                 $conn,
-                "SELECT id, fecha, estado
-                 FROM asistencias
-                 WHERE id = ? AND alumno_id = ? AND justificada = 0 AND valor_falta > 0
+                "SELECT a.id, a.fecha, a.estado,
+                        EXISTS(SELECT 1 FROM certificados c WHERE c.asistencia_id = a.id AND c.estado = 'Pendiente') AS tiene_pendiente
+                 FROM asistencias a
+                 WHERE a.id = ? AND a.alumno_id = ? AND a.justificada = 0 AND a.valor_falta > 0
                  LIMIT 1"
             );
             mysqli_stmt_bind_param($stmtAs, "ii", $asistencia_id, $alumno_seleccionado);
@@ -83,6 +87,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['presentar_certificado
 
             if (!$asistRow) {
                 $mensaje = "La inasistencia seleccionada no es válida o ya fue justificada.";
+                $tipo_mensaje = "error";
+            } elseif ((int)$asistRow['tiene_pendiente'] === 1) {
+                $mensaje = "Ya existe un certificado pendiente de validación para esa inasistencia.";
                 $tipo_mensaje = "error";
             } else {
                 $finfo = new finfo(FILEINFO_MIME_TYPE);
@@ -195,7 +202,13 @@ if ($alumno_seleccionado > 0) {
          FROM asistencias a
          LEFT JOIN curso_materia cm ON cm.id = a.curso_materia_id
          LEFT JOIN materias m ON m.id = cm.materia_id
-         WHERE a.alumno_id = ? AND a.justificada = 0 AND a.valor_falta > 0
+         WHERE a.alumno_id = ?
+           AND a.justificada = 0
+           AND a.valor_falta > 0
+           AND NOT EXISTS (
+               SELECT 1 FROM certificados c
+               WHERE c.asistencia_id = a.id AND c.estado = 'Pendiente'
+           )
          ORDER BY a.fecha DESC, a.id DESC"
     );
     mysqli_stmt_bind_param($stmtIn, "i", $alumno_seleccionado);
@@ -233,7 +246,7 @@ if ($alumno_seleccionado > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Certificados - Padre / Tutor - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130b">
+    <link rel="stylesheet" href="../css/style.css?v=20261211c">
 </head>
 <body>
 <div class="container">
@@ -260,7 +273,7 @@ if ($alumno_seleccionado > 0) {
                     <select id="sel_alumno" name="alumno_id" onchange="this.form.submit()" style="max-width:460px; margin-bottom:0;">
                         <?php foreach ($alumnos as $al): ?>
                             <option value="<?php echo (int)$al['alumno_id']; ?>" <?php echo (int)$al['alumno_id'] === $alumno_seleccionado ? 'selected' : ''; ?>>
-                                <?php echo htmlspecialchars($al['apellido'] . ', ' . $al['nombre'] . ' (Legajo ' . $al['legajo'] . ')', ENT_QUOTES, 'UTF-8'); ?>
+                                <?php echo htmlspecialchars($al['apellido'] . ', ' . $al['nombre'], ENT_QUOTES, 'UTF-8'); ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -294,7 +307,7 @@ if ($alumno_seleccionado > 0) {
                         </div>
                         <div class="form-group">
                             <label for="observaciones">Observaciones (opcional)</label>
-                            <textarea id="observaciones" name="observaciones" placeholder="Aclaración para Preceptoría..."></textarea>
+                            <textarea id="observaciones" name="observaciones" maxlength="500" placeholder="Aclaración para Preceptoría..."></textarea>
                         </div>
                         <button type="submit" name="presentar_certificado" class="btn">Enviar certificado</button>
                     </form>

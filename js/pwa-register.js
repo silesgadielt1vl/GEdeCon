@@ -194,4 +194,113 @@
     window.addEventListener('offline', syncOnlineState);
     syncOnlineState();
   });
+
+  // 5. Resguardo global de fechas: evita años fuera de rango o de más de 4 dígitos (ej. 1000000)
+  document.addEventListener('DOMContentLoaded', () => {
+    const maxYear = new Date().getFullYear() + 4;
+    const defaultDateMin = '2020-01-01';
+    const defaultDateMax = `${maxYear}-12-31`;
+    const defaultDtMin = '2020-01-01T00:00';
+    const defaultDtMax = `${maxYear}-12-31T23:59`;
+
+    document.querySelectorAll('input[type="date"], input[type="datetime-local"]').forEach((inp) => {
+      const isDateTime = inp.type === 'datetime-local';
+      if (!inp.getAttribute('min')) {
+        inp.setAttribute('min', isDateTime ? defaultDtMin : defaultDateMin);
+      }
+      if (!inp.getAttribute('max')) {
+        inp.setAttribute('max', isDateTime ? defaultDtMax : defaultDateMax);
+      }
+
+      const validarFechaInput = () => {
+        const val = (inp.value || '').trim();
+        if (!val) {
+          inp.setCustomValidity('');
+          return;
+        }
+        const match = val.match(/^(\d+)-(\d{2})-(\d{2})/);
+        if (!match || match[1].length !== 4) {
+          inp.setCustomValidity('Ingresá un año válido de 4 dígitos.');
+          return;
+        }
+        const minAttr = inp.getAttribute('min') || '';
+        const maxAttr = inp.getAttribute('max') || '';
+        if ((minAttr && val < minAttr) || (maxAttr && val > maxAttr)) {
+          inp.setCustomValidity('La fecha debe estar dentro del rango permitido.');
+          return;
+        }
+        inp.setCustomValidity('');
+      };
+
+      inp.addEventListener('input', validarFechaInput);
+      inp.addEventListener('change', validarFechaInput);
+    });
+  });
+
+  // 6. Resguardo global de campos numéricos (DNI / teléfono) y nombres (sin números)
+  document.addEventListener('DOMContentLoaded', () => {
+    const soloDigitosSelector = 'input[data-only-digits="1"], input[name="dni"], input[name="dni_tutor"], input[name="telefono"]';
+    document.querySelectorAll(soloDigitosSelector).forEach((inp) => {
+      inp.setAttribute('inputmode', 'numeric');
+      inp.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const allowed = ['Backspace', 'Delete', 'Tab', 'Escape', 'Enter', 'ArrowLeft', 'ArrowRight', 'Home', 'End'];
+        if (allowed.includes(e.key)) return;
+        if (!/^\d$/.test(e.key)) {
+          e.preventDefault();
+        }
+      });
+      inp.addEventListener('input', () => {
+        const maxLen = parseInt(inp.getAttribute('maxlength') || '0', 10);
+        let cleaned = inp.value.replace(/\D+/g, '');
+        if (maxLen > 0 && cleaned.length > maxLen) {
+          cleaned = cleaned.slice(0, maxLen);
+        }
+        if (inp.value !== cleaned) {
+          inp.value = cleaned;
+        }
+      });
+    });
+
+    const sinNumerosSelector = 'input[data-no-digits="1"], input[name="nombre"], input[name="apellido"], input[name="nombre_tutor"], input[name="apellido_tutor"]';
+    document.querySelectorAll(sinNumerosSelector).forEach((inp) => {
+      inp.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (/^\d$/.test(e.key)) {
+          e.preventDefault();
+        }
+      });
+      inp.addEventListener('input', () => {
+        const cleaned = inp.value.replace(/\d+/g, '');
+        if (inp.value !== cleaned) {
+          inp.value = cleaned;
+        }
+      });
+    });
+
+    // Impedir espacios en campos de usuario (username)
+    document.querySelectorAll('input[data-username="1"]').forEach((inp) => {
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === ' ') e.preventDefault();
+      });
+      inp.addEventListener('input', () => {
+        const cleaned = inp.value.replace(/[^A-Za-z0-9._-]+/g, '');
+        if (inp.value !== cleaned) {
+          inp.value = cleaned;
+        }
+      });
+    });
+
+    // Impedir signos negativos o notación científica en inputs numéricos con min >= 0
+    document.querySelectorAll('input[type="number"]').forEach((inp) => {
+      const minVal = parseFloat(inp.getAttribute('min'));
+      if (!isNaN(minVal) && minVal >= 0) {
+        inp.addEventListener('keydown', (e) => {
+          if (['-', '+', 'e', 'E'].includes(e.key)) {
+            e.preventDefault();
+          }
+        });
+      }
+    });
+  });
 })();

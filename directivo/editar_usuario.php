@@ -3,11 +3,14 @@
 require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/auditoria_helper.php");
+require_once("../includes/validacion_helper.php");
+require_once("../includes/permisos_helper.php");
 
 /*
  * Administradores y Directivos pueden editar usuarios.
  */
 protegerRol(["Administrador", "Directivo"]);
+requerirPermiso($conn, 'usuarios');
 
 $rolActual = $_SESSION["rol"];
 $destinoUsuarios = ($rolActual === "Administrador") ? "../admin/usuarios.php" : "usuarios.php";
@@ -94,6 +97,21 @@ if (isset($_POST["guardar"])) {
         $mensaje = "Complete todos los campos obligatorios.";
         $tipo_mensaje = "error";
 
+    } elseif (!esNombrePersonaValido($nombre) || !esNombrePersonaValido($apellido)) {
+
+        $mensaje = "El nombre y el apellido solo pueden contener letras y espacios (no se permiten números).";
+        $tipo_mensaje = "error";
+
+    } elseif (!esDniValido($dni)) {
+
+        $mensaje = "El DNI debe contener exactamente " . GEDEC_DNI_DIGITOS . " números (sin puntos ni letras).";
+        $tipo_mensaje = "error";
+
+    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+
+        $mensaje = "El correo electrónico no es válido.";
+        $tipo_mensaje = "error";
+
     } else {
 
         /*
@@ -168,10 +186,25 @@ if (isset($_POST["guardar"])) {
 
 
                 /*
-                 * Un Directivo no puede convertir un usuario
-                 * en Administrador.
+                 * Coherencia de roles:
+                 * - Un Alumno o Tutor tiene tablas/vínculos propios y no puede cambiar de rol.
+                 * - El personal institucional no puede convertirse en Alumno o Tutor desde aquí.
+                 * - Un Directivo no puede asignar el rol Administrador.
                  */
-                if (
+                $esRolEspecialActual = in_array($usuario["rol"], ["Alumno", "Tutor"], true);
+                $esRolEspecialNuevo = in_array($rolSeleccionado["nombre"], ["Alumno", "Tutor"], true);
+
+                if ($esRolEspecialActual && $rolSeleccionado["nombre"] !== $usuario["rol"]) {
+
+                    $mensaje = "No se puede cambiar el rol de una cuenta de tipo {$usuario['rol']} porque posee registros académicos/familiares asociados.";
+                    $tipo_mensaje = "error";
+
+                } elseif (!$esRolEspecialActual && $esRolEspecialNuevo) {
+
+                    $mensaje = "No se puede cambiar un usuario de personal institucional a {$rolSeleccionado['nombre']} desde este formulario.";
+                    $tipo_mensaje = "error";
+
+                } elseif (
                     $rolActual === "Directivo" &&
                     $rolSeleccionado["nombre"] === "Administrador"
                 ) {
@@ -247,27 +280,30 @@ if (isset($_POST["guardar"])) {
 
 
 /*
- * Obtener roles disponibles.
+ * Obtener roles disponibles manteniendo coherencia de perfil:
+ * - Si el usuario es Alumno o Tutor, solo se muestra su rol actual.
+ * - Si es personal institucional, solo se muestran roles de personal permitidos.
  */
-if ($rolActual === "Administrador") {
-
+$esRolEspecialUsuario = in_array($usuario["rol"], ["Alumno", "Tutor"], true);
+if ($esRolEspecialUsuario) {
+    $stmtRolesDisp = mysqli_prepare($conn, "SELECT id, nombre FROM roles WHERE id = ? LIMIT 1");
+    mysqli_stmt_bind_param($stmtRolesDisp, "i", $usuario["rol_id"]);
+    mysqli_stmt_execute($stmtRolesDisp);
+    $roles = mysqli_stmt_get_result($stmtRolesDisp);
+} elseif ($rolActual === "Administrador") {
     $roles = mysqli_query(
         $conn,
         "SELECT id, nombre
          FROM roles
+         WHERE nombre IN ('Administrador', 'Directivo', 'Preceptor', 'Profesor')
          ORDER BY nombre"
     );
-
 } else {
-
-    /*
-     * Los Directivos no pueden asignar Administrador.
-     */
     $roles = mysqli_query(
         $conn,
         "SELECT id, nombre
          FROM roles
-         WHERE nombre != 'Administrador'
+         WHERE nombre IN ('Directivo', 'Preceptor', 'Profesor')
          ORDER BY nombre"
     );
 }
@@ -292,7 +328,7 @@ if ($rolActual === "Administrador") {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130b"
+        href="../css/style.css?v=20261211c"
     >
 
     <link
@@ -369,6 +405,9 @@ if ($rolActual === "Administrador") {
                 <input
                     type="text"
                     name="nombre"
+                    pattern="[^0-9]+"
+                    data-no-digits="1"
+                    title="No se permiten números en el nombre"
                     value="<?php echo htmlspecialchars(
                         $usuario["nombre"],
                         ENT_QUOTES,
@@ -383,6 +422,9 @@ if ($rolActual === "Administrador") {
                 <input
                     type="text"
                     name="apellido"
+                    pattern="[^0-9]+"
+                    data-no-digits="1"
+                    title="No se permiten números en el apellido"
                     value="<?php echo htmlspecialchars(
                         $usuario["apellido"],
                         ENT_QUOTES,
@@ -411,6 +453,12 @@ if ($rolActual === "Administrador") {
                 <input
                     type="text"
                     name="dni"
+                    inputmode="numeric"
+                    pattern="[0-9]{8}"
+                    minlength="8"
+                    maxlength="8"
+                    data-only-digits="1"
+                    title="Ingresá exactamente 8 números sin puntos"
                     value="<?php echo htmlspecialchars(
                         $usuario["dni"],
                         ENT_QUOTES,

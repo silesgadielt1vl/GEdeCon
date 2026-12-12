@@ -3,15 +3,15 @@ require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/asistencia_helper.php");
 require_once("horarios_helper.php");
+require_once("../includes/permisos_helper.php");
 
 protegerRol(["Preceptor"]);
+requerirPermiso($conn, 'cursos_asistencia');
 
 $preceptor_id = (int)$_SESSION['usuario_id'];
 
-// Filtro de fecha (por defecto hoy)
-$fecha_filtro = isset($_GET['fecha']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['fecha'])
-    ? $_GET['fecha']
-    : date('Y-m-d');
+// Filtro de fecha (por defecto hoy, validada hasta hoy sin fechas futuras)
+$fecha_filtro = normalizarFechaHastaHoy($_GET['fecha'] ?? null, date('Y-m-d'));
 $dia_semana_filtro = (int)date('N', strtotime($fecha_filtro));
 
 $fecha_manana = date('Y-m-d', strtotime($fecha_filtro . ' +1 day'));
@@ -129,7 +129,7 @@ usort($materias_manana, fn($a, $b) => $a['hora_inicio'] <=> $b['hora_inicio']);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Mis Cursos y Materias</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130b">
+    <link rel="stylesheet" href="../css/style.css?v=20261211c">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_cursos.css">
     <style>
@@ -174,7 +174,7 @@ usort($materias_manana, fn($a, $b) => $a['hora_inicio'] <=> $b['hora_inicio']);
                 <form method="GET" class="filter-form" id="dateFilterForm">
                     <div class="form-group">
                         <label for="fecha">Fecha para Asistencia:</label>
-                        <input type="date" name="fecha" id="fecha" value="<?php echo htmlspecialchars($fecha_filtro, ENT_QUOTES, 'UTF-8'); ?>" onchange="document.getElementById('dateFilterForm').submit();">
+                        <input type="date" name="fecha" id="fecha" value="<?php echo htmlspecialchars($fecha_filtro, ENT_QUOTES, 'UTF-8'); ?>" min="<?php echo htmlspecialchars(fechaMinEscolar(), ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars(fechaHoy(), ENT_QUOTES, 'UTF-8'); ?>" onchange="document.getElementById('dateFilterForm').submit();">
                     </div>
                     <div class="form-group search-group">
                         <label for="search">Buscar:</label>
@@ -202,7 +202,7 @@ usort($materias_manana, fn($a, $b) => $a['hora_inicio'] <=> $b['hora_inicio']);
                                         <div class="badges-row">
                                             <span class="course-badge">
                                                 <?php echo obtenerRangoBloque($m['hora_inicio'], $m['hora_fin']); ?>
-                                                (<?php echo $m['hora_inicio'] === $m['hora_fin'] ? $m['hora_inicio'] . 'ª hora' : $m['hora_inicio'] . 'ª a ' . $m['hora_fin'] . 'ª hora'; ?>)
+                                                (<?php echo htmlspecialchars(formatearEtiquetaBloque($m['hora_inicio'], $m['hora_fin']), ENT_QUOTES, 'UTF-8'); ?>)
                                             </span>
                                             <?php if ($m['asistencia_cargada']): ?>
                                                 <span class="badge-taken">Asistencia registrada</span>
@@ -244,7 +244,7 @@ usort($materias_manana, fn($a, $b) => $a['hora_inicio'] <=> $b['hora_inicio']);
                                         <div class="badges-row">
                                             <span class="course-badge">
                                                 <?php echo obtenerRangoBloque($m['hora_inicio'], $m['hora_fin']); ?>
-                                                (<?php echo $m['hora_inicio'] === $m['hora_fin'] ? $m['hora_inicio'] . 'ª hora' : $m['hora_inicio'] . 'ª a ' . $m['hora_fin'] . 'ª hora'; ?>)
+                                                (<?php echo htmlspecialchars(formatearEtiquetaBloque($m['hora_inicio'], $m['hora_fin']), ENT_QUOTES, 'UTF-8'); ?>)
                                             </span>
                                             <?php if ($m['tipo_cobertura'] === 'Reemplazo'): ?>
                                                 <span class="badge-reemplazo">Reemplazo</span>

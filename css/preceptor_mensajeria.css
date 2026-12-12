@@ -16,10 +16,11 @@
 
 /* Panel de mensajes recibidos */
 .mensajes-panel-card {
-    background: var(--white);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 12px;
     padding: 20px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--shadow-sm);
 }
 
 .tabs-header {
@@ -162,17 +163,18 @@
 /* Tarjeta de redactar nuevo mensaje */
 .compose-card {
     padding: 24px;
-    background: var(--white);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 12px;
 }
 
 .compose-card h2 {
     font-size: 18px;
-    font-weight: 600;
-    color: #111;
+    font-weight: 700;
+    color: var(--text);
     margin-bottom: 20px;
     padding-bottom: 8px;
-    border-bottom: 2px solid var(--gray-light);
+    border-bottom: 2px solid var(--border);
 }
 
 .form-group-radio {
@@ -199,7 +201,7 @@
     gap: 6px;
     font-size: 14px;
     font-weight: 500;
-    color: #333;
+    color: var(--text);
     cursor: pointer;
 }
 
@@ -226,11 +228,12 @@
 .form-group textarea {
     width: 100%;
     padding: 10px 12px;
-    border: 1px solid #ccc;
-    border-radius: 6px;
+    border: 1.5px solid var(--input-border);
+    border-radius: var(--radius-sm);
     font-size: 14px;
     font-family: inherit;
-    background: var(--white);
+    background: var(--input-bg);
+    color: var(--text);
 }
 
 .form-group textarea {
@@ -242,18 +245,18 @@
     width: 100%;
     padding: 12px;
     background: var(--primary);
-    color: var(--white);
+    color: var(--on-accent);
     font-size: 15px;
     font-weight: 700;
     border: none;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     cursor: pointer;
-    box-shadow: 0 4px 6px rgba(0, 103, 184, 0.2);
+    box-shadow: var(--shadow-sm);
     transition: background 0.2s ease;
 }
 
 .btn-send:hover {
-    background: #00508f;
+    background: var(--primary-hover);
 }
 
 /* Helper para esconder */
@@ -264,9 +267,9 @@
 .empty-state {
     text-align: center;
     padding: 30px;
-    color: var(--gray-dark);
+    color: var(--muted);
     font-size: 14px;
-    background: #fafafa;
+    background: var(--surface-alt);
     border-radius: 8px;
-    border: 1px dashed #ccc;
+    border: 1.5px dashed var(--border);
 }

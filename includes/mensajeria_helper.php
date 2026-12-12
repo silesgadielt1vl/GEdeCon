@@ -12,6 +12,8 @@
  * como destinatarios ni recibir mensajes. Tampoco se permite enviarse mensajes a uno mismo.
  */
 
+require_once __DIR__ . '/permisos_helper.php';
+
 const GEDEC_ROLES_MENSAJERIA = [
     'Administrador',
     'Directivo',
@@ -63,6 +65,8 @@ function obtenerDestinatariosMensajeria(mysqli $conn, int $usuarioActualId): arr
         return [];
     }
 
+    asegurarEsquemaPermisos($conn);
+
     $sql = "
         SELECT
             u.id,
@@ -75,6 +79,13 @@ function obtenerDestinatariosMensajeria(mysqli $conn, int $usuarioActualId): arr
           AND u.estado_cuenta = 'activo'
           AND u.id <> ?
           AND r.nombre IN ('Administrador', 'Directivo', 'Preceptor', 'Tutor')
+          AND (
+              r.nombre = 'Administrador'
+              OR NOT EXISTS (
+                  SELECT 1 FROM usuario_permisos up
+                  WHERE up.usuario_id = u.id AND up.permiso = 'mensajeria' AND up.habilitado = 0
+              )
+          )
         ORDER BY
             FIELD(r.nombre, 'Administrador', 'Directivo', 'Preceptor', 'Tutor'),
             u.apellido ASC,
@@ -111,6 +122,8 @@ function esDestinatarioMensajeriaValido(mysqli $conn, int $remitenteId, int $des
         return false;
     }
 
+    asegurarEsquemaPermisos($conn);
+
     $sql = "
         SELECT u.id
         FROM usuarios u
@@ -120,6 +133,13 @@ function esDestinatarioMensajeriaValido(mysqli $conn, int $remitenteId, int $des
           AND u.activo = 1
           AND u.estado_cuenta = 'activo'
           AND r.nombre IN ('Administrador', 'Directivo', 'Preceptor', 'Tutor')
+          AND (
+              r.nombre = 'Administrador'
+              OR NOT EXISTS (
+                  SELECT 1 FROM usuario_permisos up
+                  WHERE up.usuario_id = u.id AND up.permiso = 'mensajeria' AND up.habilitado = 0
+              )
+          )
         LIMIT 1
     ";
 
@@ -149,6 +169,8 @@ function obtenerDestinatariosParaTutor(mysqli $conn, int $tutorId, int $usuarioA
         return [];
     }
 
+    asegurarEsquemaPermisos($conn);
+
     $sql = "
         SELECT DISTINCT
             u.id,
@@ -160,6 +182,10 @@ function obtenerDestinatariosParaTutor(mysqli $conn, int $tutorId, int $usuarioA
         WHERE u.activo = 1
           AND u.estado_cuenta = 'activo'
           AND u.id <> ?
+          AND NOT EXISTS (
+              SELECT 1 FROM usuario_permisos up
+              WHERE up.usuario_id = u.id AND up.permiso = 'mensajeria' AND up.habilitado = 0
+          )
           AND (
               r.nombre = 'Directivo'
               OR (
@@ -253,4 +279,68 @@ function conversacionPermiteRespuestas(mysqli $conn, int $conversacionId, int $u
     mysqli_stmt_close($stmt);
 
     return $hayParticipanteValido;
+}
+
+/**
+ * Devuelve hasta 2 iniciales en mayúscula para el avatar de chat.
+ */
+function inicialesChat(string $nombre): string
+{
+    $limpio = trim(preg_replace('/\([^)]*\)/', '', $nombre) ?? $nombre);
+    $limpio = str_replace(',', ' ', $limpio);
+    $partes = preg_split('/\s+/u', $limpio, -1, PREG_SPLIT_NO_EMPTY);
+    if (!$partes || count($partes) === 0) {
+        return 'M';
+    }
+    $ini = mb_strtoupper(mb_substr($partes[0], 0, 1, 'UTF-8'), 'UTF-8');
+    if (count($partes) > 1) {
+        $ini .= mb_strtoupper(mb_substr($partes[1], 0, 1, 'UTF-8'), 'UTF-8');
+    }
+    return $ini;
+}
+
+/**
+ * Formatea una marca de tiempo estilo WhatsApp (Hoy HH:MM, Ayer, o dd/mm HH:MM).
+ */
+function formatearHoraChat(?string $fecha): string
+{
+    if (!$fecha) {
+        return '';
+    }
+    $ts = strtotime($fecha);
+    if ($ts === false) {
+        return '';
+    }
+    $dia = date('Y-m-d', $ts);
+    $hoy = date('Y-m-d');
+    $ayer = date('Y-m-d', strtotime('-1 day'));
+    if ($dia === $hoy) {
+        return 'Hoy ' . date('H:i', $ts);
+    }
+    if ($dia === $ayer) {
+        return 'Ayer ' . date('H:i', $ts);
+    }
+    return date('d/m/Y H:i', $ts);
+}
+
+/**
+ * Etiqueta de separador de día dentro de un hilo de conversación.
+ */
+function etiquetaDiaChat(?string $fecha): string
+{
+    if (!$fecha) {
+        return '';
+    }
+    $ts = strtotime($fecha);
+    if ($ts === false) {
+        return '';
+    }
+    $dia = date('Y-m-d', $ts);
+    if ($dia === date('Y-m-d')) {
+        return 'Hoy';
+    }
+    if ($dia === date('Y-m-d', strtotime('-1 day'))) {
+        return 'Ayer';
+    }
+    return date('d/m/Y', $ts);
 }

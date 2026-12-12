@@ -3,8 +3,11 @@ require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/asistencia_helper.php");
 require_once("../includes/auditoria_helper.php");
+require_once("horarios_helper.php");
+require_once("../includes/permisos_helper.php");
 
 protegerRol(["Preceptor"]);
+requerirPermiso($conn, 'retiros');
 
 $preceptor_id = (int)$_SESSION['usuario_id'];
 $mensaje_resultado = "";
@@ -25,8 +28,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['registrar_retiro'])) 
     $motivo = trim($_POST['motivo'] ?? '');
     $hora_retiro = trim($_POST['hora_retiro'] ?? '');
 
-    if ($alumno_id <= 0 || $motivo === '' || !preg_match('/^\d{2}:\d{2}$/', $hora_retiro)) {
-        $mensaje_resultado = "Complete todos los campos obligatorios con un formato válido.";
+    if ($alumno_id <= 0 || $motivo === '' || mb_strlen($motivo, 'UTF-8') > 255 || !esHoraValida($hora_retiro)) {
+        $mensaje_resultado = "Complete todos los campos obligatorios con un formato válido (motivo hasta 255 caracteres).";
         $tipo_resultado = "error";
     } elseif (count($curso_ids) === 0) {
         $mensaje_resultado = "No tiene cursos asignados para registrar retiros.";
@@ -39,9 +42,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['registrar_retiro'])) 
 
         $stmtAl = mysqli_prepare(
             $conn,
-            "SELECT a.fecha_nacimiento
+            "SELECT a.fecha_nacimiento, c.turno
              FROM alumnos a
              INNER JOIN alumno_curso ac ON ac.alumno_id = a.id AND ac.es_actual = 1
+             INNER JOIN cursos c ON c.id = ac.curso_id
              WHERE a.id = ?
                AND a.estado = 'Activo'
                AND ac.curso_id IN ($placeholdersVal)
@@ -49,12 +53,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['registrar_retiro'])) 
         );
         $alumnoValidoCurso = false;
         $es_mayor = 0;
+        $turnoCursoAlumno = null;
         if ($stmtAl) {
             mysqli_stmt_bind_param($stmtAl, $typesVal, ...$paramsVal);
             mysqli_stmt_execute($stmtAl);
             $resAl = mysqli_stmt_get_result($stmtAl);
             if ($rowAl = mysqli_fetch_assoc($resAl)) {
                 $alumnoValidoCurso = true;
+                $turnoCursoAlumno = $rowAl['turno'] ?? null;
                 $fnac = new DateTime($rowAl['fecha_nacimiento']);
                 $hoy = new DateTime('today');
                 $edad = $fnac->diff($hoy)->y;
@@ -63,39 +69,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['registrar_retiro'])) 
             mysqli_stmt_close($stmtAl);
         }
 
+        $detalleTurnoAlumno = obtenerDetalleTurno($turnoCursoAlumno);
+
         if (!$alumnoValidoCurso) {
             $mensaje_resultado = "Error: El alumno seleccionado no pertenece a tus cursos a cargo.";
             $tipo_resultado = "error";
+        } elseif ($hora_retiro < $detalleTurnoAlumno['min'] || $hora_retiro > $detalleTurnoAlumno['max']) {
+            $mensaje_resultado = "La hora de retiro debe estar dentro del horario de cursada del alumno ({$detalleTurnoAlumno['nombre']}: {$detalleTurnoAlumno['rango']}).";
+            $tipo_resultado = "error";
         } else {
-            $tutor_autorizado_valido = false;
+            $tutor_vinculado_valido = false;
             $tutor_para_guardar = null;
 
             if ($tutor_id > 0) {
                 $stmtVal = mysqli_prepare(
                     $conn,
-                    "SELECT id FROM alumno_tutor WHERE alumno_id = ? AND tutor_id = ? AND autorizado_retiro = 1 LIMIT 1"
+                    "SELECT id FROM alumno_tutor WHERE alumno_id = ? AND tutor_id = ? LIMIT 1"
                 );
                 if ($stmtVal) {
                     mysqli_stmt_bind_param($stmtVal, "ii", $alumno_id, $tutor_id);
                     mysqli_stmt_execute($stmtVal);
                     $resVal = mysqli_stmt_get_result($stmtVal);
                     if ($resVal && mysqli_num_rows($resVal) > 0) {
-                        $tutor_autorizado_valido = true;
+                        $tutor_vinculado_valido = true;
                         $tutor_para_guardar = $tutor_id;
                     }
                     mysqli_stmt_close($stmtVal);
                 }
             }
 
-            if (!$es_mayor && !$tutor_autorizado_valido) {
+            if (!$es_mayor && !$tutor_vinculado_valido) {
                 registrarAuditoria(
                     $conn,
                     'RETIRO_RECHAZADO',
                     'retiros_anticipados',
                     null,
-                    "Intento de retiro rechazado para alumno #$alumno_id: tutor #$tutor_id no figura autorizado en el legajo."
+                    "Intento de retiro rechazado para alumno #$alumno_id: tutor #$tutor_id no figura vinculado al alumno."
                 );
-                $mensaje_resultado = "Error: El adulto seleccionado no figura como autorizado en el legajo del alumno. Intento registrado en auditoría.";
+                $mensaje_resultado = "Error: El adulto seleccionado no figura como tutor vinculado del alumno. Intento registrado en auditoría.";
                 $tipo_resultado = "error";
             } else {
                 $fecha_hora_retiro = date('Y-m-d') . ' ' . $hora_retiro . ':00';
@@ -147,7 +158,7 @@ if (count($curso_ids) > 0) {
 
     $stmtAlList = mysqli_prepare(
         $conn,
-        "SELECT al.id AS alumno_id, al.legajo, al.fecha_nacimiento, u.nombre, u.apellido, c.anio, c.division
+        "SELECT al.id AS alumno_id, al.fecha_nacimiento, u.nombre, u.apellido, c.anio, c.division, c.turno
          FROM alumno_curso ac
          INNER JOIN alumnos al ON al.id = ac.alumno_id
          INNER JOIN usuarios u ON u.id = al.usuario_id
@@ -173,7 +184,7 @@ if (count($curso_ids) > 0) {
     }
 }
 
-// Mapeo de tutores autorizados por alumno (con DNI para validación en legajo - Flujo_02 / Sec_04)
+// Mapeo de tutores vinculados por alumno (activos)
 $tutores_mapeo = [];
 $res_tutores = mysqli_query(
     $conn,
@@ -181,8 +192,7 @@ $res_tutores = mysqli_query(
      FROM alumno_tutor at
      INNER JOIN tutores t ON at.tutor_id = t.id
      INNER JOIN usuarios tu ON t.usuario_id = tu.id
-     WHERE at.autorizado_retiro = 1
-       AND tu.activo = 1"
+     WHERE tu.activo = 1"
 );
 if ($res_tutores) {
     while ($row = mysqli_fetch_assoc($res_tutores)) {
@@ -197,8 +207,17 @@ if ($res_tutores) {
 }
 
 $mayores_mapeo = [];
+$turnos_mapeo = [];
 foreach ($alumnos as $al) {
-    $mayores_mapeo[(int)$al['alumno_id']] = $al['es_mayor'];
+    $aid = (int)$al['alumno_id'];
+    $mayores_mapeo[$aid] = $al['es_mayor'];
+    $turnos_mapeo[$aid] = obtenerDetalleTurno($al['turno'] ?? null);
+}
+
+$rangoGeneralCursada = obtenerDetalleTurno(null);
+$horaActualDef = date('H:i');
+if ($horaActualDef < $rangoGeneralCursada['min'] || $horaActualDef > $rangoGeneralCursada['max']) {
+    $horaActualDef = $rangoGeneralCursada['min'];
 }
 
 // Retiros anticipados de hoy registrados por el preceptor
@@ -240,7 +259,7 @@ if ($stmtHoy) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Registrar Retiros Anticipados</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130b">
+    <link rel="stylesheet" href="../css/style.css?v=20261211c">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_retiros.css">
 </head>
@@ -251,7 +270,7 @@ if ($stmtHoy) {
         <div class="main">
             <div class="page-header">
                 <h1>Retiros Anticipados</h1>
-                <p>Registra las salidas anticipadas de alumnos (requiere tutor autorizado para menores de 18 años)</p>
+                <p>Registra las salidas anticipadas de alumnos dentro del horario de cursada (requiere tutor vinculado para menores de 18 años).</p>
             </div>
 
             <?php if (!empty($mensaje_resultado)): ?>
@@ -273,28 +292,37 @@ if ($stmtHoy) {
                                 <?php foreach ($alumnos as $al): ?>
                                     <option value="<?php echo (int)$al['alumno_id']; ?>">
                                         <?php echo htmlspecialchars($al['apellido'] . ', ' . $al['nombre'], ENT_QUOTES, 'UTF-8'); ?>
-                                        (<?php echo (int)$al['anio']; ?>°<?php echo (int)$al['division']; ?>ª - Legajo: <?php echo htmlspecialchars($al['legajo'], ENT_QUOTES, 'UTF-8'); ?> - <?php echo $al['es_mayor'] ? 'Mayor de edad' : 'Menor de edad'; ?>)
+                                        (<?php echo (int)$al['anio']; ?>°<?php echo (int)$al['division']; ?>ª · <?php echo htmlspecialchars($al['turno'] ?? 'Mañana', ENT_QUOTES, 'UTF-8'); ?> - <?php echo $al['es_mayor'] ? 'Mayor de edad' : 'Menor de edad'; ?>)
                                     </option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
 
                         <div class="form-group">
-                            <label for="tutor_id">Tutor Autorizado:</label>
+                            <label for="tutor_id">Tutor:</label>
                             <select name="tutor_id" id="tutor_id" required disabled>
                                 <option value="">Primero selecciona un alumno...</option>
                             </select>
-                            <span class="help-text" id="tutor-help">Solo se listan tutores con autorización de retiro en el legajo.</span>
+                            <span class="help-text" id="tutor-help">Solo se listan tutores vinculados al alumno.</span>
                         </div>
 
                         <div class="form-group">
-                            <label for="hora_retiro">Hora de Retiro:</label>
-                            <input type="time" name="hora_retiro" id="hora_retiro" value="<?php echo date('H:i'); ?>" required>
+                            <label for="hora_retiro">Hora de Retiro (horario de cursada):</label>
+                            <input
+                                type="time"
+                                name="hora_retiro"
+                                id="hora_retiro"
+                                value="<?php echo htmlspecialchars($horaActualDef, ENT_QUOTES, 'UTF-8'); ?>"
+                                min="<?php echo htmlspecialchars($rangoGeneralCursada['min'], ENT_QUOTES, 'UTF-8'); ?>"
+                                max="<?php echo htmlspecialchars($rangoGeneralCursada['max'], ENT_QUOTES, 'UTF-8'); ?>"
+                                required
+                            >
+                            <span class="help-text" id="hora-help">Solo se permiten horarios dentro del turno de cursada del alumno (<?php echo htmlspecialchars($rangoGeneralCursada['rango'], ENT_QUOTES, 'UTF-8'); ?>).</span>
                         </div>
 
                         <div class="form-group">
                             <label for="motivo">Motivo del Retiro:</label>
-                            <input type="text" name="motivo" id="motivo" placeholder="Ej: Turno médico, Trámite familiar, Descompuesto..." required autocomplete="off">
+                            <input type="text" name="motivo" id="motivo" maxlength="255" placeholder="Ej: Turno médico, Trámite familiar, Descompuesto..." required autocomplete="off">
                         </div>
 
                         <button type="submit" name="registrar_retiro" class="btn-submit">
@@ -358,50 +386,67 @@ if ($stmtHoy) {
     <script>
     const tutoresMapeo = <?php echo json_encode($tutores_mapeo); ?>;
     const mayoresMapeo = <?php echo json_encode($mayores_mapeo); ?>;
+    const turnosMapeo = <?php echo json_encode($turnos_mapeo); ?>;
+    const rangoGeneral = <?php echo json_encode($rangoGeneralCursada); ?>;
 
     function actualizarTutores() {
         const alumnoSelect = document.getElementById('alumno_id');
         const tutorSelect = document.getElementById('tutor_id');
         const tutorHelp = document.getElementById('tutor-help');
+        const horaInput = document.getElementById('hora_retiro');
+        const horaHelp = document.getElementById('hora-help');
         const alumnoId = alumnoSelect.value;
 
         tutorSelect.innerHTML = '';
+
+        // Actualizar rango horario de cursada según el turno del curso del alumno
+        const turnoInfo = (alumnoId && turnosMapeo[alumnoId]) ? turnosMapeo[alumnoId] : rangoGeneral;
+        if (horaInput && turnoInfo) {
+            horaInput.min = turnoInfo.min;
+            horaInput.max = turnoInfo.max;
+            if (!horaInput.value || horaInput.value < turnoInfo.min || horaInput.value > turnoInfo.max) {
+                horaInput.value = turnoInfo.min;
+            }
+        }
+        if (horaHelp && turnoInfo) {
+            horaHelp.textContent = `Horario habilitado de cursada: ${turnoInfo.nombre} (${turnoInfo.rango}).`;
+        }
 
         if (!alumnoId) {
             tutorSelect.disabled = true;
             tutorSelect.required = true;
             tutorSelect.add(new Option('Primero selecciona un alumno...', ''));
-            tutorHelp.textContent = 'Solo se listan tutores con autorización de retiro en el legajo.';
+            tutorHelp.textContent = 'Solo se listan tutores vinculados al alumno.';
             tutorHelp.style.color = '';
             return;
         }
 
         const esMayor = !!mayoresMapeo[alumnoId];
-        const tutoresAutorizados = tutoresMapeo[alumnoId] || [];
+        const tutoresVinculados = tutoresMapeo[alumnoId] || [];
 
         if (esMayor) {
             tutorSelect.disabled = false;
             tutorSelect.required = false;
             tutorSelect.add(new Option('Se retira por sus propios medios (Mayor de edad)', '0'));
-            tutoresAutorizados.forEach(t => {
+            tutoresVinculados.forEach(t => {
                 tutorSelect.add(new Option(`${t.nombre} (${t.parentesco} · DNI ${t.dni})`, t.id));
             });
-            tutorHelp.textContent = 'Alumno mayor de 18 años: puede retirarse solo o acompañado por un tutor autorizado.';
+            tutorHelp.textContent = 'Alumno mayor de 18 años: puede retirarse solo o acompañado por un tutor.';
             tutorHelp.style.color = 'var(--green)';
-        } else if (tutoresAutorizados.length > 0) {
+        } else if (tutoresVinculados.length > 0) {
             tutorSelect.disabled = false;
             tutorSelect.required = true;
-            tutorSelect.add(new Option('Seleccionar Tutor Autorizado...', ''));
-            tutoresAutorizados.forEach(t => {
+            tutorSelect.add(new Option('Seleccionar Tutor...', ''));
+            tutoresVinculados.forEach(t => {
                 tutorSelect.add(new Option(`${t.nombre} (${t.parentesco} · DNI ${t.dni})`, t.id));
             });
-            tutorHelp.textContent = 'Alumno menor de edad: seleccione el tutor autorizado que retira.';
+            tutorHelp.textContent = 'Alumno menor de edad: seleccione el tutor que retira.';
             tutorHelp.style.color = 'var(--green)';
         } else {
             tutorSelect.disabled = true;
             tutorSelect.required = true;
-            tutorSelect.add(new Option('Sin tutores autorizados.', ''));
-            tutorHelp.textContent = 'Atención: Este alumno menor de edad no tiene tutores registrados con autorización de retiro.';
+            tutorSelect.add(new Option('Sin tutores vinculados.', ''));
+            tutorHelp.textContent = 'Atención: Este alumno menor de edad no tiene tutores registrados.';
             tutorHelp.style.color = 'var(--red)';
         }
     }

@@ -1,11 +1,5 @@
-<?php 
-if (session_status() === PHP_SESSION_NONE) { 
-    session_start(); 
-} 
-
-if (!isset($_SESSION['rol']) || $_SESSION['rol'] != 'Administrador') { 
-    header("Location: ../index.php"); 
-    exit; 
-} 
-
-require_once("../directivo/crear_curso.php");
+<?php
+require_once("../auth.php");
+protegerRol(["Administrador"]);
+header("Location: ../directivo/gestion_cursos.php#editar-curso");
+exit;

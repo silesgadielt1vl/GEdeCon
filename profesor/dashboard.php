@@ -2,6 +2,8 @@
 require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/asistencia_helper.php");
+require_once("../preceptor/horarios_helper.php");
+require_once("../includes/permisos_helper.php");
 
 protegerRol(["Profesor"]);
 
@@ -38,7 +40,7 @@ if ($stmtH) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Panel de Profesor - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130b">
+    <link rel="stylesheet" href="../css/style.css?v=20261211c">
 </head>
 <body>
 <div class="container">
@@ -77,20 +79,38 @@ if ($stmtH) {
                                 <th>Curso</th>
                                 <th>Especialidad</th>
                                 <th>Materia</th>
-                                <th>Aula / Turno</th>
+                                <th>Aula</th>
+                                <th>Turno</th>
                                 <th>Acciones</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <?php foreach ($materias as $m): ?>
+                            <?php foreach ($materias as $m):
+                                $detTurno = obtenerDetalleTurno($m['turno'] ?? null);
+                            ?>
                                 <tr>
                                     <td><strong><?php echo (int)$m['anio'] . '° ' . (int)$m['division'] . 'ª'; ?></strong></td>
                                     <td><?php echo htmlspecialchars($m['especialidad'], ENT_QUOTES, 'UTF-8'); ?></td>
                                     <td><?php echo htmlspecialchars($m['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?></td>
-                                    <td><?php echo htmlspecialchars(($m['aula'] ?: '—') . ' · ' . $m['turno'], ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <td><?php echo htmlspecialchars($m['aula'] ?: 'Sin asignar', ENT_QUOTES, 'UTF-8'); ?></td>
                                     <td>
-                                        <a href="asistencia.php?curso_materia_id=<?php echo (int)$m['curso_materia_id']; ?>&fecha=<?php echo date('Y-m-d'); ?>" class="btn-small">Tomar asistencia</a>
-                                        <a href="consultas.php?curso_materia_id=<?php echo (int)$m['curso_materia_id']; ?>" class="btn-small" style="background:var(--surface-alt); color:var(--text); border:1px solid var(--border);">Consultar</a>
+                                        <strong><?php echo htmlspecialchars($detTurno['nombre'], ENT_QUOTES, 'UTF-8'); ?></strong>
+                                        <div style="font-size:12px; color:#64748b;"><?php echo htmlspecialchars($detTurno['rango'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                    </td>
+                                    <td>
+                                        <?php
+                                        $puedeTomarProf = usuarioTienePermiso($conn, 'tomar_asistencia');
+                                        $puedeConsultarProf = usuarioTienePermiso($conn, 'consultar_asistencia');
+                                        ?>
+                                        <?php if ($puedeTomarProf): ?>
+                                            <a href="asistencia.php?curso_materia_id=<?php echo (int)$m['curso_materia_id']; ?>&fecha=<?php echo date('Y-m-d'); ?>" class="btn-small">Tomar asistencia</a>
+                                        <?php endif; ?>
+                                        <?php if ($puedeConsultarProf): ?>
+                                            <a href="consultas.php?curso_materia_id=<?php echo (int)$m['curso_materia_id']; ?>" class="btn-small" style="background:var(--surface-alt); color:var(--text); border:1px solid var(--border);">Consultar</a>
+                                        <?php endif; ?>
+                                        <?php if (!$puedeTomarProf && !$puedeConsultarProf): ?>
+                                            <span style="font-size:0.8rem; color:var(--muted);">Sin funciones habilitadas</span>
+                                        <?php endif; ?>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>

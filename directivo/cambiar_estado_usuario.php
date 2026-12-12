@@ -3,8 +3,10 @@
 require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/auditoria_helper.php");
+require_once("../includes/permisos_helper.php");
 
 protegerRol(["Administrador", "Directivo"]);
+requerirPermiso($conn, 'usuarios');
 
 $rolActual = $_SESSION["rol"];
 $destinoUsuarios = ($rolActual === "Administrador") ? "../admin/usuarios.php" : "usuarios.php";

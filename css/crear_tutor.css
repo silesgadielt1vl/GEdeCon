@@ -1,8 +1,8 @@
 /* Formulario de Crear Tutor — unificado con css/style.css */
 
 .form-section {
-    background: var(--white);
-    border: 1px solid #E9EEF5;
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     padding: 22px 24px;
     margin-bottom: 18px;
@@ -14,7 +14,7 @@
     font-size: 15px;
     font-weight: 700;
     margin: 0 0 16px 0;
-    border-bottom: 1px solid var(--gray-light);
+    border-bottom: 1px solid var(--border);
     padding-bottom: 10px;
 }
 
@@ -25,7 +25,7 @@
 .btn-guardar {
     width: auto;
     background: var(--primary);
-    color: var(--white);
+    color: var(--on-accent);
     border: none;
     border-radius: var(--radius-sm);
     padding: 12px 26px;

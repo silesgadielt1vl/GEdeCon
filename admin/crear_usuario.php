@@ -2,6 +2,7 @@
 require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/auditoria_helper.php");
+require_once("../includes/validacion_helper.php");
 
 protegerRol(["Administrador"]);
 
@@ -18,9 +19,31 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["guardar"])) {
 
     if ($username === "" || $password === "" || $nombre === "" || $apellido === "" || $email === "" || $dni === "" || $rol_id <= 0) {
         $error = "Complete todos los campos obligatorios.";
+    } elseif (!esUsernameValido($username)) {
+        $error = "El nombre de usuario debe tener entre 3 y 50 caracteres (solo letras, números, punto, guion o guion bajo, sin espacios).";
+    } elseif (!esPasswordNuevaValida($password)) {
+        $error = "La contraseña debe tener al menos " . GEDEC_PASSWORD_MIN . " caracteres.";
+    } elseif (!esNombrePersonaValido($nombre) || !esNombrePersonaValido($apellido)) {
+        $error = "El nombre y el apellido solo pueden contener letras y espacios (no se permiten números).";
+    } elseif (!esDniValido($dni)) {
+        $error = "El DNI debe contener exactamente " . GEDEC_DNI_DIGITOS . " números (sin puntos ni letras).";
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $error = "El correo electrónico no es válido.";
     } else {
+        // Validar que el rol corresponda a personal institucional (Alumnos y Tutores tienen sus formularios específicos)
+        $stmtRol = mysqli_prepare(
+            $conn,
+            "SELECT id, nombre FROM roles WHERE id = ? AND nombre IN ('Administrador', 'Directivo', 'Preceptor', 'Profesor') LIMIT 1"
+        );
+        mysqli_stmt_bind_param($stmtRol, "i", $rol_id);
+        mysqli_stmt_execute($stmtRol);
+        $resRol = mysqli_stmt_get_result($stmtRol);
+        $rolRow = $resRol ? mysqli_fetch_assoc($resRol) : null;
+        mysqli_stmt_close($stmtRol);
+
+        if (!$rolRow) {
+            $error = "El rol seleccionado no corresponde a este formulario. Para Alumnos usá 'Alta de Alumno' y para Padres / Tutores usá 'Crear Tutor'.";
+        } else {
         $stmtDup = mysqli_prepare(
             $conn,
             "SELECT username, email, dni FROM usuarios WHERE username = ? OR email = ? OR dni = ? LIMIT 1"
@@ -53,7 +76,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["guardar"])) {
             if (mysqli_stmt_execute($stmtIns)) {
                 $nuevo_id = mysqli_insert_id($conn);
                 mysqli_stmt_close($stmtIns);
-                registrarAuditoria($conn, 'CREAR_USUARIO', 'usuarios', $nuevo_id, "Administrador creó usuario $username (rol_id=$rol_id)");
+                registrarAuditoria($conn, 'CREAR_USUARIO', 'usuarios', $nuevo_id, "Administrador creó usuario $username ({$rolRow['nombre']})");
                 header("Location: usuarios.php?ok=1");
                 exit;
             } else {
@@ -61,10 +84,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["guardar"])) {
                 mysqli_stmt_close($stmtIns);
             }
         }
+        }
     }
 }
 
-$roles = mysqli_query($conn, "SELECT id, nombre FROM roles ORDER BY id ASC");
+$roles = mysqli_query(
+    $conn,
+    "SELECT id, nombre FROM roles WHERE nombre IN ('Administrador', 'Directivo', 'Preceptor', 'Profesor') ORDER BY id ASC"
+);
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -73,7 +100,7 @@ $roles = mysqli_query($conn, "SELECT id, nombre FROM roles ORDER BY id ASC");
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Crear Usuario - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130b">
+    <link rel="stylesheet" href="../css/style.css?v=20261211c">
     <link rel="stylesheet" href="../css/crear_usuario.css">
 </head>
 <body>
@@ -83,7 +110,7 @@ $roles = mysqli_query($conn, "SELECT id, nombre FROM roles ORDER BY id ASC");
     <div class="main">
         <div class="page-header">
             <h1>Crear Usuario</h1>
-            <p>Registrá una nueva cuenta de cualquier rol habilitado en el sistema.</p>
+            <p>Registrá cuentas de personal institucional (Administrador, Directivo, Preceptor o Profesor). Para Alumnos usá <strong>Alta de Alumno</strong> y para Padres / Tutores usá <strong>Crear Tutor</strong>.</p>
         </div>
 
         <div class="form-box">
@@ -98,22 +125,22 @@ $roles = mysqli_query($conn, "SELECT id, nombre FROM roles ORDER BY id ASC");
                 <div class="form-grid">
                     <div class="form-group">
                         <label>Usuario</label>
-                        <input type="text" name="username" placeholder="Ej: jperez" required value="<?php echo htmlspecialchars($_POST['username'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                        <input type="text" name="username" minlength="3" maxlength="50" pattern="[A-Za-z0-9._-]{3,50}" data-username="1" title="3 a 50 caracteres sin espacios" placeholder="Ej: jperez" required value="<?php echo htmlspecialchars($_POST['username'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                     </div>
                     <div class="form-group">
                         <label>Contraseña</label>
-                        <input type="password" name="password" placeholder="Contraseña" required>
+                        <input type="password" name="password" minlength="6" maxlength="100" title="Mínimo 6 caracteres" placeholder="Mínimo 6 caracteres" required>
                     </div>
                 </div>
 
                 <div class="form-grid">
                     <div class="form-group">
                         <label>Nombre</label>
-                        <input type="text" name="nombre" placeholder="Nombre" required value="<?php echo htmlspecialchars($_POST['nombre'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                        <input type="text" name="nombre" placeholder="Nombre" pattern="[^0-9]+" data-no-digits="1" title="No se permiten números en el nombre" required value="<?php echo htmlspecialchars($_POST['nombre'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                     </div>
                     <div class="form-group">
                         <label>Apellido</label>
-                        <input type="text" name="apellido" placeholder="Apellido" required value="<?php echo htmlspecialchars($_POST['apellido'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                        <input type="text" name="apellido" placeholder="Apellido" pattern="[^0-9]+" data-no-digits="1" title="No se permiten números en el apellido" required value="<?php echo htmlspecialchars($_POST['apellido'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                     </div>
                 </div>
 
@@ -124,7 +151,7 @@ $roles = mysqli_query($conn, "SELECT id, nombre FROM roles ORDER BY id ASC");
                     </div>
                     <div class="form-group">
                         <label>DNI</label>
-                        <input type="text" name="dni" placeholder="DNI sin puntos" required value="<?php echo htmlspecialchars($_POST['dni'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                        <input type="text" name="dni" placeholder="8 dígitos sin puntos" inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" data-only-digits="1" title="Ingresá exactamente 8 números sin puntos" required value="<?php echo htmlspecialchars($_POST['dni'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                     </div>
                 </div>
 

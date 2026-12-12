@@ -149,7 +149,7 @@ mysqli_stmt_close($stmt);
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130b"
+        href="../css/style.css?v=20261211c"
     >
 
     <style>
@@ -191,12 +191,6 @@ mysqli_stmt_close($stmt);
         .alumno-nombre {
             margin: 0;
             font-size: 21px;
-        }
-
-        .alumno-legajo {
-            color: #666;
-            font-size: 14px;
-            margin-top: 5px;
         }
 
         .badge-principal {
@@ -326,21 +320,6 @@ mysqli_stmt_close($stmt);
                                     ?>
 
                                 </h2>
-
-
-                                <div class="alumno-legajo">
-
-                                    Legajo:
-
-                                    <?php
-                                    echo htmlspecialchars(
-                                        $alumno["legajo"],
-                                        ENT_QUOTES,
-                                        "UTF-8"
-                                    );
-                                    ?>
-
-                                </div>
 
                             </div>
 
@@ -477,29 +456,6 @@ mysqli_stmt_close($stmt);
                                     }
 
                                     ?>
-
-                                </span>
-
-                            </div>
-
-
-                            <div class="dato">
-
-                                <span class="dato-label">
-                                    Retiro autorizado
-                                </span>
-
-                                <span class="dato-valor">
-
-                                    <?php if ((int)$alumno["autorizado_retiro"] === 1): ?>
-
-                                        Sí
-
-                                    <?php else: ?>
-
-                                        No
-
-                                    <?php endif; ?>
 
                                 </span>
 

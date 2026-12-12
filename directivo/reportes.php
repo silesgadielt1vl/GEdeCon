@@ -3,19 +3,38 @@
 require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/auditoria_helper.php");
+require_once("../includes/permisos_helper.php");
+require_once("../includes/reporte_alumno_helper.php");
 
 /*
  * Solamente Administradores y Directivos pueden acceder.
  */
 protegerRol(["Administrador", "Directivo"]);
+requerirPermiso($conn, 'reportes');
 
 $rolActual = $_SESSION["rol"];
+$cfgInst = obtenerConfigInstitucional($conn);
 
+$tiposPermitidosDir = ["alumnos", "inasistencias", "tardanzas", "alumno_individual"];
 $tipo = $_GET["tipo"] ?? "alumnos";
+if (!in_array($tipo, $tiposPermitidosDir, true)) {
+    $tipo = "alumnos";
+}
 $curso_id = (int)($_GET["curso_id"] ?? 0);
+$alumno_id = (int)($_GET["alumno_id"] ?? 0);
+
+$defaultDesde = date('Y-01-01');
+$defaultHasta = date('Y-m-d');
+$fecha_desde = normalizarFechaHastaHoy($_GET['fecha_desde'] ?? null, $defaultDesde);
+$fecha_hasta = normalizarFechaHastaHoy($_GET['fecha_hasta'] ?? null, $defaultHasta);
+if ($fecha_desde > $fecha_hasta) {
+    [$fecha_desde, $fecha_hasta] = [$fecha_hasta, $fecha_desde];
+}
 
 $mensaje = "";
 $tipo_mensaje = "";
+$listaAlumnosReporte = obtenerListaAlumnosParaReporte($conn);
+$reporteIndividual = null;
 
 
 /*
@@ -54,7 +73,6 @@ if ($tipo === "alumnos") {
             v.alumno_id,
             v.nombre,
             v.apellido,
-            v.legajo,
             v.registros_asistencia,
             v.faltas_acumuladas,
             v.ausencias,
@@ -117,7 +135,6 @@ elseif ($tipo === "inasistencias") {
             v.alumno_id,
             v.nombre,
             v.apellido,
-            v.legajo,
             v.faltas_acumuladas,
             v.ausencias,
             v.llegadas_tarde
@@ -175,7 +192,6 @@ elseif ($tipo === "tardanzas") {
             v.alumno_id,
             v.nombre,
             v.apellido,
-            v.legajo,
             v.llegadas_tarde,
             v.faltas_acumuladas
         FROM vw_resumen_asistencia_alumno v
@@ -219,6 +235,17 @@ elseif ($tipo === "tardanzas") {
 
         $resultado = mysqli_query($conn, $sql);
     }
+} elseif ($tipo === "alumno_individual") {
+    if ($alumno_id > 0) {
+        $reporteIndividual = obtenerReporteIndividualAlumno($conn, $alumno_id, $fecha_desde, $fecha_hasta, null);
+        if (!$reporteIndividual) {
+            $mensaje = "No se encontró el alumno seleccionado.";
+            $tipo_mensaje = "error";
+        }
+    } elseif (isset($_GET["generar"])) {
+        $mensaje = "Seleccioná un alumno para generar su reporte individual.";
+        $tipo_mensaje = "error";
+    }
 }
 
 
@@ -226,24 +253,35 @@ elseif ($tipo === "tardanzas") {
  * Guardar en la tabla reportes que se generó
  * una consulta.
  */
-if ($_SERVER["REQUEST_METHOD"] === "GET" && isset($_GET["generar"])) {
+if ($_SERVER["REQUEST_METHOD"] === "GET" && isset($_GET["generar"]) && $tipo_mensaje !== "error") {
 
     $tipoBD = "Asistencia Alumno";
 
     if ($tipo === "inasistencias") {
         $tipoBD = "Inasistencias";
-    }
-
-    if ($tipo === "tardanzas") {
+    } elseif ($tipo === "tardanzas") {
         $tipoBD = "Llegadas Tarde";
+    } elseif ($tipo === "alumno_individual") {
+        $tipoBD = "Reporte Individual";
     }
 
-    $parametros = json_encode([
+    $paramArr = [
         "tipo" => $tipo,
-        "curso_id" => $curso_id
-    ]);
+        "curso_id" => $curso_id,
+    ];
+    if ($tipo === "alumno_individual" && $reporteIndividual) {
+        $paramArr["alumno_id"] = $alumno_id;
+        $paramArr["alumno_nombre"] = $reporteIndividual["alumno"]["apellido"] . ", " . $reporteIndividual["alumno"]["nombre"];
+        $paramArr["fecha_desde"] = $fecha_desde;
+        $paramArr["fecha_hasta"] = $fecha_hasta;
+        if ($curso_id <= 0 && !empty($reporteIndividual["alumno"]["curso_id"])) {
+            $curso_id = (int)$reporteIndividual["alumno"]["curso_id"];
+            $paramArr["curso_id"] = $curso_id;
+        }
+    }
+    $parametros = json_encode($paramArr, JSON_UNESCAPED_UNICODE);
 
-    $usuario_id = (int)$_SESSION["id"];
+    $usuario_id = (int)($_SESSION["usuario_id"] ?? $_SESSION["id"] ?? 0);
     $curso_id_nullable = ($curso_id > 0) ? $curso_id : null;
 
     $stmtReporte = mysqli_prepare(
@@ -271,7 +309,10 @@ if ($_SERVER["REQUEST_METHOD"] === "GET" && isset($_GET["generar"])) {
 
         if (mysqli_stmt_execute($stmtReporte)) {
             $repId = mysqli_insert_id($conn);
-            registrarAuditoria($conn, 'GENERAR_REPORTE', 'reportes', $repId, "Reporte $tipoBD (curso_id=" . ($curso_id_nullable ?? 'Todos') . ")");
+            $extraLog = ($tipo === "alumno_individual" && $reporteIndividual)
+                ? " — Alumno #{$alumno_id} (" . $paramArr["alumno_nombre"] . ", {$fecha_desde} a {$fecha_hasta})"
+                : " (curso_id=" . ($curso_id_nullable ?? 'Todos') . ")";
+            registrarAuditoria($conn, 'GENERAR_REPORTE', 'reportes', $repId, "Reporte $tipoBD" . $extraLog);
             $mensaje = "Reporte generado correctamente.";
             $tipo_mensaje = "success";
         } else {
@@ -287,22 +328,46 @@ if ($_SERVER["REQUEST_METHOD"] === "GET" && isset($_GET["generar"])) {
 /*
  * Exportación CSV compatible con Excel (UTF-8 con BOM)
  */
-if (isset($_GET["export"]) && $_GET["export"] === "csv" && $resultado) {
-    $fname = "reporte_" . preg_replace('/[^a-zA-Z0-9_-]/', '_', $tipo) . "_" . date("Ymd") . ".csv";
-    header("Content-Type: text/csv; charset=utf-8");
-    header("Content-Disposition: attachment; filename=\"" . $fname . "\"");
-    echo "\xEF\xBB\xBF";
-    $out = fopen("php://output", "w");
-    $primera = true;
-    while ($fila = mysqli_fetch_assoc($resultado)) {
-        if ($primera) {
-            fputcsv($out, array_keys($fila), ";");
-            $primera = false;
+if (isset($_GET["export"]) && $_GET["export"] === "csv") {
+    if ($tipo === "alumno_individual" && $reporteIndividual) {
+        exportarCsvReporteIndividualAlumno($reporteIndividual);
+    } elseif ($resultado) {
+        $fname = "reporte_" . preg_replace('/[^a-zA-Z0-9_-]/', '_', $tipo) . "_" . date("Ymd") . ".csv";
+        header("Content-Type: text/csv; charset=utf-8");
+        header("Content-Disposition: attachment; filename=\"" . $fname . "\"");
+        echo "\xEF\xBB\xBF";
+        $out = fopen("php://output", "w");
+        $primera = true;
+        while ($fila = mysqli_fetch_assoc($resultado)) {
+            if ($primera) {
+                fputcsv($out, array_keys($fila), ";");
+                $primera = false;
+            }
+            fputcsv($out, array_values($fila), ";");
         }
-        fputcsv($out, array_values($fila), ";");
+        fclose($out);
+        exit;
     }
-    fclose($out);
-    exit;
+}
+
+/*
+ * Historial reciente de reportes generados (incluye los de directivos, admin y preceptores)
+ */
+$historialReportes = [];
+$rHist = mysqli_query(
+    $conn,
+    "SELECT r.id, r.tipo, r.curso_id, r.parametros, r.fecha_generacion,
+            u.nombre, u.apellido, ro.nombre AS rol,
+            c.anio, c.division, c.especialidad
+     FROM reportes r
+     INNER JOIN usuarios u ON u.id = r.generado_por_usuario_id
+     INNER JOIN roles ro ON ro.id = u.rol_id
+     LEFT JOIN cursos c ON c.id = r.curso_id
+     ORDER BY r.fecha_generacion DESC, r.id DESC
+     LIMIT 20"
+);
+while ($rHist && ($rowH = mysqli_fetch_assoc($rHist))) {
+    $historialReportes[] = $rowH;
 }
 
 /*
@@ -337,7 +402,7 @@ if ($rolActual === "Administrador") {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130b"
+        href="../css/style.css?v=20261211c"
     >
 
 </head>
@@ -378,58 +443,41 @@ if ($rolActual === "Administrador") {
         <?php endif; ?>
 
 
-        <div class="info-box">
+        <div class="info-box hide-on-print">
 
             <h2>Generar reporte</h2>
 
             <p>
-                Seleccione el tipo de información y el curso que desea consultar.
+                Elegí un reporte general por curso o seleccioná <strong>Reporte individual de un alumno</strong> para ver su ficha completa, materias, historial, alertas y retiros.
             </p>
 
 
-            <form method="GET">
+            <form method="GET" id="formReportesDir">
 
                 <div class="form-grid">
 
                     <div class="form-group">
 
-                        <label>
+                        <label for="tipoReporteDir">
                             Tipo de reporte
                         </label>
 
-                        <select name="tipo">
+                        <select name="tipo" id="tipoReporteDir">
 
-                            <option
-                                value="alumnos"
-                                <?php
-                                if ($tipo === "alumnos") {
-                                    echo "selected";
-                                }
-                                ?>
-                            >
-                                Resumen de asistencia
+                            <option value="alumnos" <?php echo $tipo === "alumnos" ? "selected" : ""; ?>>
+                                Resumen de asistencia por curso
                             </option>
 
-                            <option
-                                value="inasistencias"
-                                <?php
-                                if ($tipo === "inasistencias") {
-                                    echo "selected";
-                                }
-                                ?>
-                            >
-                                Inasistencias
+                            <option value="inasistencias" <?php echo $tipo === "inasistencias" ? "selected" : ""; ?>>
+                                Inasistencias por curso
                             </option>
 
-                            <option
-                                value="tardanzas"
-                                <?php
-                                if ($tipo === "tardanzas") {
-                                    echo "selected";
-                                }
-                                ?>
-                            >
-                                Llegadas tarde
+                            <option value="tardanzas" <?php echo $tipo === "tardanzas" ? "selected" : ""; ?>>
+                                Llegadas tarde por curso
+                            </option>
+
+                            <option value="alumno_individual" <?php echo $tipo === "alumno_individual" ? "selected" : ""; ?>>
+                                Reporte individual de un alumno
                             </option>
 
                         </select>
@@ -439,11 +487,11 @@ if ($rolActual === "Administrador") {
 
                     <div class="form-group">
 
-                        <label>
-                            Curso
+                        <label for="cursoReporteDir">
+                            Curso (opcional / filtro)
                         </label>
 
-                        <select name="curso_id">
+                        <select name="curso_id" id="cursoReporteDir">
 
                             <option value="0">
                                 Todos los cursos
@@ -456,40 +504,12 @@ if ($rolActual === "Administrador") {
 
                                 <option
                                     value="<?php echo (int)$curso["id"]; ?>"
-                                    <?php
-                                    if (
-                                        $curso_id ===
-                                        (int)$curso["id"]
-                                    ) {
-                                        echo "selected";
-                                    }
-                                    ?>
+                                    <?php echo $curso_id === (int)$curso["id"] ? "selected" : ""; ?>
                                 >
-
-                                    <?php
-                                    echo (int)$curso["anio"];
-                                    ?>°
-
-                                    <?php
-                                    echo (int)$curso["division"];
-                                    ?>ª
-
-                                    -
-
-                                    <?php
-                                    echo htmlspecialchars(
-                                        $curso["especialidad"] ?? "",
-                                        ENT_QUOTES,
-                                        "UTF-8"
-                                    );
-                                    ?>
-
-                                    -
-
-                                    <?php
-                                    echo (int)$curso["ciclo_lectivo"];
-                                    ?>
-
+                                    <?php echo (int)$curso["anio"]; ?>°
+                                    <?php echo (int)$curso["division"]; ?>ª -
+                                    <?php echo htmlspecialchars($curso["especialidad"] ?? "", ENT_QUOTES, "UTF-8"); ?> -
+                                    <?php echo (int)$curso["ciclo_lectivo"]; ?>
                                 </option>
 
                             <?php endwhile; ?>
@@ -500,10 +520,61 @@ if ($rolActual === "Administrador") {
 
                 </div>
 
+                <!-- Controles del reporte individual -->
+                <div id="bloqueAlumnoIndividual" style="display:<?php echo $tipo === 'alumno_individual' ? 'block' : 'none'; ?>; padding:16px; border-radius:var(--radius-sm); background:var(--surface-alt); border:1px solid var(--border); margin-bottom:16px;">
+                    <div class="form-grid" style="margin-bottom:12px;">
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label for="buscarAlumnoSelect">Buscar alumno rápido (apellido, nombre o DNI)</label>
+                            <input type="text" id="buscarAlumnoSelect" placeholder="Ej: Romero, Díaz o 45123456..." autocomplete="off">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label for="selectAlumnoIndividual">Alumno concreto *</label>
+                            <select name="alumno_id" id="selectAlumnoIndividual">
+                                <option value="0">Seleccionar alumno...</option>
+                                <?php foreach ($listaAlumnosReporte as $alOpt):
+                                    $cursoLabelOpt = $alOpt['anio'] !== null
+                                        ? ((int)$alOpt['anio'] . '° ' . (int)$alOpt['division'] . 'ª')
+                                        : 'Sin curso';
+                                    $labelOpt = $alOpt['apellido'] . ', ' . $alOpt['nombre'] . ' — DNI ' . $alOpt['dni'] . ' (' . $cursoLabelOpt . ')';
+                                    $searchOpt = mb_strtolower($alOpt['apellido'] . ' ' . $alOpt['nombre'] . ' ' . $alOpt['dni'] . ' ' . $cursoLabelOpt, 'UTF-8');
+                                ?>
+                                    <option value="<?php echo (int)$alOpt['alumno_id']; ?>"
+                                            data-curso-id="<?php echo (int)($alOpt['curso_id'] ?? 0); ?>"
+                                            data-search="<?php echo htmlspecialchars($searchOpt, ENT_QUOTES, 'UTF-8'); ?>"
+                                            <?php echo $alumno_id === (int)$alOpt['alumno_id'] ? 'selected' : ''; ?>>
+                                        <?php echo htmlspecialchars($labelOpt, ENT_QUOTES, 'UTF-8'); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-grid" style="margin-bottom:0;">
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label for="fechaDesdeDir">Desde</label>
+                            <input type="date" id="fechaDesdeDir" name="fecha_desde" value="<?php echo htmlspecialchars($fecha_desde, ENT_QUOTES, 'UTF-8'); ?>" min="<?php echo htmlspecialchars(fechaMinEscolar(), ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars(fechaHoy(), ENT_QUOTES, 'UTF-8'); ?>">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label for="fechaHastaDir">Hasta</label>
+                            <input type="date" id="fechaHastaDir" name="fecha_hasta" value="<?php echo htmlspecialchars($fecha_hasta, ENT_QUOTES, 'UTF-8'); ?>" min="<?php echo htmlspecialchars(fechaMinEscolar(), ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars(fechaHoy(), ENT_QUOTES, 'UTF-8'); ?>">
+                        </div>
+                    </div>
+                </div>
+
 
                 <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:6px;">
                     <button type="submit" name="generar" value="1" class="btn">Generar Reporte</button>
-                    <a href="?tipo=<?php echo urlencode($tipo); ?>&curso_id=<?php echo (int)$curso_id; ?>&export=csv" class="btn-secondary">Exportar CSV</a>
+                    <?php
+                    $csvQueryDir = http_build_query(array_filter([
+                        'tipo' => $tipo,
+                        'curso_id' => $curso_id,
+                        'alumno_id' => $tipo === 'alumno_individual' ? $alumno_id : null,
+                        'fecha_desde' => $tipo === 'alumno_individual' ? $fecha_desde : null,
+                        'fecha_hasta' => $tipo === 'alumno_individual' ? $fecha_hasta : null,
+                        'export' => 'csv',
+                    ], static fn($v) => $v !== null));
+                    ?>
+                    <a href="?<?php echo htmlspecialchars($csvQueryDir, ENT_QUOTES, 'UTF-8'); ?>" class="btn-secondary">Exportar CSV</a>
                 </div>
 
             </form>
@@ -511,7 +582,16 @@ if ($rolActual === "Administrador") {
         </div>
 
 
-        <?php if ($resultado): ?>
+        <?php if ($tipo === "alumno_individual" && $reporteIndividual):
+            $csvIndUrl = '?' . http_build_query([
+                'tipo' => 'alumno_individual',
+                'alumno_id' => $alumno_id,
+                'fecha_desde' => $fecha_desde,
+                'fecha_hasta' => $fecha_hasta,
+                'export' => 'csv',
+            ]);
+            renderizarReporteIndividualAlumno($reporteIndividual, $cfgInst, $csvIndUrl);
+        elseif ($resultado): ?>
 
             <div class="card">
                 <h2>Resultados del reporte</h2>
@@ -524,8 +604,6 @@ if ($rolActual === "Administrador") {
                         <tr>
 
                             <th>Alumno</th>
-
-                            <th>Legajo</th>
 
                             <?php if ($tipo === "alumnos"): ?>
 
@@ -547,6 +625,8 @@ if ($rolActual === "Administrador") {
                                 <th>Faltas acumuladas</th>
 
                             <?php endif; ?>
+
+                            <th class="hide-on-print">Ficha</th>
 
                         </tr>
 
@@ -571,19 +651,6 @@ if ($rolActual === "Administrador") {
                                         $fila["apellido"] .
                                         ", " .
                                         $fila["nombre"],
-                                        ENT_QUOTES,
-                                        "UTF-8"
-                                    );
-                                    ?>
-
-                                </td>
-
-
-                                <td>
-
-                                    <?php
-                                    echo htmlspecialchars(
-                                        $fila["legajo"],
                                         ENT_QUOTES,
                                         "UTF-8"
                                     );
@@ -682,6 +749,12 @@ if ($rolActual === "Administrador") {
 
                                 <?php endif; ?>
 
+                                <td class="hide-on-print">
+                                    <a href="?tipo=alumno_individual&alumno_id=<?php echo (int)$fila['alumno_id']; ?>&curso_id=<?php echo (int)$curso_id; ?>" class="btn-small">
+                                        Ver reporte
+                                    </a>
+                                </td>
+
                             </tr>
 
                         <?php endwhile; ?>
@@ -712,10 +785,114 @@ if ($rolActual === "Administrador") {
 
         <?php endif; ?>
 
+        <div class="card hide-on-print">
+            <h2 style="margin-bottom:14px;">Historial de reportes generados</h2>
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Tipo</th>
+                            <th>Detalle / Curso</th>
+                            <th>Generado por</th>
+                            <th>Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (count($historialReportes) > 0): ?>
+                            <?php foreach ($historialReportes as $hr):
+                                $p = json_decode((string)($hr['parametros'] ?? '{}'), true);
+                                if (!is_array($p)) $p = [];
+                                $pTipo = in_array($p['tipo'] ?? '', ['alumnos', 'inasistencias', 'tardanzas', 'alumno_individual'], true)
+                                    ? $p['tipo']
+                                    : 'alumnos';
+                                $pCurso = (int)($hr['curso_id'] ?? 0);
+                                $pAlId = (int)($p['alumno_id'] ?? 0);
+                                $pAlNom = (string)($p['alumno_nombre'] ?? '');
+                                $linkHist = '?tipo=' . urlencode($pTipo) . '&curso_id=' . $pCurso;
+                                if ($pTipo === 'alumno_individual' && $pAlId > 0) {
+                                    $linkHist .= '&alumno_id=' . $pAlId;
+                                    if (!empty($p['fecha_desde'])) $linkHist .= '&fecha_desde=' . urlencode((string)$p['fecha_desde']);
+                                    if (!empty($p['fecha_hasta'])) $linkHist .= '&fecha_hasta=' . urlencode((string)$p['fecha_hasta']);
+                                }
+                            ?>
+                                <tr>
+                                    <td><?php echo date("d/m/Y H:i", strtotime($hr["fecha_generacion"])); ?></td>
+                                    <td><strong><?php echo htmlspecialchars($hr["tipo"], ENT_QUOTES, "UTF-8"); ?></strong></td>
+                                    <td>
+                                        <?php if ($pAlNom !== ''): ?>
+                                            <strong><?php echo htmlspecialchars($pAlNom, ENT_QUOTES, "UTF-8"); ?></strong>
+                                            <?php if ($hr["anio"] !== null): ?>
+                                                <small>(<?php echo (int)$hr["anio"] . "° " . (int)$hr["division"] . "ª"; ?>)</small>
+                                            <?php endif; ?>
+                                        <?php elseif ($hr["anio"] !== null): ?>
+                                            <?php echo (int)$hr["anio"] . "° " . (int)$hr["division"] . "ª — " . htmlspecialchars($hr["especialidad"] ?? "", ENT_QUOTES, "UTF-8"); ?>
+                                        <?php else: ?>
+                                            Todos los cursos
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <?php echo htmlspecialchars($hr["apellido"] . ", " . $hr["nombre"], ENT_QUOTES, "UTF-8"); ?>
+                                        <small>(<?php echo htmlspecialchars($hr["rol"], ENT_QUOTES, "UTF-8"); ?>)</small>
+                                    </td>
+                                    <td>
+                                        <a href="<?php echo htmlspecialchars($linkHist, ENT_QUOTES, "UTF-8"); ?>" class="btn-small">Consultar</a>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php else: ?>
+                            <tr>
+                                <td colspan="5" style="text-align:center;">Todavía no hay reportes registrados en el historial.</td>
+                            </tr>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
 
     </div>
 
 </div>
+
+<script>
+(function () {
+    var selTipo = document.getElementById('tipoReporteDir');
+    var bloqueInd = document.getElementById('bloqueAlumnoIndividual');
+    var selAlumno = document.getElementById('selectAlumnoIndividual');
+    var selCurso = document.getElementById('cursoReporteDir');
+    var inpBuscar = document.getElementById('buscarAlumnoSelect');
+
+    function sincronizarTipo() {
+        var esInd = selTipo && selTipo.value === 'alumno_individual';
+        if (bloqueInd) bloqueInd.style.display = esInd ? 'block' : 'none';
+        if (selAlumno) selAlumno.required = esInd;
+    }
+
+    function filtrarOpcionesAlumno() {
+        if (!selAlumno) return;
+        var q = inpBuscar ? inpBuscar.value.trim().toLowerCase() : '';
+        var cid = selCurso ? parseInt(selCurso.value, 10) || 0 : 0;
+        Array.from(selAlumno.options).forEach(function (opt) {
+            if (opt.value === '0') {
+                opt.hidden = false;
+                return;
+            }
+            var optCurso = parseInt(opt.getAttribute('data-curso-id') || '0', 10);
+            var optSearch = opt.getAttribute('data-search') || '';
+            var matchCurso = (cid === 0 || optCurso === cid);
+            var matchTxt = (q === '' || optSearch.indexOf(q) !== -1);
+            opt.hidden = !(matchCurso && matchTxt);
+        });
+    }
+
+    if (selTipo) selTipo.addEventListener('change', sincronizarTipo);
+    if (selCurso) selCurso.addEventListener('change', filtrarOpcionesAlumno);
+    if (inpBuscar) inpBuscar.addEventListener('input', filtrarOpcionesAlumno);
+    sincronizarTipo();
+    filtrarOpcionesAlumno();
+})();
+</script>
 
 </body>
 

@@ -6,8 +6,8 @@
 
 .page-header h1 {
     font-size: 24px;
-    font-weight: 700;
-    color: #111;
+    font-weight: 800;
+    color: var(--text);
 }
 
 .page-header p {
@@ -51,10 +51,12 @@
 .form-group input {
     margin-bottom: 0;
     padding: 10px 12px;
-    border: 1px solid #ccc;
-    border-radius: 6px;
+    border: 1.5px solid var(--input-border);
+    border-radius: var(--radius-sm);
     font-size: 14px;
     font-family: inherit;
+    background: var(--input-bg);
+    color: var(--text);
 }
 
 .search-group {
@@ -128,7 +130,7 @@
 
 /* Tarjeta del curso (Interactivas) */
 .course-card {
-    background: var(--white);
+    background: var(--surface);
     border-radius: 12px;
     padding: 20px;
     display: flex;
@@ -137,24 +139,24 @@
     min-height: 180px;
     text-decoration: none;
     color: inherit;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
-    border: 1px solid transparent;
+    box-shadow: var(--shadow-sm);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    border: 1px solid var(--border);
 }
 
 .course-card:hover {
     transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-    border-color: rgba(0, 103, 184, 0.2);
+    box-shadow: var(--shadow);
+    border-color: var(--primary);
 }
 
 .course-badge {
     align-self: flex-start;
     font-size: 12px;
-    font-weight: 600;
-    color: var(--primary);
-    background: rgba(0, 103, 184, 0.08);
-    padding: 4px 8px;
+    font-weight: 700;
+    color: var(--info-text);
+    background: var(--info-bg);
+    padding: 4px 10px;
     border-radius: 6px;
     margin-bottom: 12px;
 }
@@ -162,20 +164,20 @@
 .course-info h3 {
     font-size: 16px;
     font-weight: 700;
-    color: #111;
+    color: var(--text);
     margin-bottom: 4px;
 }
 
 .course-spec {
     font-size: 13px;
-    color: var(--gray-dark);
+    color: var(--muted);
     margin-bottom: 8px;
 }
 
 .course-room {
     font-size: 12px;
     font-weight: 600;
-    color: var(--navy-sidebar);
+    color: var(--text-secondary);
 }
 
 .card-action-indicator {
@@ -185,37 +187,38 @@
     gap: 4px;
     margin-top: 16px;
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 700;
     color: var(--primary);
-    border-top: 1px solid var(--gray-light);
+    border-top: 1px solid var(--border);
     padding-top: 12px;
 }
 
 /* Tarjeta estática (Para listado general "Todos") */
 .course-card-static {
-    background: var(--white);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 12px;
     padding: 20px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--shadow-sm);
 }
 
 .course-card-static h3 {
     font-size: 16px;
     font-weight: 700;
-    color: #111;
+    color: var(--text);
     margin-bottom: 4px;
 }
 
 .schedules-list {
     margin-top: 16px;
-    border-top: 1px solid var(--gray-light);
+    border-top: 1px solid var(--border);
     padding-top: 12px;
 }
 
 .schedules-list strong {
     display: block;
     font-size: 12px;
-    color: var(--gray-dark);
+    color: var(--muted);
     margin-bottom: 8px;
 }
 
@@ -231,8 +234,9 @@
     align-items: center;
     justify-content: space-between;
     padding: 8px 12px;
-    background: var(--gray-light);
-    color: #333;
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    color: var(--text);
     text-decoration: none;
     font-size: 12px;
     font-weight: 600;
@@ -242,16 +246,17 @@
 
 .schedule-link-item:hover {
     background: var(--primary);
-    color: var(--white);
+    color: var(--on-accent);
+    border-color: var(--primary);
 }
 
 /* Empty State */
 .empty-state {
     text-align: center;
     padding: 40px 20px;
-    color: var(--gray-dark);
+    color: var(--muted);
     font-size: 14px;
-    background: var(--white);
+    background: var(--surface);
     border-radius: 12px;
-    border: 1px dashed #ccc;
+    border: 1.5px dashed var(--border);
 }

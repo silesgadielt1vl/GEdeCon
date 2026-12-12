@@ -2,10 +2,15 @@
 require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/asistencia_helper.php");
+require_once("../preceptor/horarios_helper.php");
+require_once("../includes/permisos_helper.php");
 
 protegerRol(["Profesor"]);
+requerirPermiso($conn, 'consultar_asistencia');
 
 $profesor_id = (int)$_SESSION['usuario_id'];
+$cfgInst = obtenerConfigInstitucional($conn);
+$pctMinAsist = (int)$cfgInst['porcentaje_asistencia_minimo'];
 $materias = obtenerMateriasDeProfesor($conn, $profesor_id);
 $materiasPorId = [];
 foreach ($materias as $m) {
@@ -51,17 +56,16 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv' && $cm_id > 0 && isset($
     header('Content-Disposition: attachment; filename="' . $fname . '"');
     echo "\xEF\xBB\xBF";
     $out = fopen('php://output', 'w');
-    fputcsv($out, ['Legajo', 'Alumno', 'Clases registradas', 'Faltas injustificadas', 'Justificadas', '% Asistencia', 'Condición'], ';');
+    fputcsv($out, ['Alumno', 'Clases registradas', 'Faltas injustificadas', 'Justificadas', '% Asistencia', 'Condición'], ';');
     foreach ($resumenAlumnos as $r) {
         $pct = (int)$r['total_clases'] > 0 ? round(((int)$r['efectivas'] / (int)$r['total_clases']) * 100, 1) : 100.0;
         fputcsv($out, [
-            $r['legajo'],
             $r['apellido'] . ', ' . $r['nombre'],
             (int)$r['total_clases'],
             number_format((float)$r['faltas_injust'], 2, ',', ''),
             (int)$r['justificadas'],
             number_format($pct, 1, ',', '') . '%',
-            $pct >= 75 ? 'En condiciones' : 'Debajo del 75%'
+            $pct >= $pctMinAsist ? 'En condiciones' : "Debajo del {$pctMinAsist}%"
         ], ';');
     }
     fclose($out);
@@ -75,7 +79,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv' && $cm_id > 0 && isset($
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Consultar Asistencia - Profesor - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130b">
+    <link rel="stylesheet" href="../css/style.css?v=20261211c">
 </head>
 <body>
 <div class="container">
@@ -84,7 +88,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv' && $cm_id > 0 && isset($
     <div class="main">
         <div class="page-header">
             <h1>Consultar Asistencia de Mis Cursos</h1>
-            <p>Seguimiento de asistencias, faltas injustificadas y cumplimiento del 75% en tus materias asignadas.</p>
+            <p>Seguimiento de asistencias, faltas injustificadas y cumplimiento del <?php echo $pctMinAsist; ?>% en tus materias asignadas.</p>
         </div>
 
         <div class="filter-box">
@@ -104,7 +108,19 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv' && $cm_id > 0 && isset($
 
         <div class="card">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-                <h2 style="margin:0;">Resumen por alumno</h2>
+                <div>
+                    <h2 style="margin:0;">Resumen por alumno</h2>
+                    <?php if ($cm_id > 0 && isset($materiasPorId[$cm_id])):
+                        $mSel = $materiasPorId[$cm_id];
+                        $detTurnoC = obtenerDetalleTurno($mSel['turno'] ?? null);
+                    ?>
+                        <div style="font-size:13px; color:#64748b; margin-top:4px;">
+                            <strong>Aula:</strong> <?php echo htmlspecialchars($mSel['aula'] ?: 'Sin asignar', ENT_QUOTES, 'UTF-8'); ?>
+                            &nbsp;|&nbsp;
+                            <strong>Turno:</strong> <?php echo htmlspecialchars($detTurnoC['nombre'] . ' (' . $detTurnoC['rango'] . ')', ENT_QUOTES, 'UTF-8'); ?>
+                        </div>
+                    <?php endif; ?>
+                </div>
                 <?php if ($cm_id > 0 && count($resumenAlumnos) > 0): ?>
                     <a href="?curso_materia_id=<?php echo $cm_id; ?>&export=csv" class="btn-secondary" style="padding:8px 14px; font-size:0.84rem;">Exportar CSV</a>
                 <?php endif; ?>
@@ -116,7 +132,6 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv' && $cm_id > 0 && isset($
                     <table>
                         <thead>
                             <tr>
-                                <th>Legajo</th>
                                 <th>Alumno</th>
                                 <th>Clases registradas</th>
                                 <th>Faltas injustificadas</th>
@@ -130,15 +145,14 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv' && $cm_id > 0 && isset($
                                 $pct = (int)$r['total_clases'] > 0 ? round(((int)$r['efectivas'] / (int)$r['total_clases']) * 100, 1) : 100.0;
                             ?>
                                 <tr>
-                                    <td><?php echo htmlspecialchars($r['legajo'], ENT_QUOTES, 'UTF-8'); ?></td>
                                     <td><strong><?php echo htmlspecialchars($r['apellido'] . ', ' . $r['nombre'], ENT_QUOTES, 'UTF-8'); ?></strong></td>
                                     <td><?php echo (int)$r['total_clases']; ?></td>
                                     <td><?php echo number_format((float)$r['faltas_injust'], 2); ?></td>
                                     <td><?php echo (int)$r['justificadas']; ?></td>
                                     <td><strong><?php echo number_format($pct, 1); ?>%</strong></td>
                                     <td>
-                                        <span class="<?php echo $pct >= 75 ? 'badge-ok' : 'badge-risk'; ?>">
-                                            <?php echo $pct >= 75 ? 'En condiciones' : 'Debajo del 75%'; ?>
+                                        <span class="<?php echo $pct >= $pctMinAsist ? 'badge-ok' : 'badge-risk'; ?>">
+                                            <?php echo $pct >= $pctMinAsist ? 'En condiciones' : "Debajo del {$pctMinAsist}%"; ?>
                                         </span>
                                     </td>
                                 </tr>

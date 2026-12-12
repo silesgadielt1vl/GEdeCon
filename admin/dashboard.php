@@ -1,8 +1,10 @@
 <?php
 require_once("../auth.php");
 require_once("../conexion.php");
+require_once("../includes/config_institucional_helper.php");
 
 protegerRol(["Administrador"]);
+$cfgInst = obtenerConfigInstitucional($conn);
 
 function contarAdmin($conn, $sql)
 {
@@ -54,7 +56,7 @@ while ($rRiesgo && ($row = mysqli_fetch_assoc($rRiesgo))) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Panel Administrador - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130b">
+    <link rel="stylesheet" href="../css/style.css?v=20261211c">
     <link rel="stylesheet" href="../css/dashboard.css">
 </head>
 <body>
@@ -64,7 +66,7 @@ while ($rRiesgo && ($row = mysqli_fetch_assoc($rRiesgo))) {
     <div class="main">
         <div class="page-header">
             <h1>Bienvenido <?php echo htmlspecialchars($_SESSION['nombre'], ENT_QUOTES, 'UTF-8'); ?></h1>
-            <p>Panel Administrador — Control integral del sistema GEdeCon.</p>
+            <p>Panel Administrador — <?php echo htmlspecialchars((string)$cfgInst['nombre_escuela'], ENT_QUOTES, 'UTF-8'); ?>.</p>
         </div>
 
         <div class="dashboard-grid">
@@ -125,10 +127,14 @@ while ($rRiesgo && ($row = mysqli_fetch_assoc($rRiesgo))) {
                     <p style="margin-bottom:0;">Ningún alumno registra faltas injustificadas acumuladas.</p>
                 <?php else: ?>
                     <div class="ged-hbar-list">
-                        <?php foreach ($enRiesgo as $al):
+                        <?php
+                        $n1Adm = (float)$cfgInst['alerta_nivel_1_faltas'];
+                        $n2Adm = (float)$cfgInst['alerta_nivel_2_faltas'];
+                        $n3Adm = max(1.0, (float)$cfgInst['alerta_nivel_3_faltas']);
+                        foreach ($enRiesgo as $al):
                             $f = (float)$al['faltas_acumuladas'];
-                            $pct = min(100, round(($f / 28) * 100));
-                            $cls = $f >= 20 ? 'danger' : ($f >= 10 ? 'warning' : '');
+                            $pct = min(100, round(($f / $n3Adm) * 100));
+                            $cls = $f >= $n2Adm ? 'danger' : ($f >= $n1Adm ? 'warning' : '');
                         ?>
                             <div class="ged-hbar-row">
                                 <span class="ged-hbar-label" title="<?php echo htmlspecialchars($al['apellido'] . ', ' . $al['nombre'], ENT_QUOTES, 'UTF-8'); ?>">
@@ -147,13 +153,15 @@ while ($rRiesgo && ($row = mysqli_fetch_assoc($rRiesgo))) {
 
         <div class="card">
             <h2>Administrador Global</h2>
-            <p>Puede gestionar cualquier tipo de usuario, cursos, promoción de alumnos, feriados, materias y horarios, reemplazos, mensajería, reportes y auditoría del sistema.</p>
+            <p>Control exclusivo para habilitar o restringir permisos de Directivos, Preceptores y Profesores, además de gestionar usuarios, cursos y divisiones, pase de año, materias y horarios, reemplazos, mensajería, reportes y auditoría del sistema.</p>
             <div class="quick-actions">
+                <a href="permisos.php" class="quick-action-btn">Permisos de Usuarios</a>
                 <a href="usuarios.php" class="quick-action-btn">Gestión de Usuarios</a>
-                <a href="../directivo/gestion_cursos.php" class="quick-action-btn">Cursos, Promoción y Feriados</a>
+                <a href="../directivo/gestion_cursos.php" class="quick-action-btn">Gestión de Cursos y Pase de Año</a>
                 <a href="../directivo/asignar_materias.php" class="quick-action-btn">Materias y Horarios</a>
                 <a href="../directivo/reemplazos.php" class="quick-action-btn">Gestionar Reemplazos</a>
                 <a href="../directivo/reportes.php" class="quick-action-btn">Reportes</a>
+                <a href="../directivo/configuracion_alertas.php" class="quick-action-btn">Alertas y Reglas</a>
                 <a href="../directivo/auditoria.php" class="btn-secondary">Ver Auditoría</a>
             </div>
         </div>

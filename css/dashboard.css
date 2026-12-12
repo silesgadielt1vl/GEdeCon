@@ -9,7 +9,7 @@
 
 .quick-action-btn {
     background: var(--primary);
-    color: var(--white);
+    color: var(--on-accent);
     padding: 11px 20px;
     border-radius: var(--radius-sm);
     text-decoration: none;
@@ -23,6 +23,7 @@
 
 .quick-action-btn:hover {
     background: var(--primary-dark);
+    color: var(--on-accent);
 }
 
 @media (max-width: 600px) {

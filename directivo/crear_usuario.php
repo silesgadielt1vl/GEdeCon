@@ -3,11 +3,14 @@
 require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/auditoria_helper.php");
+require_once("../includes/validacion_helper.php");
+require_once("../includes/permisos_helper.php");
 
 /*
  * Administradores y Directivos pueden crear usuarios.
  */
 protegerRol(["Administrador", "Directivo"]);
+requerirPermiso($conn, 'usuarios');
 
 $rolActual = $_SESSION["rol"];
 
@@ -43,6 +46,31 @@ if (isset($_POST["guardar"])) {
     ) {
 
         $mensaje = "Complete todos los campos obligatorios.";
+        $tipo_mensaje = "error";
+
+    } elseif (!esUsernameValido($username)) {
+
+        $mensaje = "El nombre de usuario debe tener entre 3 y 50 caracteres (solo letras, números, punto, guion o guion bajo, sin espacios).";
+        $tipo_mensaje = "error";
+
+    } elseif (!esPasswordNuevaValida($password)) {
+
+        $mensaje = "La contraseña debe tener al menos " . GEDEC_PASSWORD_MIN . " caracteres.";
+        $tipo_mensaje = "error";
+
+    } elseif (!esNombrePersonaValido($nombre) || !esNombrePersonaValido($apellido)) {
+
+        $mensaje = "El nombre y el apellido solo pueden contener letras y espacios (no se permiten números).";
+        $tipo_mensaje = "error";
+
+    } elseif (!esDniValido($dni)) {
+
+        $mensaje = "El DNI debe contener exactamente " . GEDEC_DNI_DIGITOS . " números (sin puntos ni letras).";
+        $tipo_mensaje = "error";
+
+    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+
+        $mensaje = "El correo electrónico no es válido.";
         $tipo_mensaje = "error";
 
     } else {
@@ -157,6 +185,13 @@ if (isset($_POST["guardar"])) {
                      * de cualquier rol permitido.
                      */
                     if (
+                        !in_array($rolSeleccionado["nombre"], ["Administrador", "Directivo", "Preceptor", "Profesor"], true)
+                    ) {
+
+                        $mensaje = "Para registrar Alumnos usá 'Alta de Alumno' y para Padres / Tutores usá 'Crear Tutor'.";
+                        $tipo_mensaje = "error";
+
+                    } elseif (
                         $rolActual === "Directivo" &&
                         $rolSeleccionado["nombre"] === "Administrador"
                     ) {
@@ -294,7 +329,7 @@ if ($rolActual === "Administrador") {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130b"
+        href="../css/style.css?v=20261211c"
     >
 
     <link
@@ -357,7 +392,13 @@ if ($rolActual === "Administrador") {
                 <input
                     type="text"
                     name="username"
+                    minlength="3"
+                    maxlength="50"
+                    pattern="[A-Za-z0-9._-]{3,50}"
+                    data-username="1"
+                    title="3 a 50 caracteres sin espacios"
                     placeholder="Usuario"
+                    value="<?php echo htmlspecialchars($_POST["username"] ?? "", ENT_QUOTES, "UTF-8"); ?>"
                     required
                 >
 
@@ -367,7 +408,10 @@ if ($rolActual === "Administrador") {
                 <input
                     type="password"
                     name="password"
-                    placeholder="Contraseña"
+                    minlength="6"
+                    maxlength="100"
+                    title="Mínimo 6 caracteres"
+                    placeholder="Mínimo 6 caracteres"
                     required
                 >
 
@@ -378,6 +422,10 @@ if ($rolActual === "Administrador") {
                     type="text"
                     name="nombre"
                     placeholder="Nombre"
+                    pattern="[^0-9]+"
+                    data-no-digits="1"
+                    title="No se permiten números en el nombre"
+                    value="<?php echo htmlspecialchars($_POST["nombre"] ?? "", ENT_QUOTES, "UTF-8"); ?>"
                     required
                 >
 
@@ -388,6 +436,10 @@ if ($rolActual === "Administrador") {
                     type="text"
                     name="apellido"
                     placeholder="Apellido"
+                    pattern="[^0-9]+"
+                    data-no-digits="1"
+                    title="No se permiten números en el apellido"
+                    value="<?php echo htmlspecialchars($_POST["apellido"] ?? "", ENT_QUOTES, "UTF-8"); ?>"
                     required
                 >
 
@@ -398,6 +450,7 @@ if ($rolActual === "Administrador") {
                     type="email"
                     name="email"
                     placeholder="Email"
+                    value="<?php echo htmlspecialchars($_POST["email"] ?? "", ENT_QUOTES, "UTF-8"); ?>"
                     required
                 >
 
@@ -407,7 +460,14 @@ if ($rolActual === "Administrador") {
                 <input
                     type="text"
                     name="dni"
-                    placeholder="DNI"
+                    placeholder="8 dígitos sin puntos"
+                    inputmode="numeric"
+                    pattern="[0-9]{8}"
+                    minlength="8"
+                    maxlength="8"
+                    data-only-digits="1"
+                    title="Ingresá exactamente 8 números sin puntos"
+                    value="<?php echo htmlspecialchars($_POST["dni"] ?? "", ENT_QUOTES, "UTF-8"); ?>"
                     required
                 >
 

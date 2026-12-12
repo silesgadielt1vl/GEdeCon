@@ -7,16 +7,19 @@
 require_once __DIR__ . '/auditoria_helper.php';
 require_once __DIR__ . '/notificaciones_helper.php';
 require_once __DIR__ . '/mail_helper.php';
+require_once __DIR__ . '/fecha_helper.php';
+require_once __DIR__ . '/config_institucional_helper.php';
 
-function calcularValorFalta(string $estado, bool $esMediaJornada = false): float
+function calcularValorFalta(string $estado, bool $esMediaJornada = false, ?array $cfg = null): float
 {
+    $c = $cfg ?? obtenerConfigInstitucional();
     switch ($estado) {
         case 'Llegada Tarde':
-            return 0.25;
+            return (float)$c['valor_falta_tarde'];
         case 'Ausente con Presente':
-            return 0.50;
+            return (float)$c['valor_falta_ausente_presente'];
         case 'Ausente':
-            return $esMediaJornada ? 0.50 : 1.00;
+            return $esMediaJornada ? (float)$c['valor_falta_media_jornada'] : (float)$c['valor_falta_ausente'];
         case 'Presente':
         default:
             return 0.00;
@@ -24,25 +27,17 @@ function calcularValorFalta(string $estado, bool $esMediaJornada = false): float
 }
 
 /**
- * Verifica si una fecha es feriado registrado en `dias_no_laborables` o fin de semana.
+ * Verifica si una fecha corresponde a un fin de semana (sábado o domingo).
  */
 function obtenerAvisoFechaNoLaborable(mysqli $conn, string $fecha): ?string
 {
-    $ts = strtotime($fecha);
-    if ($ts === false) {
+    if (!esFechaValida($fecha)) {
         return null;
     }
 
-    $stmt = @mysqli_prepare($conn, "SELECT descripcion FROM dias_no_laborables WHERE fecha = ? LIMIT 1");
-    if ($stmt) {
-        mysqli_stmt_bind_param($stmt, "s", $fecha);
-        mysqli_stmt_execute($stmt);
-        $res = mysqli_stmt_get_result($stmt);
-        $row = $res ? mysqli_fetch_assoc($res) : null;
-        mysqli_stmt_close($stmt);
-        if ($row) {
-            return "Feriado / Día no laborable: " . $row['descripcion'];
-        }
+    $ts = strtotime($fecha);
+    if ($ts === false) {
+        return null;
     }
 
     $diaSemana = (int)date('N', $ts);
@@ -53,16 +48,34 @@ function obtenerAvisoFechaNoLaborable(mysqli $conn, string $fecha): ?string
     return null;
 }
 
-function resolverEstadoPorDemora(string $estadoSolicitado, ?int $minutosTarde): string
+function resolverEstadoPorDemora(string $estadoSolicitado, ?int $minutosTarde, ?array $cfg = null): string
 {
+    $c = $cfg ?? obtenerConfigInstitucional();
+    $tolerancia = max(1, (int)$c['minutos_tolerancia_tarde']);
     if ($minutosTarde !== null && $minutosTarde > 0) {
-        return ($minutosTarde <= 15) ? 'Llegada Tarde' : 'Ausente con Presente';
+        return ($minutosTarde <= $tolerancia) ? 'Llegada Tarde' : 'Ausente con Presente';
     }
     return $estadoSolicitado;
 }
 
+function esFechaFutura(string $fecha): bool
+{
+    $fecha = trim($fecha);
+    if (!esFechaValida($fecha)) {
+        return false;
+    }
+    return $fecha > fechaHoy();
+}
+
 function esFechaEditableMesActual(string $fecha): bool
 {
+    $fecha = trim($fecha);
+    if (!esFechaValida($fecha)) {
+        return false;
+    }
+    if ($fecha > fechaHoy()) {
+        return false;
+    }
     $ts = strtotime($fecha);
     if ($ts === false) {
         return false;
@@ -223,11 +236,15 @@ function obtenerTotalFaltasInjustificadasAnio(mysqli $conn, int $alumnoId, int $
 }
 
 /**
- * Recalcula las faltas injustificadas del año y aplica bloqueo automático (>= 28)
- * o desbloqueo automático (< 28 si estaba bloqueado por faltas tras justificar con certificado).
+ * Recalcula las faltas injustificadas del año y aplica bloqueo automático (>= umbral nivel 3,
+ * si el bloqueo automático está activo) o desbloqueo automático (< umbral nivel 3 si estaba
+ * bloqueado por faltas tras justificar con certificado o subir el límite institucional).
  */
 function sincronizarBloqueoPorFaltas(mysqli $conn, int $alumnoId, int $anio): float
 {
+    $cfg = obtenerConfigInstitucional($conn);
+    $limiteBloqueo = (float)$cfg['alerta_nivel_3_faltas'];
+    $bloqueoActivo = ((int)$cfg['bloqueo_automatico_activo'] === 1);
     $totalFaltas = obtenerTotalFaltasInjustificadasAnio($conn, $alumnoId, $anio);
 
     $stmtAl = mysqli_prepare(
@@ -255,7 +272,7 @@ function sincronizarBloqueoPorFaltas(mysqli $conn, int $alumnoId, int $anio): fl
     $estadoActualCuenta = (string)($rowAl['estado_cuenta'] ?? 'activo');
     $nombreCompleto = trim($rowAl['nombre'] . ' ' . $rowAl['apellido']);
 
-    if ($totalFaltas >= 28.00 && $estadoActualCuenta === 'activo') {
+    if ($bloqueoActivo && $totalFaltas >= $limiteBloqueo && $estadoActualCuenta === 'activo') {
         $stmtLock = mysqli_prepare(
             $conn,
             "UPDATE usuarios SET estado_cuenta = 'bloqueado', activo = 0 WHERE id = ?"
@@ -267,12 +284,12 @@ function sincronizarBloqueoPorFaltas(mysqli $conn, int $alumnoId, int $anio): fl
         }
         registrarAuditoria(
             $conn,
-            'BLOQUEO_AUTOMATICO_28_FALTAS',
+            'BLOQUEO_AUTOMATICO_FALTAS',
             'usuarios',
             $uid,
-            "Cuenta bloqueada automáticamente para $nombreCompleto al alcanzar " . number_format($totalFaltas, 2) . " faltas injustificadas."
+            "Cuenta bloqueada automáticamente para $nombreCompleto al alcanzar " . number_format($totalFaltas, 2) . " faltas injustificadas (límite institucional: " . formatearNumeroFalta($limiteBloqueo) . ")."
         );
-    } elseif ($totalFaltas < 28.00 && $estadoActualCuenta === 'bloqueado') {
+    } elseif ((!$bloqueoActivo || $totalFaltas < $limiteBloqueo) && $estadoActualCuenta === 'bloqueado') {
         $stmtUnlock = mysqli_prepare(
             $conn,
             "UPDATE usuarios SET estado_cuenta = 'activo', activo = 1 WHERE id = ?"
@@ -287,7 +304,7 @@ function sincronizarBloqueoPorFaltas(mysqli $conn, int $alumnoId, int $anio): fl
             'DESBLOQUEO_POR_JUSTIFICACION',
             'usuarios',
             $uid,
-            "Cuenta desbloqueada para $nombreCompleto tras recálculo (" . number_format($totalFaltas, 2) . " faltas injustificadas)."
+            "Cuenta desbloqueada para $nombreCompleto tras recálculo (" . number_format($totalFaltas, 2) . " faltas injustificadas; límite: " . formatearNumeroFalta($limiteBloqueo) . ")."
         );
     }
 
@@ -320,22 +337,24 @@ function notificarTutoresDeAlumno(mysqli $conn, int $alumnoId, string $tipo, str
 }
 
 /**
- * Evalúa las faltas injustificadas acumuladas del alumno y genera automáticamente alertas en alertas_asistencia:
- * - Aviso por Llegada Tarde (si ocurrió llegada tarde en esta toma y no se registró hoy)
- * - 10 Faltas -> Telecomunicado
- * - 20 Faltas -> Acta formal
- * - 28 Faltas -> Límite máximo permitido + bloqueo automático de la cuenta del alumno
+ * Evalúa las faltas injustificadas acumuladas del alumno y genera automáticamente alertas en alertas_asistencia
+ * según la configuración institucional vigente (adaptable a cada escuela):
+ * - Aviso por Llegada Tarde (si está activado)
+ * - Nivel 1 (por defecto 10 Faltas -> Telecomunicado)
+ * - Nivel 2 (por defecto 20 Faltas -> Acta formal)
+ * - Nivel 3 (por defecto 28 Faltas -> Límite máximo + bloqueo preventivo opcional)
  */
 function evaluarYGenerarAlertas(mysqli $conn, int $alumnoId, string $estadoActual, string $fecha): array
 {
+    $cfg = obtenerConfigInstitucional($conn);
     $alertasCreadas = [];
     $anio = (int)date('Y', strtotime($fecha));
 
-    // 1. Recalcular faltas injustificadas y aplicar bloqueo automático a las 28 faltas
+    // 1. Recalcular faltas injustificadas y aplicar bloqueo automático según el límite institucional
     $totalFaltas = sincronizarBloqueoPorFaltas($conn, $alumnoId, $anio);
 
-    // 2. Aviso por evento de Llegada Tarde (evitando duplicar el mismo día)
-    if ($estadoActual === 'Llegada Tarde') {
+    // 2. Aviso por evento de Llegada Tarde (si está habilitado en configuración)
+    if ((int)$cfg['alerta_llegada_tarde_activa'] === 1 && $estadoActual === 'Llegada Tarde') {
         $stmtCheckLt = mysqli_prepare(
             $conn,
             "SELECT id
@@ -353,7 +372,8 @@ function evaluarYGenerarAlertas(mysqli $conn, int $alumnoId, string $estadoActua
             mysqli_stmt_close($stmtCheckLt);
 
             if (!$yaExiste) {
-                $msg = "Aviso de llegada tarde registrada el " . date('d/m/Y', strtotime($fecha)) . " (0,25 falta).";
+                $vTardeFmt = number_format((float)$cfg['valor_falta_tarde'], 2, ',', '');
+                $msg = "Aviso de llegada tarde registrada el " . date('d/m/Y', strtotime($fecha)) . " ({$vTardeFmt} falta).";
                 $stmtIns = mysqli_prepare(
                     $conn,
                     "INSERT INTO alertas_asistencia (alumno_id, faltas_acumuladas, nivel_alerta, mensaje, notificado)
@@ -370,27 +390,43 @@ function evaluarYGenerarAlertas(mysqli $conn, int $alumnoId, string $estadoActua
         }
     }
 
-    // 3. Umbrales institucionales: 10, 20 y 28 faltas
+    // 3. Umbrales institucionales configurables (Nivel 1, Nivel 2 y Nivel 3)
+    $n1 = (float)$cfg['alerta_nivel_1_faltas'];
+    $n2 = (float)$cfg['alerta_nivel_2_faltas'];
+    $n3 = (float)$cfg['alerta_nivel_3_faltas'];
+    $n1Txt = formatearNumeroFalta($n1);
+    $n2Txt = formatearNumeroFalta($n2);
+    $n3Txt = formatearNumeroFalta($n3);
+    $et1 = (string)$cfg['alerta_nivel_1_etiqueta'];
+    $et2 = (string)$cfg['alerta_nivel_2_etiqueta'];
+    $et3 = (string)$cfg['alerta_nivel_3_etiqueta'];
+    $bloqueoTxt = ((int)$cfg['bloqueo_automatico_activo'] === 1)
+        ? ' La cuenta del alumno fue bloqueada preventivamente.'
+        : '';
+
     $umbrales = [
-        10 => [
-            'nivel' => '10 Faltas',
-            'titulo' => 'Alerta: 10 inasistencias acumuladas',
-            'mensaje' => 'El alumno alcanzó las 10 inasistencias acumuladas. Corresponde envío de aviso (Telecomunicado) al tutor.'
+        [
+            'limite' => $n1,
+            'nivel' => etiquetaNivelFaltas($n1),
+            'titulo' => "Alerta ({$et1}): {$n1Txt} inasistencias acumuladas",
+            'mensaje' => "El alumno alcanzó las {$n1Txt} inasistencias acumuladas. Corresponde instancia de {$et1} con el tutor."
         ],
-        20 => [
-            'nivel' => '20 Faltas',
-            'titulo' => 'Alerta crítica: 20 inasistencias acumuladas',
-            'mensaje' => 'El alumno alcanzó las 20 inasistencias acumuladas. Corresponde labrar un acta formal con el tutor.'
+        [
+            'limite' => $n2,
+            'nivel' => etiquetaNivelFaltas($n2),
+            'titulo' => "Alerta alta ({$et2}): {$n2Txt} inasistencias acumuladas",
+            'mensaje' => "El alumno alcanzó las {$n2Txt} inasistencias acumuladas. Corresponde instancia de {$et2} con el tutor."
         ],
-        28 => [
-            'nivel' => '28 Faltas',
-            'titulo' => 'Cuenta bloqueada: límite de 28 inasistencias',
-            'mensaje' => 'El alumno alcanzó el límite máximo de 28 inasistencias permitidas. La cuenta del alumno fue bloqueada preventivamente.'
+        [
+            'limite' => $n3,
+            'nivel' => etiquetaNivelFaltas($n3),
+            'titulo' => "Alerta crítica ({$et3}): límite de {$n3Txt} inasistencias",
+            'mensaje' => "El alumno alcanzó el umbral de {$et3} ({$n3Txt} inasistencias permitidas).{$bloqueoTxt}"
         ],
     ];
 
-    foreach ($umbrales as $limite => $info) {
-        if ($totalFaltas >= $limite) {
+    foreach ($umbrales as $info) {
+        if ($totalFaltas >= $info['limite']) {
             $stmtCheck = mysqli_prepare(
                 $conn,
                 "SELECT id

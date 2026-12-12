@@ -1,17 +1,25 @@
 <?php
+
 require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/asistencia_helper.php");
 require_once("../includes/auditoria_helper.php");
 require_once("horarios_helper.php");
+require_once("../includes/permisos_helper.php");
 
 protegerRol(["Preceptor"]);
+requerirPermiso($conn, 'cursos_asistencia');
 
-$preceptor_id = (int)$_SESSION['usuario_id'];
+$preceptor_id = (int) $_SESSION['usuario_id'];
+$cfgInst = obtenerConfigInstitucional($conn);
+$tolMin = (int) $cfgInst['minutos_tolerancia_tarde'];
+$vTardeTxt = number_format((float) $cfgInst['valor_falta_tarde'], 2, ',', '');
+$vApTxt = number_format((float) $cfgInst['valor_falta_ausente_presente'], 2, ',', '');
+$vAusTxt = number_format((float) $cfgInst['valor_falta_ausente'], 2, ',', '');
 
 // Cursos autorizados para el preceptor (titular + reemplazos activos)
 $cursos_preceptor = obtenerCursosDePreceptor($conn, $preceptor_id);
-$curso_ids_autorizados = array_map(fn($c) => (int)$c['id'], $cursos_preceptor);
+$curso_ids_autorizados = array_map(fn($c) => (int) $c['id'], $cursos_preceptor);
 
 if (count($curso_ids_autorizados) === 0) {
     header("Location: cursos.php");
@@ -19,11 +27,9 @@ if (count($curso_ids_autorizados) === 0) {
 }
 
 // Obtener parámetros
-$curso_materia_id = isset($_GET['curso_materia_id']) ? (int)$_GET['curso_materia_id'] : 0;
-$materia_id_legacy = isset($_GET['materia_id']) ? (int)$_GET['materia_id'] : 0;
-$fecha = isset($_GET['fecha']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['fecha'])
-    ? $_GET['fecha']
-    : date('Y-m-d');
+$curso_materia_id = isset($_GET['curso_materia_id']) ? (int) $_GET['curso_materia_id'] : 0;
+$materia_id_legacy = isset($_GET['materia_id']) ? (int) $_GET['materia_id'] : 0;
+$fecha = normalizarFecha($_GET['fecha'] ?? null, date('Y-m-d'));
 
 $placeholders = implode(',', array_fill(0, count($curso_ids_autorizados), '?'));
 $typesCursos = str_repeat('i', count($curso_ids_autorizados));
@@ -41,7 +47,7 @@ if ($curso_materia_id <= 0) {
             mysqli_stmt_execute($stmtRes);
             $r = mysqli_stmt_get_result($stmtRes);
             if ($row = mysqli_fetch_assoc($r)) {
-                $curso_materia_id = (int)$row['id'];
+                $curso_materia_id = (int) $row['id'];
             }
             mysqli_stmt_close($stmtRes);
         }
@@ -56,7 +62,7 @@ if ($curso_materia_id <= 0) {
             mysqli_stmt_execute($stmtFirst);
             $r = mysqli_stmt_get_result($stmtFirst);
             if ($row = mysqli_fetch_assoc($r)) {
-                $curso_materia_id = (int)$row['id'];
+                $curso_materia_id = (int) $row['id'];
             }
             mysqli_stmt_close($stmtFirst);
         }
@@ -104,12 +110,12 @@ if (!$materia_info) {
     exit;
 }
 
-$curso_id = (int)$materia_info['curso_id'];
+$curso_id = (int) $materia_info['curso_id'];
 $reemplazo_id = obtenerReemplazoActivoParaCurso($conn, $preceptor_id, $curso_id);
 
 // Determinar bloque horario de esta materia para la fecha seleccionada (hora_inicio para guardar en BD)
 $horarios_materia = obtenerHorariosCursoMateria($conn, $curso_materia_id, $materia_info['aula'] ?? 'Aula 101');
-$dia_semana = (int)date('N', strtotime($fecha));
+$dia_semana = (int) date('N', strtotime($fecha));
 $bloque_actual = $horarios_materia[0];
 foreach ($horarios_materia as $h) {
     if ($h['dia'] === $dia_semana) {
@@ -117,7 +123,7 @@ foreach ($horarios_materia as $h) {
         break;
     }
 }
-$hora_catedra_inicio = (int)$bloque_actual['hora_inicio'];
+$hora_catedra_inicio = (int) $bloque_actual['hora_inicio'];
 $rango_horario_texto = obtenerRangoBloque($bloque_actual['hora_inicio'], $bloque_actual['hora_fin']);
 
 // Materias del mismo curso para cambiar fácilmente al cambiar de asignatura (en vez de cambiar por hora)
@@ -142,7 +148,8 @@ if ($stmtMC) {
     mysqli_stmt_close($stmtMC);
 }
 
-// Regla institucional: solo se puede editar el mes en curso
+// Regla institucional: solo se puede editar el mes en curso y nunca fechas futuras
+$es_fecha_futura = esFechaFutura($fecha);
 $es_mes_editable = esFechaEditableMesActual($fecha);
 $aviso_no_laborable = obtenerAvisoFechaNoLaborable($conn, $fecha);
 
@@ -155,7 +162,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_asistencia'])
         $mensaje_resultado = "Token de seguridad inválido. Volvé a intentarlo.";
         $tipo_resultado = "error";
     } elseif (!$es_mes_editable) {
-        $mensaje_resultado = "El mes seleccionado ya se encuentra cerrado. Solo se permite registrar o modificar asistencias dentro del mes en curso.";
+        $mensaje_resultado = $es_fecha_futura
+            ? "No se puede registrar asistencia en fechas futuras."
+            : "El mes seleccionado ya se encuentra cerrado. Solo se permite registrar o modificar asistencias dentro del mes en curso.";
         $tipo_resultado = "error";
     } else {
         $asistencias_post = isset($_POST['asistencia']) && is_array($_POST['asistencia']) ? $_POST['asistencia'] : [];
@@ -176,7 +185,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_asistencia'])
             mysqli_stmt_execute($stmtValAl);
             $resValAl = mysqli_stmt_get_result($stmtValAl);
             while ($rva = mysqli_fetch_assoc($resValAl)) {
-                $alumnos_validos_curso[(int)$rva['alumno_id']] = true;
+                $alumnos_validos_curso[(int) $rva['alumno_id']] = true;
             }
             mysqli_stmt_close($stmtValAl);
         }
@@ -207,23 +216,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_asistencia'])
             }
 
             foreach ($asistencias_post as $alumno_id_raw => $estado_raw) {
-                $alumno_id = (int)$alumno_id_raw;
+                $alumno_id = (int) $alumno_id_raw;
                 if ($alumno_id <= 0 || !isset($alumnos_validos_curso[$alumno_id])) {
                     continue;
                 }
 
                 $estado = in_array($estado_raw, $estados_validos, true) ? $estado_raw : 'Presente';
-                $minutos_val = isset($minutos_post[$alumno_id_raw]) && $minutos_post[$alumno_id_raw] !== ''
-                    ? max(0, (int)$minutos_post[$alumno_id_raw])
-                    : null;
-
-                // Aplicar regla de los 15 minutos si se especificaron minutos de demora
-                if ($minutos_val !== null && $minutos_val > 0 && ($estado === 'Llegada Tarde' || $estado === 'Ausente con Presente')) {
-                    $estado = resolverEstadoPorDemora($estado, $minutos_val);
+                $minutos_val = null;
+                if ($estado === 'Llegada Tarde' && isset($minutos_post[$alumno_id_raw]) && $minutos_post[$alumno_id_raw] !== '') {
+                    $minCand = (int) $minutos_post[$alumno_id_raw];
+                    $minutos_val = $minCand > 0 ? min(180, $minCand) : null;
                 }
 
-                // Calcular valor de falta: P=0.00, T=0.25, AP=0.50, A=1.00
-                $valor_falta = calcularValorFalta($estado);
+                // Aplicar regla de tolerancia de minutos si se especificaron minutos de demora en Llegada Tarde
+                if ($estado === 'Llegada Tarde' && $minutos_val !== null && $minutos_val > 0) {
+                    $estado = resolverEstadoPorDemora($estado, $minutos_val, $cfgInst);
+                }
+
+                // Calcular valor de falta según configuración institucional vigente
+                $valor_falta = calcularValorFalta($estado, false, $cfgInst);
 
                 mysqli_stmt_bind_param(
                     $stmtUpsert,
@@ -258,8 +269,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_asistencia'])
             $detalleLog = sprintf(
                 "Asistencia registrada por materia: %s (%d° %dª) - Fecha %s - %d alumno(s)%s",
                 $materia_info['materia_nombre'],
-                (int)$materia_info['anio'],
-                (int)$materia_info['division'],
+                (int) $materia_info['anio'],
+                (int) $materia_info['division'],
                 $fecha,
                 $total_guardados,
                 $reemplazo_id ? " [Reemplazo #$reemplazo_id]" : ""
@@ -325,8 +336,8 @@ if ($stmtCar) {
     mysqli_stmt_execute($stmtCar);
     $resCar = mysqli_stmt_get_result($stmtCar);
     while ($row = mysqli_fetch_assoc($resCar)) {
-        $asistencias_cargadas[(int)$row['alumno_id']] = $row['estado'];
-        $minutos_cargados[(int)$row['alumno_id']] = $row['minutos_tarde'];
+        $asistencias_cargadas[(int) $row['alumno_id']] = $row['estado'];
+        $minutos_cargados[(int) $row['alumno_id']] = $row['minutos_tarde'];
     }
     mysqli_stmt_close($stmtCar);
 }
@@ -338,7 +349,7 @@ if ($stmtCar) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Registrar Asistencia</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261130b">
+    <link rel="stylesheet" href="../css/style.css?v=20261211c">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_asistencia.css">
     <style>
@@ -386,10 +397,10 @@ if ($stmtCar) {
                 <div class="materia-info-primary">
                     <h1><?php echo htmlspecialchars($materia_info['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?></h1>
                     <p class="materia-curso">
-                        <?php echo (int)$materia_info['anio']; ?>° <?php echo (int)$materia_info['division']; ?>ª -
+                        <?php echo (int) $materia_info['anio']; ?>° <?php echo (int) $materia_info['division']; ?>ª -
                         <?php echo htmlspecialchars($materia_info['especialidad'], ENT_QUOTES, 'UTF-8'); ?>
                         <?php if ($reemplazo_id): ?>
-                            · <strong style="color:#b45309;">En cobertura de reemplazo</strong>
+                                · <strong style="color:#b45309;">En cobertura de reemplazo</strong>
                         <?php endif; ?>
                     </p>
                 </div>
@@ -400,30 +411,34 @@ if ($stmtCar) {
             </div>
 
             <div class="regla-banner">
-                <strong>Regla de asistencia por materia (15 minutos):</strong>
+                <strong>Regla de asistencia por materia (<?php echo $tolMin; ?> minutos):</strong>
                 <strong>P</strong> = Presente (0,00) ·
-                <strong>T</strong> = Llegada Tarde hasta 15 min (0,25) ·
-                <strong>AP</strong> = Ausente con Presente más de 15 min (0,50) ·
-                <strong>A</strong> = Ausente (1,00).
+                <strong>T</strong> = Llegada Tarde hasta <?php echo $tolMin; ?> min (<?php echo $vTardeTxt; ?>) ·
+                <strong>AP</strong> = Ausente con Presente más de <?php echo $tolMin; ?> min (<?php echo $vApTxt; ?>) ·
+                <strong>A</strong> = Ausente (<?php echo $vAusTxt; ?>).
                 Si ingresás los minutos de demora, el sistema aplica la regla automáticamente.
             </div>
 
             <?php if ($aviso_no_laborable !== null): ?>
-                <div class="alert-warning">
-                    <strong>Atención:</strong> <?php echo htmlspecialchars($aviso_no_laborable, ENT_QUOTES, 'UTF-8'); ?>
-                </div>
+                    <div class="alert-warning">
+                        <strong>Atención:</strong> <?php echo htmlspecialchars($aviso_no_laborable, ENT_QUOTES, 'UTF-8'); ?>
+                    </div>
             <?php endif; ?>
 
             <?php if (!$es_mes_editable): ?>
-                <div class="alert-warning">
-                    <strong>Mes cerrado (solo lectura):</strong> La fecha <?php echo date('d/m/Y', strtotime($fecha)); ?> no corresponde al mes en curso (<?php echo date('m/Y'); ?>). Los registros cerrados no pueden modificarse.
-                </div>
+                    <div class="alert-warning">
+                        <?php if ($es_fecha_futura): ?>
+                                <strong>Fecha futura (solo lectura):</strong> No se puede registrar asistencia para una fecha posterior a hoy (<?php echo date('d/m/Y'); ?>).
+                        <?php else: ?>
+                                <strong>Mes cerrado (solo lectura):</strong> La fecha <?php echo date('d/m/Y', strtotime($fecha)); ?> no corresponde al mes en curso (<?php echo date('m/Y'); ?>). Los registros cerrados no pueden modificarse.
+                        <?php endif; ?>
+                    </div>
             <?php endif; ?>
 
             <?php if (!empty($mensaje_resultado)): ?>
-                <div class="alert-box alert-<?php echo htmlspecialchars($tipo_resultado, ENT_QUOTES, 'UTF-8'); ?>">
-                    <?php echo htmlspecialchars($mensaje_resultado, ENT_QUOTES, 'UTF-8'); ?>
-                </div>
+                    <div class="alert-box alert-<?php echo htmlspecialchars($tipo_resultado, ENT_QUOTES, 'UTF-8'); ?>">
+                        <?php echo htmlspecialchars($mensaje_resultado, ENT_QUOTES, 'UTF-8'); ?>
+                    </div>
             <?php endif; ?>
 
             <!-- Panel de Controles: Cambiar Materia, Fecha y Buscador -->
@@ -433,19 +448,19 @@ if ($stmtCar) {
                         <label for="select-materia">Cambiar Materia del Curso:</label>
                         <select id="select-materia" onchange="cambiarParametros()">
                             <?php foreach ($materias_del_curso as $mc): ?>
-                                <option value="<?php echo (int)$mc['curso_materia_id']; ?>" <?php echo (int)$mc['curso_materia_id'] === $curso_materia_id ? 'selected' : ''; ?>>
-                                    <?php echo htmlspecialchars($mc['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?>
-                                </option>
+                                    <option value="<?php echo (int) $mc['curso_materia_id']; ?>" <?php echo (int) $mc['curso_materia_id'] === $curso_materia_id ? 'selected' : ''; ?>>
+                                        <?php echo htmlspecialchars($mc['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?>
+                                    </option>
                             <?php endforeach; ?>
                         </select>
                     </div>
                     <div class="control-date">
                         <label for="input-fecha">Cambiar Fecha:</label>
-                        <input type="date" id="input-fecha" value="<?php echo htmlspecialchars($fecha, ENT_QUOTES, 'UTF-8'); ?>" onchange="cambiarParametros()">
+                        <input type="date" id="input-fecha" value="<?php echo htmlspecialchars($fecha, ENT_QUOTES, 'UTF-8'); ?>" min="<?php echo htmlspecialchars(fechaMinEscolar(), ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars(fechaHoy(), ENT_QUOTES, 'UTF-8'); ?>" onchange="cambiarParametros()">
                     </div>
                     <div class="control-search">
                         <label for="alumno-search">Buscar Alumno:</label>
-                        <input type="text" id="alumno-search" placeholder="Buscar por apellido, nombre o legajo..." autocomplete="off">
+                        <input type="text" id="alumno-search" placeholder="Buscar por apellido o nombre..." autocomplete="off">
                     </div>
                 </div>
             </div>
@@ -473,16 +488,15 @@ if ($stmtCar) {
             <form id="formAsistencia" method="POST">
                 <?php echo csrfField(); ?>
                 <?php if ($es_mes_editable && count($alumnos) > 0): ?>
-                    <div style="display:flex; justify-content:flex-end; margin-bottom:12px;">
-                        <button type="button" id="btnTodosPresentes" class="btn-secondary" style="padding:8px 14px; font-size:0.84rem;">Marcar todos Presentes</button>
-                    </div>
+                        <div style="display:flex; justify-content:flex-end; margin-bottom:12px;">
+                            <button type="button" id="btnTodosPresentes" class="btn-secondary" style="padding:8px 14px; font-size:0.84rem;">Marcar todos Presentes</button>
+                        </div>
                 <?php endif; ?>
                 <div class="card list-alumnos-card">
-                    <div class="table-container">
+                    <div class="table-container asist-responsive-table">
                         <table class="alumnos-table">
                             <thead>
                                 <tr>
-                                    <th>Legajo</th>
                                     <th>Alumno</th>
                                     <th class="cell-minutos">Demora (min)</th>
                                     <th class="actions-header">Estado de Asistencia</th>
@@ -490,47 +504,51 @@ if ($stmtCar) {
                             </thead>
                             <tbody id="alumnos-list">
                                 <?php if (count($alumnos) > 0): ?>
-                                    <?php foreach ($alumnos as $al): ?>
-                                        <?php
-                                            $aid = (int)$al['alumno_id'];
-                                            $estado_cargado = $asistencias_cargadas[$aid] ?? 'Presente';
-                                            $min_cargado = $minutos_cargados[$aid] ?? '';
-                                        ?>
-                                        <tr class="alumno-row" data-search="<?php echo htmlspecialchars(strtolower($al['apellido'] . ' ' . $al['nombre'] . ' ' . $al['legajo']), ENT_QUOTES, 'UTF-8'); ?>">
-                                            <td class="cell-legajo"><?php echo htmlspecialchars($al['legajo'], ENT_QUOTES, 'UTF-8'); ?></td>
-                                            <td class="cell-nombre">
-                                                <strong><?php echo htmlspecialchars($al['apellido'] . ', ' . $al['nombre'], ENT_QUOTES, 'UTF-8'); ?></strong>
-                                            </td>
-                                            <td class="cell-minutos">
-                                                <input
-                                                    type="number"
-                                                    min="0"
-                                                    max="180"
-                                                    class="minutos-input"
-                                                    name="minutos_tarde[<?php echo $aid; ?>]"
-                                                    id="min-<?php echo $aid; ?>"
-                                                    data-alumno-id="<?php echo $aid; ?>"
-                                                    placeholder="0"
-                                                    value="<?php echo htmlspecialchars((string)$min_cargado, ENT_QUOTES, 'UTF-8'); ?>"
-                                                    <?php echo !$es_mes_editable ? 'disabled' : ''; ?>
-                                                >
-                                            </td>
-                                            <td class="cell-actions">
-                                                <input type="hidden" name="asistencia[<?php echo $aid; ?>]" id="input-<?php echo $aid; ?>" value="<?php echo htmlspecialchars($estado_cargado, ENT_QUOTES, 'UTF-8'); ?>">
+                                        <?php foreach ($alumnos as $al): ?>
+                                                <?php
 
-                                                <div class="btn-group-asistencia" data-alumno-id="<?php echo $aid; ?>">
-                                                    <button type="button" class="btn-status status-presente <?php echo $estado_cargado === 'Presente' ? 'active' : ''; ?>" data-status="Presente" title="Presente (0,00)" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>P</button>
-                                                    <button type="button" class="btn-status status-tarde <?php echo $estado_cargado === 'Llegada Tarde' ? 'active' : ''; ?>" data-status="Llegada Tarde" title="Llegada Tarde hasta 15 min (0,25)" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>T</button>
-                                                    <button type="button" class="btn-status status-ausente-p <?php echo $estado_cargado === 'Ausente con Presente' ? 'active' : ''; ?>" data-status="Ausente con Presente" title="Ausente con Presente más de 15 min (0,50)" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>AP</button>
-                                                    <button type="button" class="btn-status status-ausente <?php echo $estado_cargado === 'Ausente' ? 'active' : ''; ?>" data-status="Ausente" title="Ausente (1,00)" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>A</button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    <?php endforeach; ?>
+                                                $aid = (int) $al['alumno_id'];
+                                                $estado_cargado = $asistencias_cargadas[$aid] ?? 'Presente';
+                                                $min_cargado = $minutos_cargados[$aid] ?? '';
+                                                $puede_editar_min = $es_mes_editable && ($estado_cargado === 'Llegada Tarde');
+                                                ?>
+                                                <tr class="alumno-row" data-search="<?php echo htmlspecialchars(strtolower($al['apellido'] . ' ' . $al['nombre']), ENT_QUOTES, 'UTF-8'); ?>">
+                                                    <td class="cell-nombre">
+                                                        <strong><?php echo htmlspecialchars($al['apellido'] . ', ' . $al['nombre'], ENT_QUOTES, 'UTF-8'); ?></strong>
+                                                        <span class="asist-mobile-badge" id="badge-prec-<?php echo $aid; ?>" data-estado="<?php echo htmlspecialchars($estado_cargado, ENT_QUOTES, 'UTF-8'); ?>">
+                                                            <?php echo htmlspecialchars($estado_cargado, ENT_QUOTES, 'UTF-8'); ?>
+                                                        </span>
+                                                    </td>
+                                                    <td class="cell-minutos" data-label="Demora (min — solo Llegada Tarde)">
+                                                        <input
+                                                            type="number"
+                                                            min="1"
+                                                            max="180"
+                                                            class="minutos-input"
+                                                            name="minutos_tarde[<?php echo $aid; ?>]"
+                                                            id="min-<?php echo $aid; ?>"
+                                                            data-alumno-id="<?php echo $aid; ?>"
+                                                            placeholder="<?php echo $puede_editar_min ? 'Ej: 10' : '—'; ?>"
+                                                            value="<?php echo $estado_cargado === 'Llegada Tarde' ? htmlspecialchars((string) $min_cargado, ENT_QUOTES, 'UTF-8') : ''; ?>"
+                                                            <?php echo !$puede_editar_min ? 'disabled' : ''; ?>
+                                                        >
+                                                    </td>
+                                                    <td class="cell-actions" data-label="Estado de Asistencia (P · T · AP · A)">
+                                                        <input type="hidden" name="asistencia[<?php echo $aid; ?>]" id="input-<?php echo $aid; ?>" value="<?php echo htmlspecialchars($estado_cargado, ENT_QUOTES, 'UTF-8'); ?>">
+
+                                                        <div class="btn-group-asistencia" data-alumno-id="<?php echo $aid; ?>">
+                                                            <button type="button" class="btn-status status-presente <?php echo $estado_cargado === 'Presente' ? 'active' : ''; ?>" data-status="Presente" title="Presente (0,00)" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>P</button>
+                                                            <button type="button" class="btn-status status-tarde <?php echo $estado_cargado === 'Llegada Tarde' ? 'active' : ''; ?>" data-status="Llegada Tarde" title="Llegada Tarde hasta 15 min (0,25)" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>T</button>
+                                                            <button type="button" class="btn-status status-ausente-p <?php echo $estado_cargado === 'Ausente con Presente' ? 'active' : ''; ?>" data-status="Ausente con Presente" title="Ausente con Presente más de 15 min (0,50)" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>AP</button>
+                                                            <button type="button" class="btn-status status-ausente <?php echo $estado_cargado === 'Ausente' ? 'active' : ''; ?>" data-status="Ausente" title="Ausente (1,00)" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>A</button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                        <?php endforeach; ?>
                                 <?php else: ?>
-                                    <tr>
-                                        <td colspan="4" class="empty-table">No hay alumnos activos inscritos en este curso.</td>
-                                    </tr>
+                                        <tr>
+                                            <td colspan="3" class="empty-table">No hay alumnos activos inscritos en este curso.</td>
+                                        </tr>
                                 <?php endif; ?>
                             </tbody>
                         </table>
@@ -538,11 +556,11 @@ if ($stmtCar) {
                 </div>
 
                 <?php if (count($alumnos) > 0 && $es_mes_editable): ?>
-                    <div class="form-submit-container">
-                        <button type="button" class="btn-save-asistencia" id="btnConfirmarGuardar">
-                            Guardar Asistencia de la Materia
-                        </button>
-                    </div>
+                        <div class="form-submit-container">
+                            <button type="button" class="btn-save-asistencia" id="btnConfirmarGuardar">
+                                Guardar Asistencia de la Materia
+                            </button>
+                        </div>
                 <?php endif; ?>
             </form>
         </div>
@@ -571,10 +589,30 @@ if ($stmtCar) {
     function cambiarParametros() {
         const selectMateria = document.getElementById('select-materia');
         const inputFecha = document.getElementById('input-fecha');
+        if (!inputFecha.value || !/^\d{4}-\d{2}-\d{2}$/.test(inputFecha.value)) {
+            return;
+        }
+        if ((inputFecha.min && inputFecha.value < inputFecha.min) || (inputFecha.max && inputFecha.value > inputFecha.max)) {
+            inputFecha.reportValidity();
+            return;
+        }
         window.location.href = `tomar_asistencia.php?curso_materia_id=${selectMateria.value}&fecha=${inputFecha.value}`;
     }
 
     let formDirty = false;
+
+    const esMesEditable = <?php echo $es_mes_editable ? 'true' : 'false'; ?>;
+
+    function sincronizarMinutosAlumno(alumnoId, status) {
+        const minInput = document.getElementById(`min-${alumnoId}`);
+        if (!minInput) return;
+        const habilitar = esMesEditable && status === 'Llegada Tarde';
+        minInput.disabled = !habilitar;
+        minInput.placeholder = habilitar ? 'Ej: 10' : '—';
+        if (!habilitar) {
+            minInput.value = '';
+        }
+    }
 
     function seleccionarEstadoAlumno(alumnoId, status) {
         const group = document.querySelector(`.btn-group-asistencia[data-alumno-id="${alumnoId}"]`);
@@ -584,6 +622,12 @@ if ($stmtCar) {
         });
         const hiddenInput = document.getElementById(`input-${alumnoId}`);
         if (hiddenInput) hiddenInput.value = status;
+        const badgePrec = document.getElementById(`badge-prec-${alumnoId}`);
+        if (badgePrec) {
+            badgePrec.textContent = status;
+            badgePrec.setAttribute('data-estado', status);
+        }
+        sincronizarMinutosAlumno(alumnoId, status);
         formDirty = true;
         calcularResumen();
     }
@@ -600,25 +644,17 @@ if ($stmtCar) {
                 const alumnoId = this.parentElement.getAttribute('data-alumno-id');
                 const status = this.getAttribute('data-status');
                 seleccionarEstadoAlumno(alumnoId, status);
-
-                const minInput = document.getElementById(`min-${alumnoId}`);
-                if (minInput && (status === 'Presente' || status === 'Ausente')) {
-                    minInput.value = '';
-                }
             });
         });
 
-        // Regla automática de 15 minutos al escribir minutos de demora
+        // Sanitizar rango 1..180 en minutos de demora (la regla > 15 min se aplica al guardar)
         document.querySelectorAll('.minutos-input').forEach(inp => {
             inp.addEventListener('input', function() {
-                const alumnoId = this.getAttribute('data-alumno-id');
                 const mins = parseInt(this.value, 10);
-                if (isNaN(mins) || mins <= 0) return;
-                if (mins <= 15) {
-                    seleccionarEstadoAlumno(alumnoId, 'Llegada Tarde');
-                } else {
-                    seleccionarEstadoAlumno(alumnoId, 'Ausente con Presente');
+                if (!isNaN(mins) && mins > 180) {
+                    this.value = '180';
                 }
+                formDirty = true;
             });
         });
 

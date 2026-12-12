@@ -19,10 +19,11 @@
 
 /* Cabecera de materia */
 .materia-header-card {
-    background: var(--white);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 12px;
     padding: 20px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--shadow-sm);
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -40,7 +41,7 @@
 .materia-info-primary h1 {
     font-size: 22px;
     font-weight: 700;
-    color: #111;
+    color: var(--text);
     margin-bottom: 4px;
 }
 
@@ -127,11 +128,12 @@
 .control-date input,
 .control-search input {
     padding: 10px 12px;
-    border: 1px solid #ccc;
-    border-radius: 6px;
+    border: 1.5px solid var(--input-border);
+    border-radius: var(--radius-sm);
     font-size: 14px;
     font-family: inherit;
-    background: var(--white);
+    background: var(--input-bg);
+    color: var(--text);
     margin-bottom: 0;
 }
 
@@ -150,11 +152,12 @@
 }
 
 .resumen-card {
-    background: var(--white);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 12px;
     padding: 16px;
     text-align: center;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--shadow-sm);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -170,7 +173,7 @@
 .res-count {
     font-size: 24px;
     font-weight: 700;
-    color: #111;
+    color: var(--text);
     margin-bottom: 2px;
 }
 
@@ -198,18 +201,18 @@
 }
 
 .alumnos-table th {
-    background: var(--gray-light);
+    background: var(--th-bg);
     padding: 14px 20px;
     font-size: 13px;
     font-weight: 700;
-    color: var(--gray-dark);
+    color: var(--text-secondary);
     text-transform: uppercase;
     letter-spacing: 0.5px;
 }
 
 .alumnos-table td {
     padding: 12px 20px;
-    border-bottom: 1px solid var(--gray-light);
+    border-bottom: 1px solid var(--border);
     font-size: 14px;
     vertical-align: middle;
 }
@@ -222,7 +225,7 @@
 }
 
 .cell-nombre {
-    color: #111;
+    color: var(--text);
 }
 
 .actions-header {
@@ -238,7 +241,8 @@
 .btn-group-asistencia {
     display: inline-flex;
     gap: 8px;
-    background: var(--gray-light);
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
     padding: 4px;
     border-radius: 20px;
 }
@@ -252,7 +256,7 @@
     font-family: inherit;
     font-size: 13px;
     font-weight: 700;
-    color: var(--gray-dark);
+    color: var(--text-secondary);
     background: transparent;
     display: flex;
     align-items: center;
@@ -264,27 +268,27 @@
 /* Colores activos */
 .btn-status.status-presente.active {
     background: var(--green);
-    color: var(--white);
+    color: var(--on-accent);
 }
 
 .btn-status.status-tarde.active {
     background: var(--orange);
-    color: var(--white);
+    color: var(--on-accent);
 }
 
 .btn-status.status-ausente-p.active {
     background: var(--primary);
-    color: var(--white);
+    color: var(--on-accent);
 }
 
 .btn-status.status-ausente.active {
     background: var(--red);
-    color: var(--white);
+    color: var(--on-accent);
 }
 
 /* Estilos de botones hover para guiar al usuario */
 .btn-status:hover:not(.active) {
-    background: rgba(0, 0, 0, 0.05);
+    background: var(--row-hover);
 }
 
 .empty-table {
@@ -304,18 +308,18 @@
     display: inline-block;
     padding: 14px 28px;
     background: var(--primary);
-    color: var(--white);
+    color: var(--on-accent);
     font-size: 16px;
     font-weight: 700;
     border: none;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     cursor: pointer;
-    box-shadow: 0 4px 10px rgba(0, 103, 184, 0.2);
+    box-shadow: var(--shadow-sm);
     transition: background 0.2s ease;
 }
 
 .btn-save-asistencia:hover {
-    background: #00508f;
+    background: var(--primary-hover);
 }
 
 /* --- MODAL DE CONFIRMACIÓN --- */
@@ -325,7 +329,8 @@
     left: 0;
     right: 0;
     bottom: 0;
-    background: rgba(0, 0, 0, 0.5);
+    background: rgba(10, 16, 28, 0.6);
+    backdrop-filter: blur(2px);
     z-index: 2000;
     display: none;
     align-items: center;
@@ -338,12 +343,13 @@
 }
 
 .modal-card {
-    background: var(--white);
+    background: var(--surface);
+    border: 1.5px solid var(--border);
     border-radius: 12px;
     padding: 24px;
     max-width: 450px;
     width: 100%;
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+    box-shadow: var(--shadow-md);
     animation: scaleUp 0.2s ease;
 }
 
@@ -355,19 +361,20 @@
 .modal-card h3 {
     font-size: 18px;
     font-weight: 700;
-    color: #111;
+    color: var(--text);
     margin-bottom: 8px;
 }
 
 .modal-card p {
     font-size: 14px;
-    color: var(--gray-dark);
+    color: var(--muted);
     margin-bottom: 16px;
     line-height: 1.5;
 }
 
 .modal-summary {
-    background: var(--gray-light);
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
     border-radius: 8px;
     padding: 16px;
     display: grid;
@@ -380,7 +387,7 @@
     display: flex;
     align-items: center;
     font-size: 13px;
-    color: #444;
+    color: var(--text-secondary);
 }
 
 .sum-dot {
@@ -398,28 +405,29 @@
 
 .modal-btn {
     padding: 10px 18px;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
-    border: none;
+    border: 1.5px solid transparent;
     width: auto;
 }
 
 .btn-cancel {
-    background: #e0e0e0;
-    color: #333;
+    background: var(--surface-alt);
+    color: var(--text);
+    border-color: var(--input-border);
 }
 
 .btn-cancel:hover {
-    background: #d5d5d5;
+    background: var(--row-hover);
 }
 
 .btn-confirm {
     background: var(--primary);
-    color: var(--white);
+    color: var(--on-accent);
 }
 
 .btn-confirm:hover {
-    background: #00508f;
+    background: var(--primary-hover);
 }

@@ -271,7 +271,7 @@ foreach ($alumnos as $alumno) {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130b"
+        href="../css/style.css?v=20261211c"
     >
 
     <style>
@@ -455,9 +455,7 @@ foreach ($alumnos as $alumno) {
                                 echo htmlspecialchars(
                                     $alumno["apellido"] .
                                     ", " .
-                                    $alumno["nombre"] .
-                                    " - Legajo " .
-                                    $alumno["legajo"],
+                                    $alumno["nombre"],
                                     ENT_QUOTES,
                                     "UTF-8"
                                 );

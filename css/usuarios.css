@@ -39,8 +39,9 @@
 }
 
 .badge-alumno {
-    background: #F1F5F9;
-    color: #475569;
+    background: var(--surface-alt);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
 }
 
 html[data-theme="dark"] .badge-alumno {
@@ -49,8 +50,8 @@ html[data-theme="dark"] .badge-alumno {
 }
 
 .badge-tutor {
-    background: #EDE9FE;
-    color: #5B21B6;
+    background: #DFD7FA;
+    color: #4C1D95;
 }
 
 html[data-theme="dark"] .badge-tutor {

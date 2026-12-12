@@ -3,11 +3,15 @@
 require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/auditoria_helper.php");
+require_once("../includes/fecha_helper.php");
+require_once("../includes/validacion_helper.php");
+require_once("../includes/permisos_helper.php");
 
 /*
  * Solo Administradores y Directivos pueden dar de alta alumnos.
  */
 protegerRol(["Administrador", "Directivo"]);
+requerirPermiso($conn, 'alta_alumno');
 
 $rolActual = $_SESSION["rol"];
 $sidebar = ($rolActual === "Administrador")
@@ -74,7 +78,6 @@ if (isset($_POST["guardar"])) {
         $apellido = trim($_POST["apellido"] ?? "");
         $dni = trim($_POST["dni"] ?? "");
         $fecha_nacimiento = $_POST["fecha_nacimiento"] ?? "";
-        $legajo = trim($_POST["legajo"] ?? "");
         $curso_id = (int)($_POST["curso_id"] ?? 0);
 
 
@@ -89,12 +92,60 @@ if (isset($_POST["guardar"])) {
             $apellido === "" ||
             $dni === "" ||
             $fecha_nacimiento === "" ||
-            $legajo === "" ||
             $curso_id <= 0
         ) {
             throw new Exception(
                 "Complete todos los campos obligatorios del alumno."
             );
+        }
+
+        if (!esUsernameValido($username)) {
+            throw new Exception(
+                "El nombre de usuario del alumno debe tener entre 3 y 50 caracteres (solo letras, números, punto, guion o guion bajo, sin espacios)."
+            );
+        }
+
+        if (!esPasswordNuevaValida($password)) {
+            throw new Exception(
+                "La contraseña del alumno debe tener al menos " . GEDEC_PASSWORD_MIN . " caracteres."
+            );
+        }
+
+        if (!esNombrePersonaValido($nombre) || !esNombrePersonaValido($apellido)) {
+            throw new Exception(
+                "El nombre y el apellido del alumno solo pueden contener letras y espacios (no se permiten números)."
+            );
+        }
+
+        if (!esDniValido($dni)) {
+            throw new Exception(
+                "El DNI del alumno debe contener exactamente " . GEDEC_DNI_DIGITOS . " números (sin puntos ni letras)."
+            );
+        }
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            throw new Exception(
+                "El correo electrónico del alumno no es válido."
+            );
+        }
+
+        if (!esFechaNacimientoAlumnoValida($fecha_nacimiento)) {
+            throw new Exception(
+                "La fecha de nacimiento del alumno no es coherente con la edad escolar (debe tener entre " . GEDEC_ALUMNO_EDAD_MIN . " y " . GEDEC_ALUMNO_EDAD_MAX . " años)."
+            );
+        }
+
+        // Generar identificador interno único para columna `legajo` (sin solicitarlo en pantalla)
+        $legajo = $dni;
+        $stmtLeg = mysqli_prepare($conn, "SELECT id FROM alumnos WHERE legajo = ? LIMIT 1");
+        if ($stmtLeg) {
+            mysqli_stmt_bind_param($stmtLeg, "s", $legajo);
+            mysqli_stmt_execute($stmtLeg);
+            $rLeg = mysqli_stmt_get_result($stmtLeg);
+            if ($rLeg && mysqli_num_rows($rLeg) > 0) {
+                $legajo = "ALU-" . $dni . "-" . substr((string)time(), -4);
+            }
+            mysqli_stmt_close($stmtLeg);
         }
 
 
@@ -135,20 +186,22 @@ if (isset($_POST["guardar"])) {
 
 
         /*
-         * Comprobar que el username no esté ocupado.
+         * Comprobar que username, email y DNI del alumno no estén ocupados.
          */
         $stmtUsuario = mysqli_prepare(
             $conn,
-            "SELECT id
+            "SELECT username, email, dni
              FROM usuarios
-             WHERE username = ?
+             WHERE username = ? OR email = ? OR dni = ?
              LIMIT 1"
         );
 
         mysqli_stmt_bind_param(
             $stmtUsuario,
-            "s",
-            $username
+            "sss",
+            $username,
+            $email,
+            $dni
         );
 
         mysqli_stmt_execute($stmtUsuario);
@@ -159,11 +212,16 @@ if (isset($_POST["guardar"])) {
             $resultadoUsuario &&
             mysqli_num_rows($resultadoUsuario) > 0
         ) {
+            $dupAl = mysqli_fetch_assoc($resultadoUsuario);
             mysqli_stmt_close($stmtUsuario);
 
-            throw new Exception(
-                "El nombre de usuario ya está registrado."
-            );
+            if ($dupAl["username"] === $username) {
+                throw new Exception("El nombre de usuario del alumno ya está registrado.");
+            }
+            if ($dupAl["email"] === $email) {
+                throw new Exception("El correo electrónico del alumno ya está registrado.");
+            }
+            throw new Exception("El DNI del alumno ya está registrado.");
         }
 
         mysqli_stmt_close($stmtUsuario);
@@ -364,10 +422,7 @@ if (isset($_POST["guardar"])) {
                 $_POST["parentesco"] ?? ""
             );
 
-            $autorizado_retiro =
-                isset($_POST["autorizado_retiro"])
-                ? 1
-                : 0;
+            $autorizado_retiro = 1;
 
 
             /*
@@ -380,6 +435,8 @@ if (isset($_POST["guardar"])) {
                 $nombre_tutor === "" ||
                 $apellido_tutor === "" ||
                 $dni_tutor === "" ||
+                $telefono === "" ||
+                $direccion === "" ||
                 $parentesco === ""
             ) {
                 throw new Exception(
@@ -387,22 +444,90 @@ if (isset($_POST["guardar"])) {
                 );
             }
 
+            if (!esUsernameValido($username_tutor)) {
+                throw new Exception(
+                    "El nombre de usuario del tutor debe tener entre 3 y 50 caracteres (solo letras, números, punto, guion o guion bajo, sin espacios)."
+                );
+            }
+
+            if (!esPasswordNuevaValida($password_tutor)) {
+                throw new Exception(
+                    "La contraseña del tutor debe tener al menos " . GEDEC_PASSWORD_MIN . " caracteres."
+                );
+            }
+
+            if (!esNombrePersonaValido($nombre_tutor) || !esNombrePersonaValido($apellido_tutor)) {
+                throw new Exception(
+                    "El nombre y el apellido del tutor solo pueden contener letras y espacios (no se permiten números)."
+                );
+            }
+
+            if (!esDniValido($dni_tutor)) {
+                throw new Exception(
+                    "El DNI del tutor debe contener exactamente " . GEDEC_DNI_DIGITOS . " números (sin puntos ni letras)."
+                );
+            }
+
+            if ($dni_tutor === $dni) {
+                throw new Exception(
+                    "El DNI del tutor no puede ser igual al DNI del alumno."
+                );
+            }
+
+            if (mb_strtolower($username_tutor, 'UTF-8') === mb_strtolower($username, 'UTF-8')) {
+                throw new Exception(
+                    "El nombre de usuario del tutor debe ser distinto al del alumno."
+                );
+            }
+
+            if (mb_strtolower($email_tutor, 'UTF-8') === mb_strtolower($email, 'UTF-8')) {
+                throw new Exception(
+                    "El correo electrónico del tutor debe ser distinto al del alumno."
+                );
+            }
+
+            if (!esTelefonoValido($telefono)) {
+                throw new Exception(
+                    "El teléfono del tutor debe contener solo números (entre 8 y 15 dígitos)."
+                );
+            }
+
+            if (mb_strlen($direccion, 'UTF-8') > 200) {
+                throw new Exception(
+                    "La dirección del tutor no puede superar los 200 caracteres."
+                );
+            }
+
+            if (!esParentescoValido($parentesco)) {
+                throw new Exception(
+                    "El parentesco seleccionado para el tutor no es válido."
+                );
+            }
+
+            if (!filter_var($email_tutor, FILTER_VALIDATE_EMAIL)) {
+                throw new Exception(
+                    "El correo electrónico del tutor no es válido."
+                );
+            }
+
 
             /*
-             * Comprobar que el username del tutor no exista.
+             * Comprobar que username, email y DNI del tutor no existan.
              */
             $stmtCheckTutor = mysqli_prepare(
                 $conn,
-                "SELECT id
+                "SELECT username, email, dni
                  FROM usuarios
-                 WHERE username = ?
+                 WHERE username = ? OR email = ? OR dni = ?
                  LIMIT 1"
             );
 
             mysqli_stmt_bind_param(
                 $stmtCheckTutor,
-                "s",
-                $username_tutor
+                "sss",
+                $username_tutor,
+                $email_tutor,
+                $dni_tutor
             );
 
             mysqli_stmt_execute($stmtCheckTutor);
@@ -415,11 +540,16 @@ if (isset($_POST["guardar"])) {
                 $resultadoTutor &&
                 mysqli_num_rows($resultadoTutor) > 0
             ) {
+                $dupTut = mysqli_fetch_assoc($resultadoTutor);
                 mysqli_stmt_close($stmtCheckTutor);
 
-                throw new Exception(
-                    "El nombre de usuario del tutor ya está registrado."
-                );
+                if ($dupTut["username"] === $username_tutor) {
+                    throw new Exception("El nombre de usuario del tutor ya está registrado.");
+                }
+                if ($dupTut["email"] === $email_tutor) {
+                    throw new Exception("El correo electrónico del tutor ya está registrado.");
+                }
+                throw new Exception("El DNI del tutor ya está registrado.");
             }
 
             mysqli_stmt_close($stmtCheckTutor);
@@ -574,7 +704,7 @@ if (isset($_POST["guardar"])) {
         /*
          * Todas las operaciones fueron exitosas.
          */
-        registrarAuditoria($conn, 'ALTA_ALUMNO', 'alumnos', $alumno_id, "Alta de alumno $apellido, $nombre (legajo $legajo) en curso #$curso_id");
+        registrarAuditoria($conn, 'ALTA_ALUMNO', 'alumnos', $alumno_id, "Alta de alumno $apellido, $nombre (DNI $dni) en curso #$curso_id");
         mysqli_commit($conn);
 
         $redirectSelf = basename($_SERVER["PHP_SELF"]);
@@ -652,7 +782,7 @@ $resultado_cursos = mysqli_query(
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130b"
+        href="../css/style.css?v=20261211c"
     >
 
     <link
@@ -709,6 +839,11 @@ $resultado_cursos = mysqli_query(
                         <input
                             type="text"
                             name="username"
+                            minlength="3"
+                            maxlength="50"
+                            pattern="[A-Za-z0-9._-]{3,50}"
+                            data-username="1"
+                            title="3 a 50 caracteres: letras, números, punto, guion o guion bajo (sin espacios)"
                             required
                         >
 
@@ -722,6 +857,9 @@ $resultado_cursos = mysqli_query(
                         <input
                             type="password"
                             name="password"
+                            minlength="6"
+                            maxlength="100"
+                            title="Mínimo 6 caracteres"
                             required
                         >
 
@@ -758,6 +896,9 @@ $resultado_cursos = mysqli_query(
                         <input
                             type="text"
                             name="nombre"
+                            pattern="[^0-9]+"
+                            data-no-digits="1"
+                            title="No se permiten números en el nombre"
                             required
                         >
 
@@ -771,6 +912,9 @@ $resultado_cursos = mysqli_query(
                         <input
                             type="text"
                             name="apellido"
+                            pattern="[^0-9]+"
+                            data-no-digits="1"
+                            title="No se permiten números en el apellido"
                             required
                         >
 
@@ -788,6 +932,13 @@ $resultado_cursos = mysqli_query(
                         <input
                             type="text"
                             name="dni"
+                            placeholder="8 dígitos sin puntos"
+                            inputmode="numeric"
+                            pattern="[0-9]{8}"
+                            minlength="8"
+                            maxlength="8"
+                            data-only-digits="1"
+                            title="Ingresá exactamente 8 números sin puntos"
                             required
                         >
 
@@ -796,28 +947,17 @@ $resultado_cursos = mysqli_query(
 
                     <div class="form-group">
 
-                        <label>Fecha de Nacimiento</label>
+                        <label>Fecha de Nacimiento (edad entre <?php echo GEDEC_ALUMNO_EDAD_MIN; ?> y <?php echo GEDEC_ALUMNO_EDAD_MAX; ?> años)</label>
 
                         <input
                             type="date"
                             name="fecha_nacimiento"
+                            min="<?php echo htmlspecialchars(fechaMinNacimientoAlumno(), ENT_QUOTES, 'UTF-8'); ?>"
+                            max="<?php echo htmlspecialchars(fechaMaxNacimientoAlumno(), ENT_QUOTES, 'UTF-8'); ?>"
                             required
                         >
 
                     </div>
-
-                </div>
-
-
-                <div class="form-group">
-
-                    <label>Legajo</label>
-
-                    <input
-                        type="text"
-                        name="legajo"
-                        required
-                    >
 
                 </div>
 
@@ -910,6 +1050,11 @@ $resultado_cursos = mysqli_query(
                         <input
                             type="text"
                             name="username_tutor"
+                            minlength="3"
+                            maxlength="50"
+                            pattern="[A-Za-z0-9._-]{3,50}"
+                            data-username="1"
+                            title="3 a 50 caracteres sin espacios"
                         >
 
                     </div>
@@ -922,6 +1067,9 @@ $resultado_cursos = mysqli_query(
                         <input
                             type="password"
                             name="password_tutor"
+                            minlength="6"
+                            maxlength="100"
+                            title="Mínimo 6 caracteres"
                         >
 
                     </div>
@@ -950,6 +1098,9 @@ $resultado_cursos = mysqli_query(
                         <input
                             type="text"
                             name="nombre_tutor"
+                            pattern="[^0-9]+"
+                            data-no-digits="1"
+                            title="No se permiten números en el nombre"
                         >
 
                     </div>
@@ -962,6 +1113,9 @@ $resultado_cursos = mysqli_query(
                         <input
                             type="text"
                             name="apellido_tutor"
+                            pattern="[^0-9]+"
+                            data-no-digits="1"
+                            title="No se permiten números en el apellido"
                         >
 
                     </div>
@@ -978,6 +1132,13 @@ $resultado_cursos = mysqli_query(
                         <input
                             type="text"
                             name="dni_tutor"
+                            placeholder="8 dígitos sin puntos"
+                            inputmode="numeric"
+                            pattern="[0-9]{8}"
+                            minlength="8"
+                            maxlength="8"
+                            data-only-digits="1"
+                            title="Ingresá exactamente 8 números sin puntos"
                         >
 
                     </div>
@@ -990,6 +1151,13 @@ $resultado_cursos = mysqli_query(
                         <input
                             type="text"
                             name="telefono"
+                            placeholder="Solo números (ej: 1145678910)"
+                            inputmode="numeric"
+                            pattern="[0-9]{8,15}"
+                            minlength="8"
+                            maxlength="15"
+                            data-only-digits="1"
+                            title="Ingresá solo números (entre 8 y 15 dígitos)"
                         >
 
                     </div>
@@ -1004,58 +1172,35 @@ $resultado_cursos = mysqli_query(
                     <input
                         type="text"
                         name="direccion"
+                        maxlength="200"
                     >
 
                 </div>
 
 
-                <div class="form-grid">
+                <div class="form-group">
 
-                    <div class="form-group">
+                    <label>Parentesco</label>
 
-                        <label>Parentesco</label>
+                    <select name="parentesco">
 
-                        <select name="parentesco">
+                        <option value="Madre">
+                            Madre
+                        </option>
 
-                            <option value="Madre">
-                                Madre
-                            </option>
+                        <option value="Padre">
+                            Padre
+                        </option>
 
-                            <option value="Padre">
-                                Padre
-                            </option>
+                        <option value="Tutor Legal">
+                            Tutor Legal
+                        </option>
 
-                            <option value="Tutor Legal">
-                                Tutor Legal
-                            </option>
+                        <option value="Otro">
+                            Otro
+                        </option>
 
-                            <option value="Otro">
-                                Otro
-                            </option>
-
-                        </select>
-
-                    </div>
-
-
-                    <div
-                        class="checkbox-row"
-                        style="margin: 0; padding: 10px 0;"
-                    >
-
-                        <input
-                            type="checkbox"
-                            id="autorizado_retiro"
-                            name="autorizado_retiro"
-                            value="1"
-                            checked
-                        >
-
-                        <label for="autorizado_retiro">
-                            Autorizado para retiro
-                        </label>
-
-                    </div>
+                    </select>
 
                 </div>
 
@@ -1085,14 +1230,17 @@ document
 
         const tutorSection =
             document.getElementById("tutor_section");
+        const inputs = tutorSection.querySelectorAll("input, select");
 
         if (this.checked) {
 
             tutorSection.classList.add("visible");
+            inputs.forEach(function(el) { el.required = true; });
 
         } else {
 
             tutorSection.classList.remove("visible");
+            inputs.forEach(function(el) { el.required = false; });
 
         }
 

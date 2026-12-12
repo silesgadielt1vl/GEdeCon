@@ -1,4 +1,5 @@
 <?php
+
 /**
  * Endpoint JSON de notificaciones en tiempo real (mensajes no leídos + campanita interna).
  */
@@ -18,8 +19,9 @@ if (!isset($_SESSION['usuario_id']) && !isset($_SESSION['id'])) {
 
 require_once __DIR__ . '/../conexion.php';
 require_once __DIR__ . '/../includes/notificaciones_helper.php';
+require_once __DIR__ . '/../includes/permisos_helper.php';
 
-$usuarioId = (int)($_SESSION['usuario_id'] ?? $_SESSION['id']);
+$usuarioId = (int) ($_SESSION['usuario_id'] ?? $_SESSION['id']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'marcar_leidas') {
     marcarNotificacionesLeidas($conn, $usuarioId);
@@ -31,8 +33,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'marca
     exit;
 }
 
-$rolActual = isset($_SESSION['rol']) ? (string)$_SESSION['rol'] : null;
-$noLeidos = ($rolActual !== null && !rolTieneMensajeria($rolActual))
+$rolActual = isset($_SESSION['rol']) ? (string) $_SESSION['rol'] : null;
+$tienePermisoMensajeria = usuarioTienePermiso($conn, 'mensajeria');
+$noLeidos = (($rolActual !== null && !rolTieneMensajeria($rolActual)) || !$tienePermisoMensajeria)
     ? 0
     : contarMensajesNoLeidos($conn, $usuarioId);
 $notifNoLeidas = contarNotificacionesNoLeidas($conn, $usuarioId);

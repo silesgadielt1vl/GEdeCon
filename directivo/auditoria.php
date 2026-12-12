@@ -2,8 +2,10 @@
 
 require_once("../auth.php");
 require_once("../conexion.php");
+require_once("../includes/permisos_helper.php");
 
 protegerRol(["Administrador", "Directivo"]);
+requerirPermiso($conn, 'auditoria');
 
 $rolActual = $_SESSION["rol"];
 
@@ -137,7 +139,7 @@ $tablas = mysqli_query(
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261130b"
+        href="../css/style.css?v=20261211c"
     >
 
     <link

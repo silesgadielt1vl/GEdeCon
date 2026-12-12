@@ -16,18 +16,19 @@
 
 .form-card {
     padding: 24px;
-    background: var(--white);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 12px;
 }
 
 .form-card h2,
 .table-card h2 {
     font-size: 18px;
-    font-weight: 600;
-    color: #111;
+    font-weight: 700;
+    color: var(--text);
     margin-bottom: 20px;
     padding-bottom: 8px;
-    border-bottom: 2px solid var(--gray-light);
+    border-bottom: 2px solid var(--border);
 }
 
 .form-group {
@@ -47,24 +48,25 @@
 .form-group input {
     width: 100%;
     padding: 10px 12px;
-    border: 1px solid #ccc;
-    border-radius: 6px;
+    border: 1.5px solid var(--input-border);
+    border-radius: var(--radius-sm);
     font-size: 14px;
     font-family: inherit;
-    background: var(--white);
+    background: var(--input-bg);
+    color: var(--text);
     margin-bottom: 0;
 }
 
 .form-group select:disabled {
-    background: var(--gray-light);
-    color: #888;
+    background: var(--surface-alt);
+    color: var(--muted);
     cursor: not-allowed;
 }
 
 .help-text {
     font-size: 11px;
     font-weight: 600;
-    color: var(--gray-dark);
+    color: var(--muted);
     margin-top: 2px;
 }
 
@@ -72,18 +74,18 @@
     width: 100%;
     padding: 12px;
     background: var(--orange);
-    color: var(--white);
+    color: var(--on-accent);
     font-size: 15px;
     font-weight: 700;
     border: none;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     cursor: pointer;
-    box-shadow: 0 4px 6px rgba(242, 105, 0, 0.2);
+    box-shadow: var(--shadow-sm);
     transition: background 0.2s ease;
 }
 
 .btn-submit:hover {
-    background: #d15a00;
+    background: var(--warning-text);
 }
 
 /* Caja de alertas */
@@ -110,7 +112,8 @@
 /* Tabla de retiros */
 .table-card {
     padding: 24px;
-    background: var(--white);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 12px;
 }
 
@@ -125,18 +128,18 @@
 }
 
 .retiros-table th {
-    background: var(--gray-light);
+    background: var(--th-bg);
     padding: 12px 16px;
     font-size: 12px;
     font-weight: 700;
-    color: var(--gray-dark);
+    color: var(--text-secondary);
     text-transform: uppercase;
     letter-spacing: 0.5px;
 }
 
 .retiros-table td {
     padding: 12px 16px;
-    border-bottom: 1px solid var(--gray-light);
+    border-bottom: 1px solid var(--border);
     font-size: 14px;
     vertical-align: middle;
 }
@@ -149,7 +152,7 @@
 
 .cell-subtext {
     font-size: 11px;
-    color: var(--gray-dark);
+    color: var(--muted);
     margin-top: 2px;
 }
 
@@ -157,7 +160,7 @@
     display: inline-block;
     font-size: 10px;
     font-weight: 700;
-    color: var(--white);
+    color: var(--on-accent);
     background: var(--navy-sidebar);
     padding: 2px 6px;
     border-radius: 4px;
@@ -165,7 +168,7 @@
 }
 
 .cell-motivo {
-    color: #555;
+    color: var(--text-secondary);
     font-style: italic;
     font-size: 13px;
 }

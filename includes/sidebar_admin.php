@@ -17,8 +17,8 @@ $nombreCompleto = trim(($_SESSION['nombre'] ?? 'Administrador') . ' ' . ($_SESSI
     <div class="sidebar-links">
         <a href="../admin/dashboard.php" class="<?php echo $paginaActual === 'dashboard.php' ? 'active' : ''; ?>"><span class="nav-left"><?php echo gedeconNavIcon('home'); ?><span>Inicio</span></span></a>
         <a href="../admin/usuarios.php" class="<?php echo in_array($paginaActual, ['usuarios.php', 'crear_usuario.php', 'editar_usuario.php']) ? 'active' : ''; ?>"><span class="nav-left"><?php echo gedeconNavIcon('users'); ?><span>Usuarios</span></span></a>
-        <a href="../admin/crear_curso.php" class="<?php echo $paginaActual === 'crear_curso.php' ? 'active' : ''; ?>"><span class="nav-left"><?php echo gedeconNavIcon('book'); ?><span>Crear Curso</span></span></a>
-        <a href="../directivo/gestion_cursos.php" class="<?php echo $paginaActual === 'gestion_cursos.php' ? 'active' : ''; ?>"><span class="nav-left"><?php echo gedeconNavIcon('calendar'); ?><span>Cursos y Feriados</span></span></a>
+        <a href="../admin/permisos.php" class="<?php echo $paginaActual === 'permisos.php' ? 'active' : ''; ?>"><span class="nav-left"><?php echo gedeconNavIcon('lock'); ?><span>Permisos</span></span></a>
+        <a href="../directivo/gestion_cursos.php" class="<?php echo in_array($paginaActual, ['gestion_cursos.php', 'crear_curso.php']) ? 'active' : ''; ?>"><span class="nav-left"><?php echo gedeconNavIcon('book'); ?><span>Gestión de Cursos</span></span></a>
         <a href="../directivo/asignar_materias.php" class="<?php echo $paginaActual === 'asignar_materias.php' ? 'active' : ''; ?>"><span class="nav-left"><?php echo gedeconNavIcon('calendar'); ?><span>Materias y Horarios</span></span></a>
         <a href="../admin/alta_alumno.php" class="<?php echo $paginaActual === 'alta_alumno.php' ? 'active' : ''; ?>"><span class="nav-left"><?php echo gedeconNavIcon('user-plus'); ?><span>Alta de Alumno</span></span></a>
         <a href="../admin/crear_tutor.php" class="<?php echo $paginaActual === 'crear_tutor.php' ? 'active' : ''; ?>"><span class="nav-left"><?php echo gedeconNavIcon('shield-user'); ?><span>Crear Tutor</span></span></a>
@@ -32,6 +32,7 @@ $nombreCompleto = trim(($_SESSION['nombre'] ?? 'Administrador') . ' ' . ($_SESSI
             </span>
         </a>
         <a href="../directivo/reportes.php" class="<?php echo $paginaActual === 'reportes.php' ? 'active' : ''; ?>"><span class="nav-left"><?php echo gedeconNavIcon('chart'); ?><span>Reportes</span></span></a>
+        <a href="../directivo/configuracion_alertas.php" class="<?php echo $paginaActual === 'configuracion_alertas.php' ? 'active' : ''; ?>"><span class="nav-left"><?php echo gedeconNavIcon('settings'); ?><span>Alertas y Reglas</span></span></a>
         <a href="../directivo/auditoria.php" class="<?php echo $paginaActual === 'auditoria.php' ? 'active' : ''; ?>"><span class="nav-left"><?php echo gedeconNavIcon('clipboard'); ?><span>Auditoría</span></span></a>
         <a href="../logout.php" class="logout-link"><span class="nav-left"><?php echo gedeconNavIcon('logout'); ?><span>Cerrar Sesión</span></span></a>
     </div>
