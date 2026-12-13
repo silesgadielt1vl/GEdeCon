@@ -115,12 +115,20 @@
       document.body.appendChild(overlay);
 
       const btn = topbar.querySelector('.mobile-menu-btn');
-      const toggle = () => {
-        sidebar.classList.toggle('open');
-        overlay.classList.toggle('active');
+      const setOpen = (open) => {
+        sidebar.classList.toggle('open', open);
+        overlay.classList.toggle('active', open);
+        document.body.classList.toggle('ged-menu-open', open);
       };
+      const toggle = () => setOpen(!sidebar.classList.contains('open'));
       btn.addEventListener('click', toggle);
-      overlay.addEventListener('click', toggle);
+      overlay.addEventListener('click', () => setOpen(false));
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && sidebar.classList.contains('open')) setOpen(false);
+      });
+      sidebar.querySelectorAll('a').forEach((link) => {
+        link.addEventListener('click', () => setOpen(false));
+      });
     }
 
     const badges = document.querySelectorAll('[data-unread-messages-badge]');

@@ -107,7 +107,8 @@ if (isset($_GET["ok"]) && $_GET["ok"] === "1") {
     $tipo_mensaje = "success";
 }
 
-// Obtener conversaciones del tutor (CORREGIDO: LEFT JOIN en mensaje_lecturas para contar no leídos correctamente)
+// Obtener conversaciones del tutor (excluyendo mensajes eliminados solo para este usuario)
+asegurarTablaMensajesEliminados($conn);
 $sql = "
     SELECT
         c.id,
@@ -119,6 +120,10 @@ $sql = "
             SELECT m.contenido
             FROM mensajes m
             WHERE m.conversacion_id = c.id
+              AND NOT EXISTS (
+                  SELECT 1 FROM mensaje_eliminados_usuario meu
+                  WHERE meu.mensaje_id = m.id AND meu.usuario_id = ?
+              )
             ORDER BY m.fecha_envio DESC, m.id DESC
             LIMIT 1
         ) AS ultimo_mensaje,
@@ -126,6 +131,10 @@ $sql = "
             SELECT m.fecha_envio
             FROM mensajes m
             WHERE m.conversacion_id = c.id
+              AND NOT EXISTS (
+                  SELECT 1 FROM mensaje_eliminados_usuario meu
+                  WHERE meu.mensaje_id = m.id AND meu.usuario_id = ?
+              )
             ORDER BY m.fecha_envio DESC, m.id DESC
             LIMIT 1
         ) AS fecha_ultimo_mensaje,
@@ -138,6 +147,10 @@ $sql = "
             WHERE m.conversacion_id = c.id
               AND m.remitente_id <> ?
               AND ml.id IS NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM mensaje_eliminados_usuario meu
+                  WHERE meu.mensaje_id = m.id AND meu.usuario_id = ?
+              )
         ) AS mensajes_no_leidos
     FROM conversaciones c
     INNER JOIN conversacion_participantes cp
@@ -150,7 +163,7 @@ $listaConvsTutor = [];
 $totalNoLeidosTutor = 0;
 $stmt = mysqli_prepare($conn, $sql);
 if ($stmt) {
-    mysqli_stmt_bind_param($stmt, "iii", $usuario_id, $usuario_id, $usuario_id);
+    mysqli_stmt_bind_param($stmt, "iiiiii", $usuario_id, $usuario_id, $usuario_id, $usuario_id, $usuario_id, $usuario_id);
     mysqli_stmt_execute($stmt);
     $resultado = mysqli_stmt_get_result($stmt);
     while ($resultado && ($rowT = mysqli_fetch_assoc($resultado))) {
@@ -171,7 +184,7 @@ $abrirModalTutorErr = ($tipo_mensaje === 'error');
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Mensajes - Tutor | GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261211c">
+    <link rel="stylesheet" href="../css/style.css?v=20261213d">
 </head>
 <body>
 <div class="container">

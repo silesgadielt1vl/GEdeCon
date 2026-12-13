@@ -125,7 +125,7 @@ if ($stmtUlt) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Panel del Alumno - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261211c">
+    <link rel="stylesheet" href="../css/style.css?v=20261213d">
     <style>
         .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 20px 0; }
         .stat-card { background: var(--surface); padding: 20px; border-radius: 12px; border: 1px solid var(--border); box-shadow: var(--shadow-card); }

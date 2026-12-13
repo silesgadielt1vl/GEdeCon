@@ -135,6 +135,10 @@ if (isset($_POST["guardar"])) {
             );
         }
 
+        $dtNacAlumno = new DateTime($fecha_nacimiento);
+        $edadAlumno = (int)$dtNacAlumno->diff(new DateTime('today'))->y;
+        $esMenorDeEdad = ($edadAlumno < 18);
+
         // Generar identificador interno único para columna `legajo` (sin solicitarlo en pantalla)
         $legajo = $dni;
         $stmtLeg = mysqli_prepare($conn, "SELECT id FROM alumnos WHERE legajo = ? LIMIT 1");
@@ -381,12 +385,14 @@ if (isset($_POST["guardar"])) {
          * TUTOR
          * ==========================
          *
-         * El tutor es opcional.
+         * Obligatorio automáticamente si el alumno es menor de 18 años;
+         * opcional si tiene 18 años o más.
          */
-        if (
+        $debeAgregarTutor = $esMenorDeEdad || (
             isset($_POST["agregar_tutor"]) &&
             $_POST["agregar_tutor"] == "1"
-        ) {
+        );
+        if ($debeAgregarTutor) {
 
             $username_tutor = trim(
                 $_POST["username_tutor"] ?? ""
@@ -439,6 +445,11 @@ if (isset($_POST["guardar"])) {
                 $direccion === "" ||
                 $parentesco === ""
             ) {
+                if ($esMenorDeEdad) {
+                    throw new Exception(
+                        "El alumno tiene {$edadAlumno} años (menor de 18): es obligatorio completar todos los datos del Padre / Tutor responsable."
+                    );
+                }
                 throw new Exception(
                     "Complete todos los campos obligatorios del tutor."
                 );
@@ -782,7 +793,7 @@ $resultado_cursos = mysqli_query(
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261211c"
+        href="../css/style.css?v=20261213d"
     >
 
     <link
@@ -802,7 +813,7 @@ $resultado_cursos = mysqli_query(
 
         <div class="page-header">
             <h1>Alta de Alumno</h1>
-            <p>Registrá un nuevo alumno, asignalo a su curso actual y opcionalmente vinculá un tutor.</p>
+            <p>Registrá un nuevo alumno y asignalo a su curso actual. Si es menor de 18 años, se solicitará automáticamente el registro de su tutor responsable.</p>
         </div>
 
 
@@ -947,13 +958,15 @@ $resultado_cursos = mysqli_query(
 
                     <div class="form-group">
 
-                        <label>Fecha de Nacimiento (edad entre <?php echo GEDEC_ALUMNO_EDAD_MIN; ?> y <?php echo GEDEC_ALUMNO_EDAD_MAX; ?> años)</label>
+                        <label for="fecha_nacimiento_alumno">Fecha de Nacimiento (edad entre <?php echo GEDEC_ALUMNO_EDAD_MIN; ?> y <?php echo GEDEC_ALUMNO_EDAD_MAX; ?> años)</label>
 
                         <input
                             type="date"
+                            id="fecha_nacimiento_alumno"
                             name="fecha_nacimiento"
                             min="<?php echo htmlspecialchars(fechaMinNacimientoAlumno(), ENT_QUOTES, 'UTF-8'); ?>"
                             max="<?php echo htmlspecialchars(fechaMaxNacimientoAlumno(), ENT_QUOTES, 'UTF-8'); ?>"
+                            value="<?php echo htmlspecialchars($_POST['fecha_nacimiento'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
                             required
                         >
 
@@ -1017,6 +1030,8 @@ $resultado_cursos = mysqli_query(
             </div>
 
 
+            <div id="aviso_edad_tutor" style="display:none; margin-bottom:12px;"></div>
+
             <div class="checkbox-row">
 
                 <input
@@ -1024,10 +1039,12 @@ $resultado_cursos = mysqli_query(
                     id="agregar_tutor_check"
                     name="agregar_tutor"
                     value="1"
+                    <?php echo (isset($_POST["agregar_tutor"]) && $_POST["agregar_tutor"] == "1") ? 'checked' : ''; ?>
                 >
+                <input type="hidden" id="agregar_tutor_forzado" name="agregar_tutor" value="1" disabled>
 
-                <label for="agregar_tutor_check">
-                    Agregar tutor
+                <label for="agregar_tutor_check" id="agregar_tutor_label">
+                    Agregar tutor (obligatorio si el alumno es menor de 18 años)
                 </label>
 
             </div>
@@ -1223,29 +1240,82 @@ $resultado_cursos = mysqli_query(
 
 
 <script>
+(function () {
+    const fechaNacInput = document.getElementById("fecha_nacimiento_alumno");
+    const checkTutor = document.getElementById("agregar_tutor_check");
+    const hiddenTutor = document.getElementById("agregar_tutor_forzado");
+    const labelTutor = document.getElementById("agregar_tutor_label");
+    const avisoEdad = document.getElementById("aviso_edad_tutor");
+    const tutorSection = document.getElementById("tutor_section");
 
-document
-    .getElementById("agregar_tutor_check")
-    .addEventListener("change", function() {
+    function calcularEdad(fechaStr) {
+        if (!fechaStr || !/^\d{4}-\d{2}-\d{2}$/.test(fechaStr)) return null;
+        const partes = fechaStr.split("-").map(Number);
+        const hoy = new Date();
+        let edad = hoy.getFullYear() - partes[0];
+        const m = (hoy.getMonth() + 1) - partes[1];
+        if (m < 0 || (m === 0 && hoy.getDate() < partes[2])) {
+            edad--;
+        }
+        return edad;
+    }
 
-        const tutorSection =
-            document.getElementById("tutor_section");
+    function aplicarVisibilidadTutor(mostrar) {
         const inputs = tutorSection.querySelectorAll("input, select");
-
-        if (this.checked) {
-
+        if (mostrar) {
             tutorSection.classList.add("visible");
-            inputs.forEach(function(el) { el.required = true; });
-
+            inputs.forEach(function (el) { el.required = true; });
         } else {
-
             tutorSection.classList.remove("visible");
-            inputs.forEach(function(el) { el.required = false; });
+            inputs.forEach(function (el) { el.required = false; });
+        }
+    }
 
+    function evaluarEdadAlumno() {
+        const edad = calcularEdad(fechaNacInput ? fechaNacInput.value : "");
+        if (edad === null || isNaN(edad)) {
+            avisoEdad.style.display = "none";
+            checkTutor.disabled = false;
+            hiddenTutor.disabled = true;
+            labelTutor.textContent = "Agregar tutor (obligatorio si el alumno es menor de 18 años)";
+            aplicarVisibilidadTutor(checkTutor.checked);
+            return;
         }
 
-    });
+        if (edad < 18) {
+            checkTutor.checked = true;
+            checkTutor.disabled = true;
+            hiddenTutor.disabled = false;
+            labelTutor.textContent = "Agregar tutor (obligatorio: alumno menor de 18 años)";
+            avisoEdad.className = "alert-info";
+            avisoEdad.textContent = "Alumno menor de 18 años (" + edad + " años): es obligatorio registrar un Padre / Tutor responsable.";
+            avisoEdad.style.display = "block";
+            aplicarVisibilidadTutor(true);
+        } else {
+            checkTutor.disabled = false;
+            hiddenTutor.disabled = true;
+            labelTutor.textContent = "Agregar tutor (opcional para alumnos mayores de 18 años)";
+            avisoEdad.className = "alert-info";
+            avisoEdad.textContent = "Alumno mayor de 18 años (" + edad + " años): podés darlo de alta con o sin tutor.";
+            avisoEdad.style.display = "block";
+            aplicarVisibilidadTutor(checkTutor.checked);
+        }
+    }
 
+    if (checkTutor) {
+        checkTutor.addEventListener("change", function () {
+            aplicarVisibilidadTutor(this.checked);
+        });
+    }
+
+    if (fechaNacInput) {
+        fechaNacInput.addEventListener("change", evaluarEdadAlumno);
+        fechaNacInput.addEventListener("input", evaluarEdadAlumno);
+    }
+
+    document.addEventListener("DOMContentLoaded", evaluarEdadAlumno);
+    evaluarEdadAlumno();
+})();
 </script>
 
 </body>

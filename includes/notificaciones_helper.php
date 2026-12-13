@@ -28,6 +28,8 @@ function contarMensajesNoLeidos($conn = null, ?int $usuarioId = null): int
         return 0;
     }
 
+    asegurarTablaMensajesEliminados($conn);
+
     $stmt = @mysqli_prepare(
         $conn,
         "SELECT COUNT(*) AS total
@@ -39,14 +41,20 @@ function contarMensajesNoLeidos($conn = null, ?int $usuarioId = null): int
              ON ml.mensaje_id = m.id
             AND ml.usuario_id = ?
          WHERE m.remitente_id <> ?
-           AND ml.id IS NULL"
+           AND ml.id IS NULL
+           AND NOT EXISTS (
+               SELECT 1
+               FROM mensaje_eliminados_usuario meu
+               WHERE meu.mensaje_id = m.id
+                 AND meu.usuario_id = ?
+           )"
     );
 
     if (!$stmt) {
         return 0;
     }
 
-    mysqli_stmt_bind_param($stmt, "iii", $usuarioId, $usuarioId, $usuarioId);
+    mysqli_stmt_bind_param($stmt, "iiii", $usuarioId, $usuarioId, $usuarioId, $usuarioId);
     mysqli_stmt_execute($stmt);
     $res = mysqli_stmt_get_result($stmt);
     $row = $res ? mysqli_fetch_assoc($res) : null;

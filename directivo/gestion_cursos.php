@@ -5,14 +5,16 @@ require_once("../includes/auditoria_helper.php");
 require_once("../includes/notificaciones_helper.php");
 require_once("../includes/fecha_helper.php");
 require_once("../includes/validacion_helper.php");
+require_once("../preceptor/horarios_helper.php");
 require_once("../includes/permisos_helper.php");
 
 protegerRol(["Administrador", "Directivo"]);
 requerirPermiso($conn, 'gestion_cursos');
+asegurarColumnaTurnoCursos($conn);
 
 $rolActual = $_SESSION['rol'];
 $usuario_id = (int)$_SESSION['usuario_id'];
-$turnosValidos = ['Mañana', 'Tarde', 'Vespertino', 'Doble Jornada'];
+$turnosValidos = ['Mañana', 'Tarde', 'Vespertino', 'Mañana y Tarde', 'Tarde y Noche'];
 
 $mensaje = "";
 $tipo_mensaje = "";
@@ -276,7 +278,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cambiar_estado_curso'
     }
 }
 
-// 3. PASE DE AÑO ALUMNO POR ALUMNO (Promover / Repite / Egresado)
+// 3. PASE DE AÑO ALUMNO POR ALUMNO (Promover al año consecutivo siguiente / Egresado — sin repitencia por reglamento)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aplicar_pase_anio'])) {
     $curso_origen = (int)($_POST['curso_origen_id'] ?? 0);
     $curso_destino = (int)($_POST['curso_destino_id'] ?? 0);
@@ -289,66 +291,86 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aplicar_pase_anio']))
         $mensaje = "No se seleccionaron alumnos para procesar.";
         $tipo_mensaje = "error";
     } else {
-        // Cargar alumnos activos válidos del curso origen (anti-IDOR)
-        $alumnosValidos = [];
-        $stmtAl = mysqli_prepare(
-            $conn,
-            "SELECT ac.alumno_id
-             FROM alumno_curso ac
-             INNER JOIN alumnos a ON a.id = ac.alumno_id
-             WHERE ac.curso_id = ? AND ac.es_actual = 1 AND a.estado = 'Activo'"
-        );
-        mysqli_stmt_bind_param($stmtAl, "i", $curso_origen);
-        mysqli_stmt_execute($stmtAl);
-        $rAl = mysqli_stmt_get_result($stmtAl);
-        while ($rAl && ($row = mysqli_fetch_assoc($rAl))) {
-            $alumnosValidos[(int)$row['alumno_id']] = true;
-        }
-        mysqli_stmt_close($stmtAl);
-
-        $promoverIds = [];
-        $repetirIds = [];
-        $egresarIds = [];
-
-        foreach ($acciones_post as $aidRaw => $acc) {
-            $aid = (int)$aidRaw;
-            if (!isset($alumnosValidos[$aid])) {
-                continue;
-            }
-            if ($acc === 'promover') {
-                $promoverIds[] = $aid;
-            } elseif ($acc === 'egresar') {
-                $egresarIds[] = $aid;
-            } elseif ($acc === 'repetir') {
-                $repetirIds[] = $aid;
-            }
+        // Verificar curso de origen activo y su año
+        $origObj = null;
+        $stmtOrig = mysqli_prepare($conn, "SELECT id, anio, division, especialidad FROM cursos WHERE id = ? AND activo = 1 LIMIT 1");
+        if ($stmtOrig) {
+            mysqli_stmt_bind_param($stmtOrig, "i", $curso_origen);
+            mysqli_stmt_execute($stmtOrig);
+            $rOrig = mysqli_stmt_get_result($stmtOrig);
+            $origObj = $rOrig ? mysqli_fetch_assoc($rOrig) : null;
+            mysqli_stmt_close($stmtOrig);
         }
 
-        if (count($promoverIds) === 0 && count($egresarIds) === 0 && count($repetirIds) === 0) {
-            $mensaje = "No hay alumnos válidos para procesar en el curso seleccionado.";
-            $tipo_mensaje = "error";
-        } elseif (count($promoverIds) > 0 && ($curso_destino <= 0 || $curso_destino === $curso_origen)) {
-            $mensaje = "Seleccioná un curso de destino válido (distinto del curso de origen) para los alumnos marcados como Promover.";
+        if (!$origObj) {
+            $mensaje = "El curso de origen seleccionado no existe o está suspendido.";
             $tipo_mensaje = "error";
         } else {
-            // Si hay promociones, verificar que el curso destino exista y esté activo
-            $destinoOk = true;
-            if (count($promoverIds) > 0) {
-                $stmtDest = mysqli_prepare($conn, "SELECT id FROM cursos WHERE id = ? AND activo = 1 LIMIT 1");
-                mysqli_stmt_bind_param($stmtDest, "i", $curso_destino);
-                mysqli_stmt_execute($stmtDest);
-                $rD = mysqli_stmt_get_result($stmtDest);
-                $destinoOk = ($rD && mysqli_num_rows($rD) > 0);
-                mysqli_stmt_close($stmtDest);
+            // Cargar alumnos activos válidos del curso origen (anti-IDOR)
+            $alumnosValidos = [];
+            $stmtAl = mysqli_prepare(
+                $conn,
+                "SELECT ac.alumno_id
+                 FROM alumno_curso ac
+                 INNER JOIN alumnos a ON a.id = ac.alumno_id
+                 WHERE ac.curso_id = ? AND ac.es_actual = 1 AND a.estado = 'Activo'"
+            );
+            mysqli_stmt_bind_param($stmtAl, "i", $curso_origen);
+            mysqli_stmt_execute($stmtAl);
+            $rAl = mysqli_stmt_get_result($stmtAl);
+            while ($rAl && ($row = mysqli_fetch_assoc($rAl))) {
+                $alumnosValidos[(int)$row['alumno_id']] = true;
+            }
+            mysqli_stmt_close($stmtAl);
+
+            $promoverIds = [];
+            $egresarIds = [];
+
+            foreach ($acciones_post as $aidRaw => $acc) {
+                $aid = (int)$aidRaw;
+                if (!isset($alumnosValidos[$aid])) {
+                    continue;
+                }
+                if ($acc === 'promover') {
+                    $promoverIds[] = $aid;
+                } elseif ($acc === 'egresar') {
+                    $egresarIds[] = $aid;
+                }
             }
 
-            if (!$destinoOk) {
-                $mensaje = "El curso de destino seleccionado no existe o está suspendido.";
+            $anioOrigen = (int)$origObj['anio'];
+            if (count($promoverIds) === 0 && count($egresarIds) === 0) {
+                $mensaje = "No hay alumnos válidos seleccionados para promover o egresar en este curso.";
+                $tipo_mensaje = "error";
+            } elseif (count($promoverIds) > 0 && $anioOrigen >= 7) {
+                $mensaje = "Los alumnos de 7° año están en el último año y no pueden promoverse a otro curso; solo pueden marcarse como Egresados.";
+                $tipo_mensaje = "error";
+            } elseif (count($promoverIds) > 0 && ($curso_destino <= 0 || $curso_destino === $curso_origen)) {
+                $mensaje = "Seleccioná un curso de destino de " . ($anioOrigen + 1) . "° año para los alumnos marcados como Promover.";
                 $tipo_mensaje = "error";
             } else {
-                mysqli_begin_transaction($conn);
-                try {
-                    if (count($promoverIds) > 0 || count($egresarIds) > 0) {
+                // Si hay promociones, verificar que el curso destino exista, esté activo y sea del año consecutivo siguiente
+                $destObj = null;
+                if (count($promoverIds) > 0) {
+                    $stmtDest = mysqli_prepare($conn, "SELECT id, anio, division, especialidad FROM cursos WHERE id = ? AND activo = 1 LIMIT 1");
+                    if ($stmtDest) {
+                        mysqli_stmt_bind_param($stmtDest, "i", $curso_destino);
+                        mysqli_stmt_execute($stmtDest);
+                        $rD = mysqli_stmt_get_result($stmtDest);
+                        $destObj = $rD ? mysqli_fetch_assoc($rD) : null;
+                        mysqli_stmt_close($stmtDest);
+                    }
+                }
+
+                if (count($promoverIds) > 0 && !$destObj) {
+                    $mensaje = "El curso de destino seleccionado no existe o está suspendido.";
+                    $tipo_mensaje = "error";
+                } elseif (count($promoverIds) > 0 && (int)$destObj['anio'] !== ($anioOrigen + 1)) {
+                    $mensaje = "La promoción debe ser consecutiva: un curso de {$anioOrigen}° año solo puede promover a un curso de " . ($anioOrigen + 1) . "° año (no se permite saltar años ni retroceder).";
+                    $tipo_mensaje = "error";
+                } else {
+                    mysqli_begin_transaction($conn);
+                    try {
                         $stmtCloseAc = mysqli_prepare(
                             $conn,
                             "UPDATE alumno_curso SET es_actual = 0, fecha_fin = CURDATE()
@@ -383,27 +405,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aplicar_pase_anio']))
                         mysqli_stmt_close($stmtCloseAc);
                         mysqli_stmt_close($stmtInsAc);
                         mysqli_stmt_close($stmtEgr);
+
+                        $nProm = count($promoverIds);
+                        $nEgr = count($egresarIds);
+
+                        registrarAuditoria(
+                            $conn,
+                            'PASE_DE_ANIO',
+                            'alumno_curso',
+                            $nProm > 0 ? $curso_destino : $curso_origen,
+                            "Pase de año desde curso #{$curso_origen} ({$anioOrigen}° {$origObj['division']}ª): {$nProm} promovido(s)" . ($nProm > 0 ? " a curso #{$curso_destino} ({$destObj['anio']}° {$destObj['division']}ª)" : "") . ", {$nEgr} egresado(s)"
+                        );
+
+                        mysqli_commit($conn);
+                        header("Location: gestion_cursos.php?ok=pase&prom={$nProm}&egr={$nEgr}&curso_origen_id={$curso_origen}#pase-de-anio");
+                        exit;
+                    } catch (Throwable $e) {
+                        mysqli_rollback($conn);
+                        $mensaje = "Error al aplicar el pase de año: " . $e->getMessage();
+                        $tipo_mensaje = "error";
                     }
-
-                    $nProm = count($promoverIds);
-                    $nRep = count($repetirIds);
-                    $nEgr = count($egresarIds);
-
-                    registrarAuditoria(
-                        $conn,
-                        'PASE_DE_ANIO',
-                        'alumno_curso',
-                        $nProm > 0 ? $curso_destino : $curso_origen,
-                        "Pase de año desde curso #{$curso_origen}: {$nProm} promovido(s)" . ($nProm > 0 ? " a curso #{$curso_destino}" : "") . ", {$nRep} repite(n), {$nEgr} egresado(s)"
-                    );
-
-                    mysqli_commit($conn);
-                    header("Location: gestion_cursos.php?ok=pase&prom={$nProm}&rep={$nRep}&egr={$nEgr}&curso_origen_id={$curso_origen}#pase-de-anio");
-                    exit;
-                } catch (Throwable $e) {
-                    mysqli_rollback($conn);
-                    $mensaje = "Error al aplicar el pase de año: " . $e->getMessage();
-                    $tipo_mensaje = "error";
                 }
             }
         }
@@ -431,9 +452,8 @@ if (isset($_GET['ok'])) {
             break;
         case 'pase':
             $nProm = (int)($_GET['prom'] ?? 0);
-            $nRep = (int)($_GET['rep'] ?? 0);
             $nEgr = (int)($_GET['egr'] ?? 0);
-            $mensaje = "Pase de año aplicado correctamente: {$nProm} promovido(s), {$nRep} repiten en el curso y {$nEgr} egresado(s). El historial anterior se conservó intacto.";
+            $mensaje = "Pase de año aplicado correctamente: {$nProm} promovido(s) y {$nEgr} egresado(s). El historial anterior se conservó intacto.";
             $tipo_mensaje = "success";
             break;
     }
@@ -551,7 +571,7 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Gestión de Cursos y Pase de Año - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261211c">
+    <link rel="stylesheet" href="../css/style.css?v=20261213d">
     <style>
         .badge-curso-activo { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; background:#dcfce7; color:#166534; }
         .badge-curso-suspendido { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; background:#fef3c7; color:#92400e; }
@@ -761,14 +781,13 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
         <!-- 3. PASE DE AÑO ALUMNO POR ALUMNO -->
         <div class="card" id="pase-de-anio">
             <h2 style="margin-bottom:8px;">Pase de Año / Promoción Alumno por Alumno</h2>
-            <p style="margin-bottom:14px;">Elegí un curso de origen y definí individualmente qué alumno promueve al siguiente curso, quién repite y quién egresa (ideal para 7° año), conservando siempre todo el historial anterior.</p>
+            <p style="margin-bottom:14px;">Elegí un curso de origen y definí individualmente la promoción consecutiva al año siguiente o el egreso (7° año), conservando siempre todo el historial anterior.</p>
 
             <div class="pase-ayuda">
                 <strong>¿Cómo funciona?</strong>
                 <ul style="margin:6px 0 0 18px; padding:0;">
-                    <li><strong>Promover:</strong> cierra la cursada actual del alumno (<code>es_actual = 0</code>) y lo inscribe en el <em>Curso destino</em> elegido, manteniendo visibles sus asistencias previas.</li>
-                    <li><strong>Repite:</strong> el alumno permanece en el curso de origen sin cambios.</li>
-                    <li><strong>Egresado:</strong> cierra la cursada actual y cambia el estado del alumno a <em>Egresado</em> (sin necesidad de elegir curso destino).</li>
+                    <li><strong>Promover (consecutivo):</strong> cierra la cursada actual del alumno (<code>es_actual = 0</code>) y lo inscribe en un <em>Curso destino del año inmediato siguiente</em> (por reglamento no hay repitencia ni saltos de año).</li>
+                    <li><strong>Egresado:</strong> cierra la cursada actual y cambia el estado del alumno a <em>Egresado</em> (obligatorio para 7° año).</li>
                 </ul>
             </div>
 
@@ -792,30 +811,53 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                         El curso <strong><?php echo (int)$cursoOrigenInfo['anio'] . '° ' . (int)$cursoOrigenInfo['division'] . 'ª'; ?></strong> no tiene alumnos activos actualmente para procesar.
                     </p>
                 <?php else: ?>
-                    <?php $esSeptimo = ((int)$cursoOrigenInfo['anio'] >= 7); ?>
+                    <?php
+                    $anioOrigenUI = (int)$cursoOrigenInfo['anio'];
+                    $esSeptimo = ($anioOrigenUI >= 7);
+                    $anioSiguienteUI = $anioOrigenUI + 1;
+                    $cursosDestinoConsecutivos = [];
+                    if (!$esSeptimo) {
+                        foreach ($cursosActivos as $c) {
+                            if ((int)$c['id'] !== (int)$cursoOrigenInfo['id'] && (int)$c['anio'] === $anioSiguienteUI) {
+                                $cursosDestinoConsecutivos[] = $c;
+                            }
+                        }
+                    }
+                    ?>
                     <form method="POST" id="formPaseAnio" onsubmit="return confirmarPaseAnio();">
                         <?php echo csrfField(); ?>
                         <input type="hidden" name="curso_origen_id" value="<?php echo (int)$cursoOrigenInfo['id']; ?>">
 
-                        <div class="form-group" style="max-width:520px; margin-bottom:16px;">
-                            <label for="curso_destino_id">2. Curso destino (obligatorio si algún alumno está marcado en "Promover")</label>
-                            <select id="curso_destino_id" name="curso_destino_id">
-                                <option value="0"><?php echo $esSeptimo ? 'No requerido si todos egresan / repiten' : 'Seleccionar curso destino...'; ?></option>
-                                <?php foreach ($cursosActivos as $c): ?>
-                                    <?php if ((int)$c['id'] === (int)$cursoOrigenInfo['id']) continue; ?>
-                                    <?php $esSiguiente = ((int)$c['anio'] === ((int)$cursoOrigenInfo['anio'] + 1)); ?>
-                                    <option value="<?php echo (int)$c['id']; ?>">
-                                        <?php echo (int)$c['anio'] . '° ' . (int)$c['division'] . 'ª ' . htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8') . ' (' . (int)$c['ciclo_lectivo'] . ')' . ($esSiguiente ? ' ★ Año siguiente' : ''); ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
+                        <?php if ($esSeptimo): ?>
+                            <input type="hidden" name="curso_destino_id" id="curso_destino_id" value="0">
+                            <div class="alert-info" style="margin-bottom:16px;">
+                                <strong>7° año (último año):</strong> los alumnos de este curso finalizan la escuela técnica y se registran como <strong>Egresados</strong>.
+                            </div>
+                        <?php else: ?>
+                            <div class="form-group" style="max-width:540px; margin-bottom:16px;">
+                                <label for="curso_destino_id">2. Curso destino de <?php echo $anioSiguienteUI; ?>° año (promoción consecutiva)</label>
+                                <select id="curso_destino_id" name="curso_destino_id">
+                                    <option value="0">Seleccionar curso de <?php echo $anioSiguienteUI; ?>° año...</option>
+                                    <?php foreach ($cursosDestinoConsecutivos as $c): ?>
+                                        <option value="<?php echo (int)$c['id']; ?>">
+                                            <?php echo (int)$c['anio'] . '° ' . (int)$c['division'] . 'ª ' . htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8') . ' (' . (int)$c['ciclo_lectivo'] . ' · ' . htmlspecialchars($c['turno'], ENT_QUOTES, 'UTF-8') . ')'; ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <?php if (count($cursosDestinoConsecutivos) === 0): ?>
+                                    <div class="alert-error" style="margin-top:10px; margin-bottom:0;">
+                                        No hay cursos activos de <strong><?php echo $anioSiguienteUI; ?>° año</strong> creados todavía. Creá primero un curso de <?php echo $anioSiguienteUI; ?>° año arriba para poder promover desde <?php echo $anioOrigenUI; ?>°.
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endif; ?>
 
-                        <div class="pase-quick-bar">
-                            <button type="button" class="btn-secondary" style="padding:7px 12px; font-size:0.84rem;" onclick="marcarTodosPase('promover')">Marcar todos: Promover</button>
-                            <button type="button" class="btn-secondary" style="padding:7px 12px; font-size:0.84rem;" onclick="marcarTodosPase('repetir')">Marcar todos: Repite</button>
-                            <button type="button" class="btn-secondary" style="padding:7px 12px; font-size:0.84rem;" onclick="marcarTodosPase('egresar')">Marcar todos: Egresado</button>
-                        </div>
+                        <?php if (!$esSeptimo): ?>
+                            <div class="pase-quick-bar">
+                                <button type="button" class="btn-secondary" style="padding:7px 12px; font-size:0.84rem;" onclick="marcarTodosPase('promover')">Marcar todos: Promover</button>
+                                <button type="button" class="btn-secondary" style="padding:7px 12px; font-size:0.84rem;" onclick="marcarTodosPase('egresar')">Marcar todos: Egresado</button>
+                            </div>
+                        <?php endif; ?>
 
                         <div class="table-wrapper" style="margin-bottom:16px;">
                             <table>
@@ -835,9 +877,10 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                                             <td><strong><?php echo htmlspecialchars($al['apellido'] . ', ' . $al['nombre'], ENT_QUOTES, 'UTF-8'); ?></strong></td>
                                             <td><?php echo number_format((float)$al['faltas_ciclo'], 2); ?></td>
                                             <td>
-                                                <select name="accion_alumno[<?php echo $aid; ?>]" class="select-pase-alumno" style="margin-bottom:0; max-width:240px;">
-                                                    <option value="promover" <?php echo $accionDef === 'promover' ? 'selected' : ''; ?>>Promover al curso destino</option>
-                                                    <option value="repetir" <?php echo $accionDef === 'repetir' ? 'selected' : ''; ?>>Repite (queda en este curso)</option>
+                                                <select name="accion_alumno[<?php echo $aid; ?>]" class="select-pase-alumno" style="margin-bottom:0; max-width:260px;">
+                                                    <?php if (!$esSeptimo): ?>
+                                                        <option value="promover" <?php echo $accionDef === 'promover' ? 'selected' : ''; ?>>Promover a <?php echo $anioSiguienteUI; ?>° año</option>
+                                                    <?php endif; ?>
                                                     <option value="egresar" <?php echo $accionDef === 'egresar' ? 'selected' : ''; ?>>Marcar como Egresado</option>
                                                 </select>
                                             </td>
@@ -858,29 +901,29 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
 <script>
 function marcarTodosPase(accion) {
     document.querySelectorAll('.select-pase-alumno').forEach(function (sel) {
-        sel.value = accion;
+        if ([...sel.options].some(o => o.value === accion)) {
+            sel.value = accion;
+        }
     });
 }
 
 function confirmarPaseAnio() {
-    let prom = 0, rep = 0, egr = 0;
+    let prom = 0, egr = 0;
     document.querySelectorAll('.select-pase-alumno').forEach(function (sel) {
         if (sel.value === 'promover') prom++;
-        else if (sel.value === 'repetir') rep++;
         else if (sel.value === 'egresar') egr++;
     });
 
     const destSel = document.getElementById('curso_destino_id');
     if (prom > 0 && (!destSel || !destSel.value || destSel.value === '0')) {
-        alert('Seleccioná un curso de destino para los alumnos marcados en "Promover".');
-        if (destSel) destSel.focus();
+        alert('Seleccioná un curso de destino del año siguiente para los alumnos marcados en "Promover".');
+        if (destSel && destSel.focus) destSel.focus();
         return false;
     }
 
     return confirm(
         '¿Confirmás aplicar el pase de año?\n' +
         '• Promueven: ' + prom + '\n' +
-        '• Repiten: ' + rep + '\n' +
         '• Egresan: ' + egr
     );
 }

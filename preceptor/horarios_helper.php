@@ -1,7 +1,7 @@
 <?php
 /**
  * Helper de horarios por bloque de materia y rangos de cursada por turno
- * (Mañana, Tarde, Vespertino y Doble Jornada).
+ * (Mañana, Tarde, Vespertino, Mañana y Tarde, Tarde y Noche).
  *
  * Mapa de horas cátedra compatible con `horarios_materia` (TINYINT >= 1):
  *   - 1..6   => Turno Mañana     (07:30 - 12:20)
@@ -56,13 +56,45 @@ function obtenerTurnoPorHora(int $hora): string
     return $mapa[$hora]['turno'] ?? '';
 }
 
+function esTurnoDobleJornada(?string $turno): bool
+{
+    return in_array($turno, ['Mañana y Tarde', 'Tarde y Noche', 'Doble Jornada'], true);
+}
+
+/**
+ * Asegura que `cursos.turno` soporte los turnos detallados
+ * ('Mañana', 'Tarde', 'Vespertino', 'Mañana y Tarde', 'Tarde y Noche')
+ * y migra cualquier valor legado 'Doble Jornada' a 'Mañana y Tarde'.
+ */
+function asegurarColumnaTurnoCursos(mysqli $conn): void
+{
+    static $verificado = false;
+    if ($verificado) {
+        return;
+    }
+    $verificado = true;
+
+    $res = @mysqli_query($conn, "SHOW COLUMNS FROM cursos LIKE 'turno'");
+    if ($res && ($col = mysqli_fetch_assoc($res))) {
+        $tipo = strtolower((string)($col['Type'] ?? ''));
+        if (strpos($tipo, 'enum(') === 0) {
+            @mysqli_query($conn, "ALTER TABLE cursos MODIFY COLUMN turno VARCHAR(40) NOT NULL DEFAULT 'Mañana'");
+            @mysqli_query($conn, "UPDATE cursos SET turno = 'Mañana y Tarde' WHERE turno = 'Doble Jornada'");
+        }
+    }
+}
+
 function obtenerHorasPorTurno(string $turno): array
 {
     $mapa = obtenerHorasCatedraMapa();
     $res = [];
     foreach ($mapa as $id => $info) {
-        if ($turno === 'Doble Jornada') {
+        if ($turno === 'Mañana y Tarde' || $turno === 'Doble Jornada') {
             if ($info['turno'] === 'Mañana' || $info['turno'] === 'Tarde') {
+                $res[$id] = $info;
+            }
+        } elseif ($turno === 'Tarde y Noche') {
+            if ($info['turno'] === 'Tarde' || $info['turno'] === 'Vespertino') {
                 $res[$id] = $info;
             }
         } elseif ($info['turno'] === $turno) {
@@ -150,13 +182,22 @@ function obtenerDetalleTurno(?string $turno): array
                 'max' => '22:20',
                 'rango' => '18:00 a 22:20 hs',
             ];
+        case 'Mañana y Tarde':
         case 'Doble Jornada':
             return [
-                'turno' => 'Doble Jornada',
-                'nombre' => 'Turno Doble Jornada (Mañana y Tarde)',
+                'turno' => 'Mañana y Tarde',
+                'nombre' => 'Turno Mañana y Tarde',
                 'min' => '07:30',
                 'max' => '17:50',
                 'rango' => '07:30 a 17:50 hs',
+            ];
+        case 'Tarde y Noche':
+            return [
+                'turno' => 'Tarde y Noche',
+                'nombre' => 'Turno Tarde y Noche',
+                'min' => '13:00',
+                'max' => '22:20',
+                'rango' => '13:00 a 22:20 hs',
             ];
         default:
             return [

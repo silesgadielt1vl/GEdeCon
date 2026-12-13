@@ -160,7 +160,9 @@
       if (sideUser) userName = sideUser.textContent.trim();
     }
     var activeLink = sidebar.querySelector('a.active');
-    var sectionTitle = activeLink ? activeLink.textContent.replace(/\d+\+?$/, '').trim() : roleText;
+    var sectionTitle = activeLink
+      ? activeLink.textContent.replace(/\s+/g, ' ').trim().replace(/\s+\d+\+?$/, '').trim()
+      : roleText;
     var initial = (userName || roleText || 'G').trim().charAt(0).toUpperCase() || 'G';
 
     var topbar = document.createElement('header');

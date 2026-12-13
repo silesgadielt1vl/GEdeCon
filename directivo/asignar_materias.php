@@ -528,7 +528,7 @@ $sidebar = ($rolActual === "Administrador")
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Materias y Horarios - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261211c">
+    <link rel="stylesheet" href="../css/style.css?v=20261213d">
     <style>
         .step-block {
             border: 1px solid var(--border, rgba(148,163,184,0.22));
@@ -827,11 +827,29 @@ $sidebar = ($rolActual === "Administrador")
         </div>
 
         <!-- 3. CRONOGRAMA AGRUPADO POR CURSO Y MATERIA -->
-        <div class="card">
-            <h2 style="margin-bottom:6px;">Cronograma Actual (<?php echo count($asignacionesAgrupadas); ?> materias asignadas)</h2>
+        <?php $filtroCursoGet = (int)($_GET['filtro_curso'] ?? 0); ?>
+        <div class="card" id="cronograma-actual">
+            <h2 style="margin-bottom:6px;">Cronograma Actual (<span id="cronoContador"><?php echo count($asignacionesAgrupadas); ?></span> materias asignadas)</h2>
             <p style="margin-bottom:14px; font-size:13px; color:#64748b;">
                 Cada fila agrupa todos los días y horarios de una materia en un curso. Usá <strong>Editar horarios</strong> para cambiar días, turnos, horas, aula o profesor sin perder las asistencias de los alumnos.
             </p>
+            <div class="filter-grid" style="margin-bottom:14px;">
+                <div>
+                    <label for="filtroCursoCrono">Filtrar por curso</label>
+                    <select id="filtroCursoCrono" style="margin-bottom:0;">
+                        <option value="">Todos los cursos (<?php echo count($cursosArr); ?>)</option>
+                        <?php foreach ($cursosArr as $c): ?>
+                            <option value="<?php echo (int)$c['id']; ?>" <?php echo $filtroCursoGet === (int)$c['id'] ? 'selected' : ''; ?>>
+                                <?php echo (int)$c['anio'] . '° ' . (int)$c['division'] . 'ª - ' . htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8') . ' (' . (int)$c['ciclo_lectivo'] . ' · ' . htmlspecialchars($c['turno'], ENT_QUOTES, 'UTF-8') . ')'; ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div>
+                    <label for="buscarCrono">Buscar materia, profesor o aula</label>
+                    <input type="search" id="buscarCrono" placeholder="Ej: Matemática, Messi, Lab..." style="margin-bottom:0;">
+                </div>
+            </div>
             <div class="table-wrapper">
                 <table>
                     <thead>
@@ -845,8 +863,16 @@ $sidebar = ($rolActual === "Administrador")
                     </thead>
                     <tbody>
                         <?php if (count($asignacionesAgrupadas) > 0): ?>
-                            <?php foreach ($asignacionesAgrupadas as $asig): ?>
-                                <tr>
+                            <?php foreach ($asignacionesAgrupadas as $asig):
+                                $aulasTxt = implode(' ', array_unique(array_map(fn($b) => $b['aula'], $asig['bloques'])));
+                                $searchCrono = mb_strtolower(
+                                    $asig['anio'] . '° ' . $asig['division'] . 'ª ' . $asig['especialidad'] . ' ' .
+                                    $asig['materia'] . ' ' . $asig['materia_abrev'] . ' ' .
+                                    $asig['profesor_nombre'] . ' ' . $aulasTxt,
+                                    'UTF-8'
+                                );
+                            ?>
+                                <tr class="crono-row" data-curso-id="<?php echo (int)$asig['curso_id']; ?>" data-search="<?php echo htmlspecialchars($searchCrono, ENT_QUOTES, 'UTF-8'); ?>">
                                     <td>
                                         <strong><?php echo (int)$asig['anio'] . '° ' . (int)$asig['division'] . 'ª'; ?></strong><br>
                                         <span style="font-size:12px; color:#64748b;">
@@ -883,6 +909,9 @@ $sidebar = ($rolActual === "Administrador")
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
+                            <tr id="cronoSinResultados" style="display:none;">
+                                <td colspan="5" style="text-align:center; padding:18px; color:var(--text-muted);">No hay materias que coincidan con el curso o búsqueda seleccionada.</td>
+                            </tr>
                         <?php else: ?>
                             <tr><td colspan="5" style="text-align:center; color:#777;">No hay materias asignadas todavía.</td></tr>
                         <?php endif; ?>
@@ -932,6 +961,8 @@ $sidebar = ($rolActual === "Administrador")
         if (!selCurso) return 'Mañana';
         const opt = selCurso.options[selCurso.selectedIndex];
         const t = opt ? (opt.getAttribute('data-turno') || '') : '';
+        if (t === 'Tarde y Noche') return 'Tarde';
+        if (t === 'Mañana y Tarde') return 'Mañana';
         return (t === 'Tarde' || t === 'Vespertino' || t === 'Mañana') ? t : 'Mañana';
     }
 
@@ -1129,6 +1160,44 @@ $sidebar = ($rolActual === "Administrador")
     // Cargar filas iniciales
     BLOQUES_INICIALES.forEach((bl) => crearFilaBloque(bl));
     verificarExistente();
+
+    // Filtro por curso y búsqueda rápida en Cronograma Actual
+    const filtroCursoCrono = document.getElementById('filtroCursoCrono');
+    const buscarCrono = document.getElementById('buscarCrono');
+    const cronoContador = document.getElementById('cronoContador');
+    const cronoSinResultados = document.getElementById('cronoSinResultados');
+    const cronoRows = Array.from(document.querySelectorAll('.crono-row'));
+
+    function filtrarCronograma() {
+        const cursoSel = filtroCursoCrono ? filtroCursoCrono.value : '';
+        const texto = buscarCrono ? buscarCrono.value.trim().toLowerCase() : '';
+        let visibles = 0;
+
+        cronoRows.forEach((tr) => {
+            const cId = tr.getAttribute('data-curso-id') || '';
+            const txt = (tr.getAttribute('data-search') || '').toLowerCase();
+            const okCurso = !cursoSel || cId === cursoSel;
+            const okTexto = !texto || txt.includes(texto);
+            const show = okCurso && okTexto;
+            tr.style.display = show ? '' : 'none';
+            if (show) visibles++;
+        });
+
+        if (cronoContador) {
+            cronoContador.textContent = String(visibles);
+        }
+        if (cronoSinResultados) {
+            cronoSinResultados.style.display = (cronoRows.length > 0 && visibles === 0) ? '' : 'none';
+        }
+    }
+
+    if (filtroCursoCrono) {
+        filtroCursoCrono.addEventListener('change', filtrarCronograma);
+    }
+    if (buscarCrono) {
+        buscarCrono.addEventListener('input', filtrarCronograma);
+    }
+    filtrarCronograma();
 })();
 </script>
 </body>

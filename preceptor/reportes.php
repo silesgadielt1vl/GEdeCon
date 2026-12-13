@@ -381,7 +381,7 @@ if ($stmtHist) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Reportes de Asistencias</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261211c">
+    <link rel="stylesheet" href="../css/style.css?v=20261213d">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_reportes.css">
     <style>

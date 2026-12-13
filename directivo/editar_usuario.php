@@ -328,7 +328,7 @@ if ($esRolEspecialUsuario) {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261211c"
+        href="../css/style.css?v=20261213d"
     >
 
     <link
@@ -523,13 +523,6 @@ if ($esRolEspecialUsuario) {
                     >
                         Guardar Cambios
                     </button>
-
-                    <a
-                        href="<?php echo htmlspecialchars($destinoUsuarios, ENT_QUOTES, "UTF-8"); ?>"
-                        class="btn-secondary"
-                    >
-                        ← Volver a Usuarios
-                    </a>
                 </div>
 
 

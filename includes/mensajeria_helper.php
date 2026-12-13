@@ -344,3 +344,93 @@ function etiquetaDiaChat(?string $fecha): string
     }
     return date('d/m/Y', $ts);
 }
+
+/**
+ * Crea automáticamente la tabla `mensaje_eliminados_usuario` si aún no existe,
+ * permitiendo que cada usuario borre mensajes individualmente solo para sí mismo.
+ */
+function asegurarTablaMensajesEliminados(mysqli $conn): void
+{
+    static $asegurada = false;
+    if ($asegurada) {
+        return;
+    }
+    $asegurada = true;
+
+    @mysqli_query(
+        $conn,
+        "CREATE TABLE IF NOT EXISTS `mensaje_eliminados_usuario` (
+            `mensaje_id` INT NOT NULL,
+            `usuario_id` INT NOT NULL,
+            `eliminado_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (`mensaje_id`, `usuario_id`),
+            KEY `idx_meu_usuario` (`usuario_id`),
+            CONSTRAINT `fk_meu_mensaje` FOREIGN KEY (`mensaje_id`) REFERENCES `mensajes` (`id`)
+                ON UPDATE CASCADE ON DELETE CASCADE,
+            CONSTRAINT `fk_meu_usuario` FOREIGN KEY (`usuario_id`) REFERENCES `usuarios` (`id`)
+                ON UPDATE CASCADE ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+}
+
+/**
+ * Oculta un mensaje específico únicamente para el usuario actual ("Eliminar para mí").
+ * Verifica que el usuario participe de la conversación y que el mensaje pertenezca a ella.
+ */
+function eliminarMensajeParaUsuario(mysqli $conn, int $mensajeId, int $conversacionId, int $usuarioId): bool
+{
+    if ($mensajeId <= 0 || $conversacionId <= 0 || $usuarioId <= 0) {
+        return false;
+    }
+
+    asegurarTablaMensajesEliminados($conn);
+
+    // Verificar pertenencia del mensaje a la conversación y del usuario a la conversación
+    $stmtCheck = mysqli_prepare(
+        $conn,
+        "SELECT m.id
+         FROM mensajes m
+         INNER JOIN conversacion_participantes cp
+             ON cp.conversacion_id = m.conversacion_id
+            AND cp.usuario_id = ?
+         WHERE m.id = ?
+           AND m.conversacion_id = ?
+         LIMIT 1"
+    );
+    if (!$stmtCheck) {
+        return false;
+    }
+    mysqli_stmt_bind_param($stmtCheck, "iii", $usuarioId, $mensajeId, $conversacionId);
+    mysqli_stmt_execute($stmtCheck);
+    $resCheck = mysqli_stmt_get_result($stmtCheck);
+    $valido = ($resCheck && mysqli_num_rows($resCheck) > 0);
+    mysqli_stmt_close($stmtCheck);
+
+    if (!$valido) {
+        return false;
+    }
+
+    $stmtDel = mysqli_prepare(
+        $conn,
+        "INSERT IGNORE INTO mensaje_eliminados_usuario (mensaje_id, usuario_id) VALUES (?, ?)"
+    );
+    if (!$stmtDel) {
+        return false;
+    }
+    mysqli_stmt_bind_param($stmtDel, "ii", $mensajeId, $usuarioId);
+    $ok = mysqli_stmt_execute($stmtDel);
+    mysqli_stmt_close($stmtDel);
+
+    // Asegurar también que no figure como no leído
+    $stmtLect = @mysqli_prepare(
+        $conn,
+        "INSERT IGNORE INTO mensaje_lecturas (mensaje_id, usuario_id) VALUES (?, ?)"
+    );
+    if ($stmtLect) {
+        mysqli_stmt_bind_param($stmtLect, "ii", $mensajeId, $usuarioId);
+        @mysqli_stmt_execute($stmtLect);
+        mysqli_stmt_close($stmtLect);
+    }
+
+    return (bool)$ok;
+}

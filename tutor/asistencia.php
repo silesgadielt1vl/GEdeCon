@@ -271,7 +271,7 @@ foreach ($alumnos as $alumno) {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261211c"
+        href="../css/style.css?v=20261213d"
     >
 
     <style>

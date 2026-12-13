@@ -4,6 +4,7 @@ require_once("../conexion.php");
 require_once("../includes/asistencia_helper.php");
 require_once("../includes/auditoria_helper.php");
 require_once("../includes/notificaciones_helper.php");
+require_once("../includes/fecha_helper.php");
 require_once("../includes/permisos_helper.php");
 
 protegerRol(["Preceptor"]);
@@ -148,6 +149,51 @@ if (!in_array($filtro_estado, ['Todos', 'Pendiente', 'Aprobado', 'Rechazado'], t
     $filtro_estado = 'Pendiente';
 }
 
+$filtro_periodo = $_GET['periodo'] ?? 'todos';
+if (!in_array($filtro_periodo, ['todos', 'hoy', '7d', '30d', 'mes', 'personalizado'], true)) {
+    $filtro_periodo = 'todos';
+}
+
+$hoyStr = date('Y-m-d');
+$fecha_desde_raw = trim($_GET['fecha_desde'] ?? '');
+$fecha_hasta_raw = trim($_GET['fecha_hasta'] ?? '');
+$fecha_desde = esFechaValida($fecha_desde_raw) ? $fecha_desde_raw : '';
+$fecha_hasta = esFechaValida($fecha_hasta_raw) ? $fecha_hasta_raw : '';
+
+// Si el usuario completó fechas sin cambiar el selector de período, pasar a rango personalizado
+if ($filtro_periodo === 'todos' && ($fecha_desde !== '' || $fecha_hasta !== '')) {
+    $filtro_periodo = 'personalizado';
+}
+
+$rangoDesde = '';
+$rangoHasta = '';
+switch ($filtro_periodo) {
+    case 'hoy':
+        $rangoDesde = $hoyStr;
+        $rangoHasta = $hoyStr;
+        break;
+    case '7d':
+        $rangoDesde = date('Y-m-d', strtotime('-6 days'));
+        $rangoHasta = $hoyStr;
+        break;
+    case '30d':
+        $rangoDesde = date('Y-m-d', strtotime('-29 days'));
+        $rangoHasta = $hoyStr;
+        break;
+    case 'mes':
+        $rangoDesde = date('Y-m-01');
+        $rangoHasta = $hoyStr;
+        break;
+    case 'personalizado':
+        $rangoDesde = $fecha_desde;
+        $rangoHasta = $fecha_hasta;
+        if ($rangoDesde !== '' && $rangoHasta !== '' && $rangoDesde > $rangoHasta) {
+            [$rangoDesde, $rangoHasta] = [$rangoHasta, $rangoDesde];
+            [$fecha_desde, $fecha_hasta] = [$rangoDesde, $rangoHasta];
+        }
+        break;
+}
+
 $certificados = [];
 if (count($curso_ids) > 0) {
     $placeholders = implode(',', array_fill(0, count($curso_ids), '?'));
@@ -177,6 +223,16 @@ if (count($curso_ids) > 0) {
         $types .= 's';
         $params[] = $filtro_estado;
     }
+    if ($rangoDesde !== '') {
+        $sql .= " AND DATE(c.fecha_presentacion) >= ? ";
+        $types .= 's';
+        $params[] = $rangoDesde;
+    }
+    if ($rangoHasta !== '') {
+        $sql .= " AND DATE(c.fecha_presentacion) <= ? ";
+        $types .= 's';
+        $params[] = $rangoHasta;
+    }
     $sql .= " ORDER BY (c.estado = 'Pendiente') DESC, c.fecha_presentacion DESC";
 
     $stmtList = mysqli_prepare($conn, $sql);
@@ -198,7 +254,7 @@ if (count($curso_ids) > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Validación de Certificados - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261211c">
+    <link rel="stylesheet" href="../css/style.css?v=20261213d">
 </head>
 <body>
 <div class="container">
@@ -217,16 +273,45 @@ if (count($curso_ids) > 0) {
         <?php endif; ?>
 
         <div class="filter-box">
-            <form method="GET" class="filter-grid">
+            <form method="GET" class="filter-grid" id="formFiltrosCertificados">
                 <div>
-                    <label for="estado">Filtrar por estado</label>
-                    <select id="estado" name="estado" onchange="this.form.submit()">
+                    <label for="estado">Estado</label>
+                    <select id="estado" name="estado">
                         <?php foreach (['Pendiente', 'Aprobado', 'Rechazado', 'Todos'] as $est): ?>
                             <option value="<?php echo $est; ?>" <?php echo $filtro_estado === $est ? 'selected' : ''; ?>>
                                 <?php echo $est; ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
+                </div>
+                <div>
+                    <label for="periodo">Período de presentación</label>
+                    <select id="periodo" name="periodo" onchange="sincronizarFechasPeriodo()">
+                        <option value="todos" <?php echo $filtro_periodo === 'todos' ? 'selected' : ''; ?>>Todo el historial</option>
+                        <option value="hoy" <?php echo $filtro_periodo === 'hoy' ? 'selected' : ''; ?>>Hoy</option>
+                        <option value="7d" <?php echo $filtro_periodo === '7d' ? 'selected' : ''; ?>>Últimos 7 días</option>
+                        <option value="30d" <?php echo $filtro_periodo === '30d' ? 'selected' : ''; ?>>Últimos 30 días</option>
+                        <option value="mes" <?php echo $filtro_periodo === 'mes' ? 'selected' : ''; ?>>Este mes</option>
+                        <option value="personalizado" <?php echo $filtro_periodo === 'personalizado' ? 'selected' : ''; ?>>Rango personalizado</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="fecha_desde">Desde</label>
+                    <input type="date" id="fecha_desde" name="fecha_desde"
+                           max="<?php echo htmlspecialchars($hoyStr, ENT_QUOTES, 'UTF-8'); ?>"
+                           value="<?php echo htmlspecialchars($filtro_periodo === 'personalizado' ? $fecha_desde : $rangoDesde, ENT_QUOTES, 'UTF-8'); ?>"
+                           onchange="document.getElementById('periodo').value='personalizado';">
+                </div>
+                <div>
+                    <label for="fecha_hasta">Hasta</label>
+                    <input type="date" id="fecha_hasta" name="fecha_hasta"
+                           max="<?php echo htmlspecialchars($hoyStr, ENT_QUOTES, 'UTF-8'); ?>"
+                           value="<?php echo htmlspecialchars($filtro_periodo === 'personalizado' ? $fecha_hasta : $rangoHasta, ENT_QUOTES, 'UTF-8'); ?>"
+                           onchange="document.getElementById('periodo').value='personalizado';">
+                </div>
+                <div class="filter-buttons">
+                    <button type="submit" class="btn">Filtrar</button>
+                    <a href="certificados.php" class="btn-secondary">Limpiar</a>
                 </div>
             </form>
         </div>
@@ -303,5 +388,17 @@ if (count($curso_ids) > 0) {
         </div>
     </div>
 </div>
+<script>
+function sincronizarFechasPeriodo() {
+    const periodo = document.getElementById('periodo');
+    const desde = document.getElementById('fecha_desde');
+    const hasta = document.getElementById('fecha_hasta');
+    if (!periodo || !desde || !hasta) return;
+    if (periodo.value !== 'personalizado') {
+        desde.value = '';
+        hasta.value = '';
+    }
+}
+</script>
 </body>
 </html>

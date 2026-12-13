@@ -93,7 +93,7 @@ function buildAdminUsersPageUrl(int $p, string $b, string $r, string $e): string
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Gestión de Usuarios - Administrador</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261211c">
+    <link rel="stylesheet" href="../css/style.css?v=20261213d">
     <link rel="stylesheet" href="../css/usuarios.css">
 </head>
 <body>
@@ -159,11 +159,8 @@ function buildAdminUsersPageUrl(int $p, string $b, string $r, string $e): string
             <table>
                 <thead>
                     <tr>
-                        <th>ID</th>
                         <th>Usuario</th>
-                        <th>Nombre</th>
-                        <th>Apellido</th>
-                        <th>Email</th>
+                        <th>Nombre y Apellido / Email</th>
                         <th>DNI</th>
                         <th>Rol</th>
                         <th>Estado</th>
@@ -188,11 +185,14 @@ function buildAdminUsersPageUrl(int $p, string $b, string $r, string $e): string
                             }
                         ?>
                             <tr>
-                                <td><?php echo $uidFila; ?></td>
-                                <td><strong><?php echo htmlspecialchars($usuario['username'], ENT_QUOTES, 'UTF-8'); ?></strong></td>
-                                <td><?php echo htmlspecialchars($usuario['nombre'], ENT_QUOTES, 'UTF-8'); ?></td>
-                                <td><?php echo htmlspecialchars($usuario['apellido'], ENT_QUOTES, 'UTF-8'); ?></td>
-                                <td><?php echo htmlspecialchars($usuario['email'], ENT_QUOTES, 'UTF-8'); ?></td>
+                                <td>
+                                    <div class="cell-primary-line"><?php echo htmlspecialchars($usuario['username'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                    <div class="cell-secondary-line">#<?php echo $uidFila; ?></div>
+                                </td>
+                                <td>
+                                    <div class="cell-primary-line"><?php echo htmlspecialchars($usuario['apellido'] . ', ' . $usuario['nombre'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                    <div class="cell-secondary-line"><?php echo htmlspecialchars($usuario['email'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                </td>
                                 <td><?php echo htmlspecialchars($usuario['dni'], ENT_QUOTES, 'UTF-8'); ?></td>
                                 <td>
                                     <span class="badge-<?php echo htmlspecialchars(strtolower($rolFila), ENT_QUOTES, 'UTF-8'); ?>">
@@ -208,36 +208,38 @@ function buildAdminUsersPageUrl(int $p, string $b, string $r, string $e): string
                                         <span class="badge-inactivo">Inactivo</span>
                                     <?php endif; ?>
                                 </td>
-                                <td style="white-space:nowrap;">
-                                    <a href="../directivo/editar_usuario.php?id=<?php echo $uidFila; ?>" class="btn-small">Editar</a>
-                                    <?php if ($puedeGestionarPerm): ?>
-                                        <a href="permisos.php?usuario_id=<?php echo $uidFila; ?>"
-                                           class="btn-small"
-                                           style="<?php echo $permActivosFila < $permTotalFila ? 'background:rgba(245,158,11,0.18); color:var(--warning); border:1px solid rgba(245,158,11,0.45);' : 'background:var(--surface-alt); color:var(--text); border:1px solid var(--border);'; ?>"
-                                           title="Configurar funciones habilitadas para este usuario">
-                                            Permisos<?php echo $permTotalFila > 0 && $permActivosFila < $permTotalFila ? ' (' . $permActivosFila . '/' . $permTotalFila . ')' : ''; ?>
-                                        </a>
-                                    <?php endif; ?>
-                                    <?php if ($uidFila !== (int)$_SESSION['usuario_id']): ?>
-                                        <form method="POST" action="../directivo/cambiar_estado_usuario.php" style="display:inline;" onsubmit="return confirm('<?php echo (int)$usuario['activo'] === 1 ? '¿Desactivar este usuario?' : '¿Activar / desbloquear este usuario?'; ?>');">
-                                            <?php echo csrfField(); ?>
-                                            <input type="hidden" name="id" value="<?php echo $uidFila; ?>">
-                                            <input type="hidden" name="estado" value="<?php echo (int)$usuario['activo'] === 1 ? '0' : '1'; ?>">
-                                            <?php if ((int)$usuario['activo'] === 1): ?>
-                                                <button type="submit" class="btn-small btn-danger">Desactivar</button>
-                                            <?php elseif (($usuario['estado_cuenta'] ?? '') === 'bloqueado'): ?>
-                                                <button type="submit" class="btn-small" style="background:var(--success);">Desbloquear</button>
-                                            <?php else: ?>
-                                                <button type="submit" class="btn-small">Activar</button>
-                                            <?php endif; ?>
-                                        </form>
-                                    <?php endif; ?>
+                                <td>
+                                    <div class="acciones-wrap">
+                                        <a href="../directivo/editar_usuario.php?id=<?php echo $uidFila; ?>" class="btn-small">Editar</a>
+                                        <?php if ($puedeGestionarPerm): ?>
+                                            <a href="permisos.php?usuario_id=<?php echo $uidFila; ?>"
+                                               class="btn-small"
+                                               style="<?php echo $permActivosFila < $permTotalFila ? 'background:rgba(245,158,11,0.18); color:var(--warning); border:1px solid rgba(245,158,11,0.45);' : 'background:var(--surface-alt); color:var(--text); border:1px solid var(--border);'; ?>"
+                                               title="Configurar funciones habilitadas para este usuario">
+                                                Permisos<?php echo $permTotalFila > 0 && $permActivosFila < $permTotalFila ? ' (' . $permActivosFila . '/' . $permTotalFila . ')' : ''; ?>
+                                            </a>
+                                        <?php endif; ?>
+                                        <?php if ($uidFila !== (int)$_SESSION['usuario_id']): ?>
+                                            <form method="POST" action="../directivo/cambiar_estado_usuario.php" style="display:inline;" onsubmit="return confirm('<?php echo (int)$usuario['activo'] === 1 ? '¿Desactivar este usuario?' : '¿Activar / desbloquear este usuario?'; ?>');">
+                                                <?php echo csrfField(); ?>
+                                                <input type="hidden" name="id" value="<?php echo $uidFila; ?>">
+                                                <input type="hidden" name="estado" value="<?php echo (int)$usuario['activo'] === 1 ? '0' : '1'; ?>">
+                                                <?php if ((int)$usuario['activo'] === 1): ?>
+                                                    <button type="submit" class="btn-small btn-danger">Desactivar</button>
+                                                <?php elseif (($usuario['estado_cuenta'] ?? '') === 'bloqueado'): ?>
+                                                    <button type="submit" class="btn-small" style="background:var(--success);">Desbloquear</button>
+                                                <?php else: ?>
+                                                    <button type="submit" class="btn-small">Activar</button>
+                                                <?php endif; ?>
+                                            </form>
+                                        <?php endif; ?>
+                                    </div>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
                     <?php else: ?>
                         <tr>
-                            <td colspan="9" style="text-align:center; padding:24px;">No se encontraron usuarios con esos filtros.</td>
+                            <td colspan="6" style="text-align:center; padding:24px;">No se encontraron usuarios con esos filtros.</td>
                         </tr>
                     <?php endif; ?>
                 </tbody>

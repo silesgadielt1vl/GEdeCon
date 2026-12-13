@@ -5,6 +5,7 @@ require_once("../conexion.php");
 require_once("../includes/mensajeria_helper.php");
 
 protegerRol(["Tutor"]);
+asegurarTablaMensajesEliminados($conn);
 
 $usuario_id = (int)$_SESSION["usuario_id"];
 
@@ -24,6 +25,27 @@ if ($conversacion_id <= 0) {
     exit;
 }
 
+
+/*
+ * Procesar eliminación de mensaje solo para mí.
+ */
+if (
+    $_SERVER["REQUEST_METHOD"] === "POST" &&
+    isset($_POST["eliminar_mensaje_id"])
+) {
+    $msgDelId = (int)$_POST["eliminar_mensaje_id"];
+    if (eliminarMensajeParaUsuario($conn, $msgDelId, $conversacion_id, $usuario_id)) {
+        header("Location: conversacion.php?id=" . $conversacion_id . "&del=1");
+        exit;
+    }
+    $mensaje = "No se pudo eliminar el mensaje seleccionado.";
+    $tipo_mensaje = "error";
+}
+
+if (isset($_GET["del"]) && $_GET["del"] === "1" && $mensaje === "") {
+    $mensaje = "Mensaje eliminado solo para vos. El otro participante lo sigue conservando.";
+    $tipo_mensaje = "success";
+}
 
 /*
  * Procesar envío de mensaje.
@@ -301,6 +323,12 @@ $sqlMensajes = "
     INNER JOIN usuarios u
         ON u.id = m.remitente_id
     WHERE m.conversacion_id = ?
+      AND NOT EXISTS (
+          SELECT 1
+          FROM mensaje_eliminados_usuario meu
+          WHERE meu.mensaje_id = m.id
+            AND meu.usuario_id = ?
+      )
     ORDER BY m.fecha_envio ASC, m.id ASC
 ";
 
@@ -311,8 +339,9 @@ $stmt = mysqli_prepare(
 
 mysqli_stmt_bind_param(
     $stmt,
-    "i",
-    $conversacion_id
+    "ii",
+    $conversacion_id,
+    $usuario_id
 );
 
 mysqli_stmt_execute($stmt);
@@ -350,7 +379,7 @@ mysqli_stmt_close($stmt);
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261211c"
+        href="../css/style.css?v=20261213d"
     >
 </head>
 <body>
@@ -414,7 +443,14 @@ mysqli_stmt_close($stmt);
                                 </div>
                             <?php endif; ?>
                             <div class="chat-bubble-text"><?php echo htmlspecialchars($fila["contenido"], ENT_QUOTES, "UTF-8"); ?></div>
-                            <div class="chat-bubble-time"><?php echo date("H:i", strtotime($fila["fecha_envio"])); ?></div>
+                            <div class="chat-bubble-footer">
+                                <span class="chat-bubble-time"><?php echo date("H:i", strtotime($fila["fecha_envio"])); ?></span>
+                                <form method="POST" class="chat-del-form" onsubmit="return confirm('¿Eliminar este mensaje solo para vos? El otro participante lo seguirá viendo.');">
+                                    <?php echo csrfField(); ?>
+                                    <input type="hidden" name="eliminar_mensaje_id" value="<?php echo (int)$fila["id"]; ?>">
+                                    <button type="submit" class="chat-del-btn" title="Eliminar este mensaje solo para mí">Eliminar para mí</button>
+                                </form>
+                            </div>
                         </div>
                     <?php endforeach; ?>
                 <?php else: ?>

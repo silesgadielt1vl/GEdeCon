@@ -26,6 +26,7 @@ DROP TABLE IF EXISTS `notificaciones`;
 DROP TABLE IF EXISTS `certificados`;
 DROP TABLE IF EXISTS `logs_auditoria`;
 DROP TABLE IF EXISTS `reportes`;
+DROP TABLE IF EXISTS `mensaje_eliminados_usuario`;
 DROP TABLE IF EXISTS `mensaje_lecturas`;
 DROP TABLE IF EXISTS `mensajes`;
 DROP TABLE IF EXISTS `conversacion_participantes`;
@@ -116,7 +117,7 @@ CREATE TABLE `cursos` (
     `division` TINYINT NOT NULL,
     `especialidad` VARCHAR(100) NOT NULL,
     `ciclo_lectivo` SMALLINT NOT NULL,
-    `turno` ENUM('Mañana', 'Tarde', 'Vespertino', 'Doble Jornada') NOT NULL DEFAULT 'Mañana',
+    `turno` VARCHAR(40) NOT NULL DEFAULT 'Mañana',
     `activo` TINYINT(1) NOT NULL DEFAULT 1,
     `creado_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
@@ -127,7 +128,7 @@ CREATE TABLE `cursos` (
 
 INSERT INTO `cursos` (`id`, `anio`, `division`, `especialidad`, `ciclo_lectivo`, `turno`, `activo`) VALUES
 (1, 5, 1, 'Electrónica',  2026, 'Mañana', 1),
-(2, 7, 2, 'Programación', 2026, 'Doble Jornada', 1);
+(2, 7, 2, 'Programación', 2026, 'Mañana y Tarde', 1);
 
 -- ----------------------------------------------------------------------------
 -- 4. ASIGNACIONES DE PRECEPTORES (Titular / Suplente por curso)
@@ -552,6 +553,18 @@ CREATE TABLE `mensaje_lecturas` (
     CONSTRAINT `fk_ml_mensaje` FOREIGN KEY (`mensaje_id`) REFERENCES `mensajes` (`id`)
         ON UPDATE CASCADE ON DELETE CASCADE,
     CONSTRAINT `fk_ml_usuario` FOREIGN KEY (`usuario_id`) REFERENCES `usuarios` (`id`)
+        ON UPDATE CASCADE ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `mensaje_eliminados_usuario` (
+    `mensaje_id` INT NOT NULL,
+    `usuario_id` INT NOT NULL,
+    `eliminado_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`mensaje_id`, `usuario_id`),
+    KEY `idx_meu_usuario` (`usuario_id`),
+    CONSTRAINT `fk_meu_mensaje` FOREIGN KEY (`mensaje_id`) REFERENCES `mensajes` (`id`)
+        ON UPDATE CASCADE ON DELETE CASCADE,
+    CONSTRAINT `fk_meu_usuario` FOREIGN KEY (`usuario_id`) REFERENCES `usuarios` (`id`)
         ON UPDATE CASCADE ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

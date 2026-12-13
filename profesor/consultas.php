@@ -79,7 +79,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv' && $cm_id > 0 && isset($
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Consultar Asistencia - Profesor - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261211c">
+    <link rel="stylesheet" href="../css/style.css?v=20261213d">
 </head>
 <body>
 <div class="container">

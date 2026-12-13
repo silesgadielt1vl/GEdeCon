@@ -173,7 +173,7 @@ $ultimasAlertas = mysqli_query(
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261211c"
+        href="../css/style.css?v=20261213d"
     >
 
     <link

@@ -295,14 +295,32 @@
         padding-bottom: 8px;
     }
     
+    .table-container,
+    .table-wrapper {
+        overflow: visible !important;
+        max-height: none !important;
+        border: none !important;
+        box-shadow: none !important;
+    }
+
+    .report-table {
+        width: 100% !important;
+        font-size: 9.5pt !important;
+    }
+
     .report-table th {
+        position: static !important;
         background: #f0f0f0 !important;
         color: #000 !important;
         border-bottom: 2px solid #000 !important;
+        padding: 5px 6px !important;
+        white-space: normal !important;
     }
     
     .report-table td {
         border-bottom: 1px solid #ccc !important;
+        padding: 5px 6px !important;
+        white-space: normal !important;
     }
     
     .row-critical { background-color: #fff9f9 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }

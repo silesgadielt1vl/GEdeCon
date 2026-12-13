@@ -7,6 +7,7 @@ require_once("../includes/permisos_helper.php");
 
 protegerRol(["Administrador", "Directivo"]);
 requerirPermiso($conn, 'mensajeria');
+asegurarTablaMensajesEliminados($conn);
 
 $usuario_id = (int)($_SESSION["usuario_id"] ?? $_SESSION["id"] ?? 0);
 
@@ -79,6 +80,26 @@ $permiteRespuestas = conversacionPermiteRespuestas(
     $conversacion["curso_id"] !== null ? (int)$conversacion["curso_id"] : null
 );
 
+
+/*
+ * ---------------------------------------------------------
+ * ELIMINAR MENSAJE SOLO PARA MÍ
+ * ---------------------------------------------------------
+ */
+if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["eliminar_mensaje_id"])) {
+    $msgDelId = (int)$_POST["eliminar_mensaje_id"];
+    if (eliminarMensajeParaUsuario($conn, $msgDelId, $conversacion_id, $usuario_id)) {
+        header("Location: conversacion.php?id=" . $conversacion_id . "&del=1");
+        exit;
+    }
+    $mensaje = "No se pudo eliminar el mensaje seleccionado.";
+    $tipo_mensaje = "error";
+}
+
+if (isset($_GET["del"]) && $_GET["del"] === "1" && $mensaje === "") {
+    $mensaje = "Mensaje eliminado solo para vos. El otro participante lo sigue conservando.";
+    $tipo_mensaje = "success";
+}
 
 /*
  * ---------------------------------------------------------
@@ -334,13 +355,20 @@ $stmt = mysqli_prepare(
      INNER JOIN roles r
         ON r.id = u.rol_id
      WHERE m.conversacion_id = ?
-     ORDER BY m.fecha_envio ASC"
+       AND NOT EXISTS (
+           SELECT 1
+           FROM mensaje_eliminados_usuario meu
+           WHERE meu.mensaje_id = m.id
+             AND meu.usuario_id = ?
+       )
+     ORDER BY m.fecha_envio ASC, m.id ASC"
 );
 
 mysqli_stmt_bind_param(
     $stmt,
-    "i",
-    $conversacion_id
+    "ii",
+    $conversacion_id,
+    $usuario_id
 );
 
 mysqli_stmt_execute($stmt);
@@ -371,7 +399,7 @@ $resultadoMensajes =
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261211c"
+        href="../css/style.css?v=20261213d"
     >
 </head>
 <body>
@@ -434,7 +462,14 @@ $resultadoMensajes =
                                 </div>
                             <?php endif; ?>
                             <div class="chat-bubble-text"><?php echo htmlspecialchars($m["contenido"], ENT_QUOTES, "UTF-8"); ?></div>
-                            <div class="chat-bubble-time"><?php echo date("H:i", strtotime($m["fecha_envio"])); ?></div>
+                            <div class="chat-bubble-footer">
+                                <span class="chat-bubble-time"><?php echo date("H:i", strtotime($m["fecha_envio"])); ?></span>
+                                <form method="POST" class="chat-del-form" onsubmit="return confirm('¿Eliminar este mensaje solo para vos? El otro participante lo seguirá viendo.');">
+                                    <?php echo csrfField(); ?>
+                                    <input type="hidden" name="eliminar_mensaje_id" value="<?php echo (int)$m["id"]; ?>">
+                                    <button type="submit" class="chat-del-btn" title="Eliminar este mensaje solo para mí">Eliminar para mí</button>
+                                </form>
+                            </div>
                         </div>
                     <?php endforeach; ?>
                 <?php else: ?>

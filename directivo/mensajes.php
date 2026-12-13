@@ -268,6 +268,7 @@ $usuariosDisponibles = obtenerDestinatariosMensajeria($conn, $usuario_id);
  * OBTENER CONVERSACIONES DEL USUARIO
  * ---------------------------------------------------------
  */
+asegurarTablaMensajesEliminados($conn);
 
 $stmt = mysqli_prepare(
     $conn,
@@ -281,7 +282,11 @@ $stmt = mysqli_prepare(
             SELECT m.contenido
             FROM mensajes m
             WHERE m.conversacion_id = c.id
-            ORDER BY m.fecha_envio DESC
+              AND NOT EXISTS (
+                  SELECT 1 FROM mensaje_eliminados_usuario meu
+                  WHERE meu.mensaje_id = m.id AND meu.usuario_id = ?
+              )
+            ORDER BY m.fecha_envio DESC, m.id DESC
             LIMIT 1
         ) AS ultimo_mensaje,
 
@@ -289,7 +294,11 @@ $stmt = mysqli_prepare(
             SELECT m.fecha_envio
             FROM mensajes m
             WHERE m.conversacion_id = c.id
-            ORDER BY m.fecha_envio DESC
+              AND NOT EXISTS (
+                  SELECT 1 FROM mensaje_eliminados_usuario meu
+                  WHERE meu.mensaje_id = m.id AND meu.usuario_id = ?
+              )
+            ORDER BY m.fecha_envio DESC, m.id DESC
             LIMIT 1
         ) AS ultima_fecha,
 
@@ -321,6 +330,10 @@ $stmt = mysqli_prepare(
             WHERE m.conversacion_id = c.id
               AND m.remitente_id <> ?
               AND ml.id IS NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM mensaje_eliminados_usuario meu
+                  WHERE meu.mensaje_id = m.id AND meu.usuario_id = ?
+              )
         ) AS mensajes_no_leidos
 
      FROM conversaciones c
@@ -337,7 +350,10 @@ $stmt = mysqli_prepare(
 
 mysqli_stmt_bind_param(
     $stmt,
-    "iiii",
+    "iiiiiii",
+    $usuario_id,
+    $usuario_id,
+    $usuario_id,
     $usuario_id,
     $usuario_id,
     $usuario_id,
@@ -377,7 +393,7 @@ $abrirModalError = ($tipo_mensaje === 'error');
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261211c"
+        href="../css/style.css?v=20261213d"
     >
 
 </head>

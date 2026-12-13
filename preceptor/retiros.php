@@ -158,7 +158,7 @@ if (count($curso_ids) > 0) {
 
     $stmtAlList = mysqli_prepare(
         $conn,
-        "SELECT al.id AS alumno_id, al.fecha_nacimiento, u.nombre, u.apellido, c.anio, c.division, c.turno
+        "SELECT al.id AS alumno_id, al.fecha_nacimiento, u.nombre, u.apellido, c.id AS curso_id, c.anio, c.division, c.turno
          FROM alumno_curso ac
          INNER JOIN alumnos al ON al.id = ac.alumno_id
          INNER JOIN usuarios u ON u.id = al.usuario_id
@@ -208,10 +208,16 @@ if ($res_tutores) {
 
 $mayores_mapeo = [];
 $turnos_mapeo = [];
+$alumnos_retiro_js = [];
 foreach ($alumnos as $al) {
     $aid = (int)$al['alumno_id'];
     $mayores_mapeo[$aid] = $al['es_mayor'];
     $turnos_mapeo[$aid] = obtenerDetalleTurno($al['turno'] ?? null);
+    $alumnos_retiro_js[] = [
+        'id' => $aid,
+        'curso_id' => (int)$al['curso_id'],
+        'label' => $al['apellido'] . ', ' . $al['nombre'] . ' (' . (int)$al['anio'] . '°' . (int)$al['division'] . 'ª · ' . ($al['turno'] ?? 'Mañana') . ' - ' . ($al['es_mayor'] ? 'Mayor de edad' : 'Menor de edad') . ')',
+    ];
 }
 
 $rangoGeneralCursada = obtenerDetalleTurno(null);
@@ -259,7 +265,7 @@ if ($stmtHoy) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Registrar Retiros Anticipados</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261211c">
+    <link rel="stylesheet" href="../css/style.css?v=20261213d">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_retiros.css">
 </head>
@@ -286,11 +292,27 @@ if ($stmtHoy) {
                     <form method="POST" id="formRetiro">
                         <?php echo csrfField(); ?>
                         <div class="form-group">
+                            <label for="filtro_curso_retiro">Filtrar por Curso:</label>
+                            <select id="filtro_curso_retiro" onchange="filtrarAlumnosPorCurso()">
+                                <?php if (count($cursos_preceptor) === 0): ?>
+                                    <option value="">Sin cursos asignados</option>
+                                <?php elseif (count($cursos_preceptor) > 1): ?>
+                                    <option value="">Todos mis cursos (<?php echo count($cursos_preceptor); ?>)</option>
+                                <?php endif; ?>
+                                <?php foreach ($cursos_preceptor as $cp): ?>
+                                    <option value="<?php echo (int)$cp['id']; ?>">
+                                        <?php echo (int)$cp['anio'] . '° ' . (int)$cp['division'] . 'ª - ' . htmlspecialchars($cp['especialidad'], ENT_QUOTES, 'UTF-8') . ' (' . htmlspecialchars($cp['turno'] ?? 'Mañana', ENT_QUOTES, 'UTF-8') . ')'; ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
                             <label for="alumno_id">Seleccionar Alumno:</label>
                             <select name="alumno_id" id="alumno_id" required onchange="actualizarTutores()">
                                 <option value="">Seleccionar Alumno...</option>
                                 <?php foreach ($alumnos as $al): ?>
-                                    <option value="<?php echo (int)$al['alumno_id']; ?>">
+                                    <option value="<?php echo (int)$al['alumno_id']; ?>" data-curso-id="<?php echo (int)$al['curso_id']; ?>">
                                         <?php echo htmlspecialchars($al['apellido'] . ', ' . $al['nombre'], ENT_QUOTES, 'UTF-8'); ?>
                                         (<?php echo (int)$al['anio']; ?>°<?php echo (int)$al['division']; ?>ª · <?php echo htmlspecialchars($al['turno'] ?? 'Mañana', ENT_QUOTES, 'UTF-8'); ?> - <?php echo $al['es_mayor'] ? 'Mayor de edad' : 'Menor de edad'; ?>)
                                     </option>
@@ -388,6 +410,34 @@ if ($stmtHoy) {
     const mayoresMapeo = <?php echo json_encode($mayores_mapeo); ?>;
     const turnosMapeo = <?php echo json_encode($turnos_mapeo); ?>;
     const rangoGeneral = <?php echo json_encode($rangoGeneralCursada); ?>;
+    const alumnosRetiroLista = <?php echo json_encode($alumnos_retiro_js, JSON_UNESCAPED_UNICODE); ?>;
+
+    function filtrarAlumnosPorCurso() {
+        const cursoSel = document.getElementById('filtro_curso_retiro');
+        const alumnoSel = document.getElementById('alumno_id');
+        if (!cursoSel || !alumnoSel) return;
+        const cid = cursoSel.value;
+        const valorPrevio = alumnoSel.value;
+
+        alumnoSel.innerHTML = '';
+        const filtrados = cid
+            ? alumnosRetiroLista.filter(a => String(a.curso_id) === String(cid))
+            : alumnosRetiroLista;
+
+        if (filtrados.length === 0) {
+            alumnoSel.add(new Option('No hay alumnos activos en este curso...', ''));
+        } else {
+            alumnoSel.add(new Option('Seleccionar Alumno...', ''));
+            filtrados.forEach(a => {
+                const opt = new Option(a.label, String(a.id));
+                if (valorPrevio && String(a.id) === String(valorPrevio)) {
+                    opt.selected = true;
+                }
+                alumnoSel.add(opt);
+            });
+        }
+        actualizarTutores();
+    }
 
     function actualizarTutores() {
         const alumnoSelect = document.getElementById('alumno_id');

@@ -469,7 +469,7 @@ if (isset($_GET["ok"]) && $_GET["ok"] == "1") {
 
 
 /*
- * Obtener alumnos disponibles para vincular (para Preceptor: solo alumnos activos de sus cursos a cargo).
+ * Obtener alumnos disponibles para vincular (junto a su curso actual para filtrar primero por curso).
  */
 if ($rolActual === "Preceptor") {
     if (count($cursoIdsPreceptor) > 0) {
@@ -477,34 +477,79 @@ if ($rolActual === "Preceptor") {
         $tList = str_repeat('i', count($cursoIdsPreceptor));
         $stmtAlList = mysqli_prepare(
             $conn,
-            "SELECT DISTINCT a.id, u.nombre, u.apellido, u.dni
+            "SELECT DISTINCT a.id, u.nombre, u.apellido, u.dni,
+                    c.id AS curso_id, c.anio, c.division, c.especialidad, c.ciclo_lectivo
              FROM alumnos a
              INNER JOIN usuarios u ON u.id = a.usuario_id
              INNER JOIN alumno_curso ac ON ac.alumno_id = a.id AND ac.es_actual = 1
+             INNER JOIN cursos c ON c.id = ac.curso_id
              WHERE a.estado = 'Activo' AND u.activo = 1 AND ac.curso_id IN ($phList)
-             ORDER BY u.apellido, u.nombre"
+             ORDER BY c.anio, c.division, u.apellido, u.nombre"
         );
         mysqli_stmt_bind_param($stmtAlList, $tList, ...$cursoIdsPreceptor);
         mysqli_stmt_execute($stmtAlList);
-        $alumnos = mysqli_stmt_get_result($stmtAlList);
+        $alumnosRes = mysqli_stmt_get_result($stmtAlList);
     } else {
-        $alumnos = mysqli_query($conn, "SELECT a.id, u.nombre, u.apellido, u.dni FROM alumnos a INNER JOIN usuarios u ON u.id = a.usuario_id WHERE 1 = 0");
+        $alumnosRes = false;
     }
 } else {
-    $alumnos = mysqli_query(
+    $alumnosRes = mysqli_query(
         $conn,
         "SELECT
             a.id,
             u.nombre,
             u.apellido,
-            u.dni
+            u.dni,
+            COALESCE(c.id, 0) AS curso_id,
+            c.anio,
+            c.division,
+            c.especialidad,
+            c.ciclo_lectivo
          FROM alumnos a
-         INNER JOIN usuarios u
-            ON u.id = a.usuario_id
+         INNER JOIN usuarios u ON u.id = a.usuario_id
+         LEFT JOIN alumno_curso ac ON ac.alumno_id = a.id AND ac.es_actual = 1
+         LEFT JOIN cursos c ON c.id = ac.curso_id
          WHERE a.estado = 'Activo'
            AND u.activo = 1
-         ORDER BY u.apellido, u.nombre"
+         ORDER BY c.anio, c.division, u.apellido, u.nombre"
     );
+}
+
+$alumnosLista = [];
+$cursosFiltroTutor = [];
+$alumnoSeleccionadoPost = (int)($_POST["alumno_id"] ?? 0);
+$cursoSeleccionadoInicial = (isset($_POST["curso_filtro"]) && $_POST["curso_filtro"] !== "")
+    ? (int)$_POST["curso_filtro"]
+    : -1;
+
+while ($alumnosRes && ($row = mysqli_fetch_assoc($alumnosRes))) {
+    $cid = (int)$row['curso_id'];
+    $cursoLabel = $cid > 0
+        ? ((int)$row['anio'] . '° ' . (int)$row['division'] . 'ª - ' . $row['especialidad'] . ' (' . (int)$row['ciclo_lectivo'] . ')')
+        : 'Sin curso asignado';
+
+    if (!isset($cursosFiltroTutor[$cid])) {
+        $cursosFiltroTutor[$cid] = [
+            'id' => $cid,
+            'label' => $cursoLabel,
+            'cantidad' => 0,
+        ];
+    }
+    $cursosFiltroTutor[$cid]['cantidad']++;
+
+    $alumnosLista[] = [
+        'id' => (int)$row['id'],
+        'curso_id' => $cid,
+        'label' => $row['apellido'] . ', ' . $row['nombre'] . ' — DNI ' . $row['dni'],
+    ];
+
+    if ($alumnoSeleccionadoPost > 0 && (int)$row['id'] === $alumnoSeleccionadoPost) {
+        $cursoSeleccionadoInicial = $cid;
+    }
+}
+if ($cursoSeleccionadoInicial === -1 && count($cursosFiltroTutor) === 1) {
+    $primero = reset($cursosFiltroTutor);
+    $cursoSeleccionadoInicial = (int)$primero['id'];
 }
 
 
@@ -544,7 +589,7 @@ if ($rolActual === "Administrador") {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261211c"
+        href="../css/style.css?v=20261213d"
     >
 
     <link
@@ -824,63 +869,46 @@ if ($rolActual === "Administrador") {
                     Vincular a alumno
                 </h3>
 
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="filtro_curso_tutor">
+                            1. Curso del alumno
+                            <span class="req">*</span>
+                        </label>
+                        <select id="filtro_curso_tutor" name="curso_filtro" required>
+                            <option value="">Seleccionar curso primero...</option>
+                            <?php foreach ($cursosFiltroTutor as $cf): ?>
+                                <option
+                                    value="<?php echo (int)$cf['id']; ?>"
+                                    <?php echo ($cursoSeleccionadoInicial >= 0 && $cursoSeleccionadoInicial === (int)$cf['id']) ? 'selected' : ''; ?>
+                                >
+                                    <?php echo htmlspecialchars($cf['label'] . ' (' . $cf['cantidad'] . ')', ENT_QUOTES, 'UTF-8'); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
 
-                <div class="form-group">
-
-                    <label>
-                        Alumno
-                        <span class="req">*</span>
-                    </label>
-
-                    <select name="alumno_id" required>
-
-                        <option value="">
-                            Seleccionar alumno...
-                        </option>
-
-
-                        <?php while (
-                            $alumno = mysqli_fetch_assoc($alumnos)
-                        ): ?>
-
-                            <option
-                                value="<?php echo (int)$alumno["id"]; ?>"
-                                <?php
-                                if (
-                                    isset($_POST["alumno_id"]) &&
-                                    (int)$_POST["alumno_id"] ===
-                                    (int)$alumno["id"]
-                                ) {
-                                    echo "selected";
-                                }
-                                ?>
-                            >
-
-                                <?php
-echo htmlspecialchars(
-    $alumno["apellido"] . ", " . $alumno["nombre"],
-    ENT_QUOTES,
-    "UTF-8"
-);
-?>
-
-—
-
-DNI
-<?php
-echo htmlspecialchars(
-    $alumno["dni"],
-    ENT_QUOTES,
-    "UTF-8"
-);
-?>
-
+                    <div class="form-group">
+                        <label for="alumno_id_tutor">
+                            2. Alumno
+                            <span class="req">*</span>
+                        </label>
+                        <select id="alumno_id_tutor" name="alumno_id" required <?php echo $cursoSeleccionadoInicial < 0 ? 'disabled' : ''; ?>>
+                            <option value="">
+                                <?php echo $cursoSeleccionadoInicial < 0 ? 'Primero seleccioná un curso...' : 'Seleccionar alumno...'; ?>
                             </option>
-
-                        <?php endwhile; ?>
-
-                    </select>
-
+                            <?php foreach ($alumnosLista as $alItem): ?>
+                                <?php if ($cursoSeleccionadoInicial >= 0 && (int)$alItem['curso_id'] === $cursoSeleccionadoInicial): ?>
+                                    <option
+                                        value="<?php echo (int)$alItem['id']; ?>"
+                                        <?php echo ($alumnoSeleccionadoPost === (int)$alItem['id']) ? 'selected' : ''; ?>
+                                    >
+                                        <?php echo htmlspecialchars($alItem['label'], ENT_QUOTES, 'UTF-8'); ?>
+                                    </option>
+                                <?php endif; ?>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
                 </div>
 
 
@@ -980,6 +1008,52 @@ echo htmlspecialchars(
 
 </div>
 
+<script>
+(function () {
+    const alumnosData = <?php echo json_encode($alumnosLista, JSON_UNESCAPED_UNICODE); ?>;
+    const cursoSel = document.getElementById('filtro_curso_tutor');
+    const alumnoSel = document.getElementById('alumno_id_tutor');
+    const alumnoInicial = <?php echo (int)$alumnoSeleccionadoPost; ?>;
+
+    function poblarAlumnosPorCurso(preseleccionId) {
+        if (!cursoSel || !alumnoSel) return;
+        const cid = cursoSel.value;
+        alumnoSel.innerHTML = '';
+
+        if (cid === '') {
+            alumnoSel.disabled = true;
+            alumnoSel.add(new Option('Primero seleccioná un curso...', ''));
+            return;
+        }
+
+        const filtrados = alumnosData.filter(a => String(a.curso_id) === String(cid));
+        if (filtrados.length === 0) {
+            alumnoSel.disabled = true;
+            alumnoSel.add(new Option('No hay alumnos activos en este curso', ''));
+            return;
+        }
+
+        alumnoSel.disabled = false;
+        alumnoSel.add(new Option('Seleccionar alumno...', ''));
+        filtrados.forEach(a => {
+            const opt = new Option(a.label, String(a.id));
+            if (preseleccionId && Number(a.id) === Number(preseleccionId)) {
+                opt.selected = true;
+            }
+            alumnoSel.add(opt);
+        });
+    }
+
+    if (cursoSel) {
+        cursoSel.addEventListener('change', function () {
+            poblarAlumnosPorCurso(0);
+        });
+        if (cursoSel.value !== '') {
+            poblarAlumnosPorCurso(alumnoInicial);
+        }
+    }
+})();
+</script>
 </body>
 
 </html>

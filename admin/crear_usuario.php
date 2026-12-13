@@ -100,7 +100,7 @@ $roles = mysqli_query(
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Crear Usuario - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261211c">
+    <link rel="stylesheet" href="../css/style.css?v=20261213d">
     <link rel="stylesheet" href="../css/crear_usuario.css">
 </head>
 <body>

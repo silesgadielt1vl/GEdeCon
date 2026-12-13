@@ -204,6 +204,7 @@ if (isset($_GET['ok'])) {
 }
 
 // Obtener conversaciones en las que participa el preceptor
+asegurarTablaMensajesEliminados($conn);
 $conversaciones_privadas = [];
 $conversaciones_grupales = [];
 
@@ -222,6 +223,10 @@ $stmtConvs = mysqli_prepare(
             SELECT m.contenido
             FROM mensajes m
             WHERE m.conversacion_id = c.id
+              AND NOT EXISTS (
+                  SELECT 1 FROM mensaje_eliminados_usuario meu
+                  WHERE meu.mensaje_id = m.id AND meu.usuario_id = ?
+              )
             ORDER BY m.fecha_envio DESC, m.id DESC
             LIMIT 1
         ) AS ultimo_mensaje,
@@ -229,6 +234,10 @@ $stmtConvs = mysqli_prepare(
             SELECT m.fecha_envio
             FROM mensajes m
             WHERE m.conversacion_id = c.id
+              AND NOT EXISTS (
+                  SELECT 1 FROM mensaje_eliminados_usuario meu
+                  WHERE meu.mensaje_id = m.id AND meu.usuario_id = ?
+              )
             ORDER BY m.fecha_envio DESC, m.id DESC
             LIMIT 1
         ) AS ultima_fecha,
@@ -250,6 +259,10 @@ $stmtConvs = mysqli_prepare(
             WHERE m.conversacion_id = c.id
               AND m.remitente_id <> ?
               AND ml.id IS NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM mensaje_eliminados_usuario meu
+                  WHERE meu.mensaje_id = m.id AND meu.usuario_id = ?
+              )
         ) AS no_leidos
      FROM conversaciones c
      INNER JOIN conversacion_participantes cp
@@ -263,7 +276,7 @@ $stmtConvs = mysqli_prepare(
 $todas_conversaciones = [];
 $totalNoLeidosPrec = 0;
 if ($stmtConvs) {
-    mysqli_stmt_bind_param($stmtConvs, "iiii", $preceptor_id, $preceptor_id, $preceptor_id, $preceptor_id);
+    mysqli_stmt_bind_param($stmtConvs, "iiiiiii", $preceptor_id, $preceptor_id, $preceptor_id, $preceptor_id, $preceptor_id, $preceptor_id, $preceptor_id);
     mysqli_stmt_execute($stmtConvs);
     $resConvs = mysqli_stmt_get_result($stmtConvs);
     while ($row = mysqli_fetch_assoc($resConvs)) {
@@ -289,7 +302,7 @@ $usuarios = obtenerDestinatariosMensajeria($conn, $preceptor_id);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Mensajería</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261211c">
+    <link rel="stylesheet" href="../css/style.css?v=20261213d">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_mensajeria.css">
 </head>

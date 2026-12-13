@@ -38,7 +38,7 @@ $tipo_mensaje = "";
 
 $materiaActual = $cm_id > 0 ? $materiasPorId[$cm_id] : null;
 $curso_id = $materiaActual ? (int)$materiaActual['curso_id'] : 0;
-$esDobleJornada = ($materiaActual && ($materiaActual['turno'] ?? '') === 'Doble Jornada');
+$esDobleJornada = ($materiaActual && esTurnoDobleJornada($materiaActual['turno'] ?? null));
 
 $alumnos = [];
 $alumnosValidos = [];
@@ -199,7 +199,7 @@ if ($cm_id > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Tomar Asistencia - Profesor - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261211c">
+    <link rel="stylesheet" href="../css/style.css?v=20261213d">
 </head>
 <body>
 <div class="container">

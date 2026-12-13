@@ -139,7 +139,7 @@ if (isset($_GET["ok"])) {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261211c"
+        href="../css/style.css?v=20261213d"
     >
 
     <link
@@ -376,15 +376,9 @@ if (isset($_GET["ok"])) {
 
                     <tr>
 
-                        <th>ID</th>
-
                         <th>Usuario</th>
 
-                        <th>Nombre</th>
-
-                        <th>Apellido</th>
-
-                        <th>Email</th>
+                        <th>Nombre y Apellido / Email</th>
 
                         <th>DNI</th>
 
@@ -407,99 +401,39 @@ if (isset($_GET["ok"])) {
 
                     <?php while (
                         $usuario = mysqli_fetch_assoc($resultado)
-                    ): ?>
+                    ):
+                        $uidFilaDir = (int)$usuario["id"];
+                    ?>
 
 
                         <tr>
 
 
                             <td>
-                                <?php
-                                echo (int)$usuario["id"];
-                                ?>
+                                <div class="cell-primary-line"><?php echo htmlspecialchars($usuario["username"], ENT_QUOTES, "UTF-8"); ?></div>
+                                <div class="cell-secondary-line">#<?php echo $uidFilaDir; ?></div>
                             </td>
 
 
                             <td>
-                                <?php
-                                echo htmlspecialchars(
-                                    $usuario["username"],
-                                    ENT_QUOTES,
-                                    "UTF-8"
-                                );
-                                ?>
+                                <div class="cell-primary-line"><?php echo htmlspecialchars($usuario["apellido"] . ", " . $usuario["nombre"], ENT_QUOTES, "UTF-8"); ?></div>
+                                <div class="cell-secondary-line"><?php echo htmlspecialchars($usuario["email"], ENT_QUOTES, "UTF-8"); ?></div>
                             </td>
 
 
                             <td>
-                                <?php
-                                echo htmlspecialchars(
-                                    $usuario["nombre"],
-                                    ENT_QUOTES,
-                                    "UTF-8"
-                                );
-                                ?>
+                                <?php echo htmlspecialchars($usuario["dni"], ENT_QUOTES, "UTF-8"); ?>
                             </td>
 
 
                             <td>
-                                <?php
-                                echo htmlspecialchars(
-                                    $usuario["apellido"],
-                                    ENT_QUOTES,
-                                    "UTF-8"
-                                );
-                                ?>
-                            </td>
-
-
-                            <td>
-                                <?php
-                                echo htmlspecialchars(
-                                    $usuario["email"],
-                                    ENT_QUOTES,
-                                    "UTF-8"
-                                );
-                                ?>
-                            </td>
-
-
-                            <td>
-                                <?php
-                                echo htmlspecialchars(
-                                    $usuario["dni"],
-                                    ENT_QUOTES,
-                                    "UTF-8"
-                                );
-                                ?>
-                            </td>
-
-
-                            <td>
-
-                                <span
-                                    class="<?php
-                                    echo getBadgeClass(
-                                        $usuario["rol"]
-                                    );
-                                    ?>"
-                                >
-
-                                    <?php
-                                    echo htmlspecialchars(
-                                        $usuario["rol"],
-                                        ENT_QUOTES,
-                                        "UTF-8"
-                                    );
-                                    ?>
-
+                                <span class="<?php echo getBadgeClass($usuario["rol"]); ?>">
+                                    <?php echo htmlspecialchars($usuario["rol"], ENT_QUOTES, "UTF-8"); ?>
                                 </span>
-
                             </td>
 
 
                             <td>
-
                                 <?php if (($usuario["estado_cuenta"] ?? "") === "bloqueado"): ?>
                                     <span class="badge-inactivo">Bloqueado</span>
                                 <?php elseif ($usuario["activo"]): ?>
@@ -507,66 +441,38 @@ if (isset($_GET["ok"])) {
                                 <?php else: ?>
                                     <span class="badge-inactivo">Inactivo</span>
                                 <?php endif; ?>
-
                             </td>
 
 
                             <td>
-
                                 <?php
                                 $puedeGestionarFila = !(
                                     $rolActual === "Directivo" &&
                                     $usuario["rol"] === "Administrador"
                                 );
+                                $miUsuarioId = (int)($_SESSION["usuario_id"] ?? $_SESSION["id"] ?? 0);
                                 ?>
-
                                 <?php if ($puedeGestionarFila): ?>
-
-                                <a
-                                    href="editar_usuario.php?id=<?php
-                                    echo (int)$usuario["id"];
-                                    ?>"
-                                    class="btn-small"
-                                >
-                                    Editar
-                                </a>
-
-
-                                <?php
-
-                                /*
-                                 * Un usuario no se elimina.
-                                 * Se activa/desactiva para conservar
-                                 * su historial dentro del sistema.
-                                 */
-
-                                if (
-                                    (int)$usuario["id"] !==
-                                    (int)$_SESSION["id"]
-                                ):
-
-                                ?>
-
-                                    <form method="POST" action="cambiar_estado_usuario.php" style="display:inline;" onsubmit="return confirm('<?php echo $usuario["activo"] ? '¿Desactivar este usuario?' : '¿Activar / desbloquear este usuario?'; ?>');">
-                                        <?php echo csrfField(); ?>
-                                        <input type="hidden" name="id" value="<?php echo (int)$usuario["id"]; ?>">
-                                        <input type="hidden" name="estado" value="<?php echo $usuario["activo"] ? '0' : '1'; ?>">
-                                        <?php if ($usuario["activo"]): ?>
-                                            <button type="submit" class="btn-small btn-danger">Desactivar</button>
-                                        <?php elseif (($usuario["estado_cuenta"] ?? "") === "bloqueado"): ?>
-                                            <button type="submit" class="btn-small" style="background:var(--success);">Desbloquear</button>
-                                        <?php else: ?>
-                                            <button type="submit" class="btn-small">Activar</button>
+                                    <div class="acciones-wrap">
+                                        <a href="editar_usuario.php?id=<?php echo $uidFilaDir; ?>" class="btn-small">Editar</a>
+                                        <?php if ($uidFilaDir !== $miUsuarioId): ?>
+                                            <form method="POST" action="cambiar_estado_usuario.php" style="display:inline;" onsubmit="return confirm('<?php echo $usuario["activo"] ? '¿Desactivar este usuario?' : '¿Activar / desbloquear este usuario?'; ?>');">
+                                                <?php echo csrfField(); ?>
+                                                <input type="hidden" name="id" value="<?php echo $uidFilaDir; ?>">
+                                                <input type="hidden" name="estado" value="<?php echo $usuario["activo"] ? '0' : '1'; ?>">
+                                                <?php if ($usuario["activo"]): ?>
+                                                    <button type="submit" class="btn-small btn-danger">Desactivar</button>
+                                                <?php elseif (($usuario["estado_cuenta"] ?? "") === "bloqueado"): ?>
+                                                    <button type="submit" class="btn-small" style="background:var(--success);">Desbloquear</button>
+                                                <?php else: ?>
+                                                    <button type="submit" class="btn-small">Activar</button>
+                                                <?php endif; ?>
+                                            </form>
                                         <?php endif; ?>
-                                    </form>
-
-                                <?php endif; ?>
-
+                                    </div>
                                 <?php else: ?>
-                                    <span style="color:#888; font-size:12px;">Protegido</span>
+                                    <span style="color:var(--muted); font-size:12px;">Protegido</span>
                                 <?php endif; ?>
-
-
                             </td>
 
 
@@ -582,7 +488,7 @@ if (isset($_GET["ok"])) {
                     <tr>
 
                         <td
-                            colspan="9"
+                            colspan="6"
                             style="text-align:center;"
                         >
                             No se encontraron usuarios.
