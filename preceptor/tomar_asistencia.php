@@ -9,6 +9,7 @@ require_once("../includes/permisos_helper.php");
 
 protegerRol(["Preceptor"]);
 requerirPermiso($conn, 'cursos_asistencia');
+asegurarEsquemaAsistencias($conn);
 
 $preceptor_id = (int) $_SESSION['usuario_id'];
 $cfgInst = obtenerConfigInstitucional($conn);

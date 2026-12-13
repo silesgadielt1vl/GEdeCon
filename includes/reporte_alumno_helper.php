@@ -211,7 +211,7 @@ if (!function_exists('obtenerReporteIndividualAlumno')) {
                 asist.minutos_tarde,
                 asist.valor_falta,
                 asist.justificada,
-                asist.observacion,
+                asist.observaciones AS observacion,
                 COALESCE(m.nombre, 'General') AS materia,
                 c.anio,
                 c.division,

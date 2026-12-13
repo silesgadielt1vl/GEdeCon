@@ -525,47 +525,6 @@ $ultimasAlertas = mysqli_query(
         </div>
 
 
-        <!-- ACCIONES RÁPIDAS -->
-        <?php
-        $accionesDir = [];
-        if (usuarioTienePermiso($conn, 'alta_alumno')) {
-            $accionesDir[] = ['href' => 'alta_alumno.php', 'label' => 'Alta de Alumno'];
-        }
-        if (usuarioTienePermiso($conn, 'usuarios')) {
-            $accionesDir[] = ['href' => 'usuarios.php', 'label' => 'Gestión de Usuarios'];
-        }
-        if (usuarioTienePermiso($conn, 'crear_tutor')) {
-            $accionesDir[] = ['href' => 'crear_tutor.php', 'label' => 'Crear Tutor'];
-        }
-        if (usuarioTienePermiso($conn, 'gestion_cursos')) {
-            $accionesDir[] = ['href' => 'gestion_cursos.php', 'label' => 'Gestión de Cursos'];
-        }
-        if (usuarioTienePermiso($conn, 'config_alertas')) {
-            $accionesDir[] = ['href' => 'configuracion_alertas.php', 'label' => 'Alertas y Reglas'];
-        }
-        if (usuarioTienePermiso($conn, 'reportes')) {
-            $accionesDir[] = ['href' => 'reportes.php', 'label' => 'Reportes'];
-        }
-        ?>
-        <div class="info-box">
-
-            <h2>Acciones rápidas</h2>
-
-            <?php if (count($accionesDir) > 0): ?>
-                <div class="quick-actions">
-                    <?php foreach ($accionesDir as $acc): ?>
-                        <a href="<?php echo htmlspecialchars($acc['href'], ENT_QUOTES, 'UTF-8'); ?>" class="quick-action-btn">
-                            <?php echo htmlspecialchars($acc['label'], ENT_QUOTES, 'UTF-8'); ?>
-                        </a>
-                    <?php endforeach; ?>
-                </div>
-            <?php else: ?>
-                <p style="margin:0; color:var(--muted);">No hay acciones rápidas habilitadas para tu cuenta. Consultá con el Administrador si necesitás permisos adicionales.</p>
-            <?php endif; ?>
-
-        </div>
-
-
     </div>
 
 </div>

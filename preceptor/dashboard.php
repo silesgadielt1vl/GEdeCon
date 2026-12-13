@@ -147,23 +147,18 @@ foreach ($cursos_preceptor as $cp) {
         </div>
 
         <?php $puedeCursosAsist = usuarioTienePermiso($conn, 'cursos_asistencia'); ?>
-        <?php if ($puedeCursosAsist): ?>
-            <div style="margin-top:24px;">
-                <a href="cursos.php" class="btn-primary">Tomar asistencia por materia</a>
-            </div>
-        <?php endif; ?>
 
         <div class="section-title">Mis cursos y materias</div>
         <ul class="course-list">
             <?php if (count($materias_lista) === 0): ?>
-                <li style="color:#777; font-size:14px; padding:12px;">Sin materias asignadas en tus cursos actuales.</li>
+                <li style="color:var(--muted); font-size:14px; padding:12px;">Sin materias asignadas en tus cursos actuales.</li>
             <?php endif; ?>
             <?php foreach ($materias_lista as $c): ?>
                 <li class="course-item">
                     <span class="course-division"><?php echo (int)$c['anio'] . '°' . (int)$c['division'] . 'ª'; ?></span>
                     <span class="course-name">
                         <?php if ($puedeCursosAsist): ?>
-                            <a href="tomar_asistencia.php?curso_materia_id=<?php echo (int)$c['curso_materia_id']; ?>&fecha=<?php echo date('Y-m-d'); ?>" style="color:#111; text-decoration:none; font-weight:600;">
+                            <a href="tomar_asistencia.php?curso_materia_id=<?php echo (int)$c['curso_materia_id']; ?>&fecha=<?php echo date('Y-m-d'); ?>" style="color:var(--text); text-decoration:none; font-weight:600;">
                                 <?php echo htmlspecialchars($c['materia'], ENT_QUOTES, 'UTF-8'); ?>
                             </a>
                         <?php else: ?>
@@ -179,30 +174,6 @@ foreach ($cursos_preceptor as $cp) {
                 </li>
             <?php endforeach; ?>
         </ul>
-
-        <?php
-        $accionesPrec = [];
-        if (usuarioTienePermiso($conn, 'retiros')) {
-            $accionesPrec[] = ['href' => 'retiros.php', 'label' => 'Registrar retiro'];
-        }
-        if (usuarioTienePermiso($conn, 'reemplazos')) {
-            $accionesPrec[] = ['href' => 'reemplazos.php', 'label' => 'Ver reemplazos'];
-        }
-        if (usuarioTienePermiso($conn, 'mensajeria')) {
-            $accionesPrec[] = ['href' => 'mensajeria.php', 'label' => 'Mensajería'];
-        }
-        if (usuarioTienePermiso($conn, 'reportes')) {
-            $accionesPrec[] = ['href' => 'reportes.php', 'label' => 'Reportes'];
-        }
-        ?>
-        <?php if (count($accionesPrec) > 0): ?>
-            <div class="section-title">Acciones rápidas</div>
-            <div class="quick-actions">
-                <?php foreach ($accionesPrec as $ap): ?>
-                    <a href="<?php echo htmlspecialchars($ap['href'], ENT_QUOTES, 'UTF-8'); ?>" class="quick-action-btn"><?php echo htmlspecialchars($ap['label'], ENT_QUOTES, 'UTF-8'); ?></a>
-                <?php endforeach; ?>
-            </div>
-        <?php endif; ?>
 
         <div class="section-title">Alertas importantes</div>
         <?php if (count($alertas_lista) === 0): ?>

@@ -57,7 +57,7 @@ if (mysqli_num_rows($resultado) === 0) {
 
     mysqli_stmt_close($stmt);
 
-    header("Location: usuarios.php");
+    header("Location: " . $destinoUsuarios);
     exit;
 }
 
@@ -69,7 +69,7 @@ mysqli_stmt_close($stmt);
  * Un Directivo NO puede editar cuentas de Administrador.
  */
 if ($rolActual === "Directivo" && $usuario["rol"] === "Administrador") {
-    header("Location: usuarios.php");
+    header("Location: " . $destinoUsuarios);
     exit;
 }
 
@@ -359,9 +359,18 @@ if ($esRolEspecialUsuario) {
 
     <div class="main">
 
-        <h1>Editar Usuario</h1>
-
-        <br>
+        <div class="page-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+            <div>
+                <h1>Editar Usuario</h1>
+                <p>
+                    Cuenta: <strong>@<?php echo htmlspecialchars($usuario["username"], ENT_QUOTES, "UTF-8"); ?></strong>
+                    · Rol: <strong><?php echo htmlspecialchars($usuario["rol"], ENT_QUOTES, "UTF-8"); ?></strong>
+                </p>
+            </div>
+            <a href="<?php echo htmlspecialchars($destinoUsuarios, ENT_QUOTES, "UTF-8"); ?>" class="btn-secondary">
+                ← Volver a Usuarios
+            </a>
+        </div>
 
 
         <div class="form-box">
@@ -506,24 +515,22 @@ if ($esRolEspecialUsuario) {
                 </select>
 
 
-                <br>
+                <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
+                    <button
+                        type="submit"
+                        name="guardar"
+                        class="btn"
+                    >
+                        Guardar Cambios
+                    </button>
 
-
-                <button
-                    type="submit"
-                    name="guardar"
-                    class="btn"
-                >
-                    Guardar Cambios
-                </button>
-
-
-                <a
-                    href="<?php echo $destinoUsuarios; ?>"
-                    class="btn-secondary"
-                >
-                    Cancelar
-                </a>
+                    <a
+                        href="<?php echo htmlspecialchars($destinoUsuarios, ENT_QUOTES, "UTF-8"); ?>"
+                        class="btn-secondary"
+                    >
+                        ← Volver a Usuarios
+                    </a>
+                </div>
 
 
             </form>

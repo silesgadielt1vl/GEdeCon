@@ -128,12 +128,12 @@ if ($stmtUlt) {
     <link rel="stylesheet" href="../css/style.css?v=20261211c">
     <style>
         .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 20px 0; }
-        .stat-card { background: #fff; padding: 20px; border-radius: 12px; border: 1px solid #E9EEF5; box-shadow: var(--shadow-card); }
-        .stat-card h3 { font-size: 13px; color: #64748B; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.4px; }
-        .stat-card .val { font-size: 28px; font-weight: 700; color: #0067B8; }
+        .stat-card { background: var(--surface); padding: 20px; border-radius: 12px; border: 1px solid var(--border); box-shadow: var(--shadow-card); }
+        .stat-card h3 { font-size: 13px; color: var(--muted); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.4px; }
+        .stat-card .val { font-size: 28px; font-weight: 700; color: var(--primary); }
         .perfil-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 12px; }
-        .perfil-item { background: #f8fafc; padding: 12px; border-radius: 8px; font-size: 14px; }
-        .perfil-item span { display: block; font-size: 12px; color: #64748b; margin-bottom: 4px; }
+        .perfil-item { background: var(--surface-alt); border: 1px solid var(--border); padding: 12px; border-radius: 8px; font-size: 14px; }
+        .perfil-item span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
         @media (max-width: 900px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } .perfil-grid { grid-template-columns: 1fr; } }
     </style>
 </head>

@@ -150,21 +150,6 @@ while ($rRiesgo && ($row = mysqli_fetch_assoc($rRiesgo))) {
                 <?php endif; ?>
             </div>
         </div>
-
-        <div class="card">
-            <h2>Administrador Global</h2>
-            <p>Control exclusivo para habilitar o restringir permisos de Directivos, Preceptores y Profesores, además de gestionar usuarios, cursos y divisiones, pase de año, materias y horarios, reemplazos, mensajería, reportes y auditoría del sistema.</p>
-            <div class="quick-actions">
-                <a href="permisos.php" class="quick-action-btn">Permisos de Usuarios</a>
-                <a href="usuarios.php" class="quick-action-btn">Gestión de Usuarios</a>
-                <a href="../directivo/gestion_cursos.php" class="quick-action-btn">Gestión de Cursos y Pase de Año</a>
-                <a href="../directivo/asignar_materias.php" class="quick-action-btn">Materias y Horarios</a>
-                <a href="../directivo/reemplazos.php" class="quick-action-btn">Gestionar Reemplazos</a>
-                <a href="../directivo/reportes.php" class="quick-action-btn">Reportes</a>
-                <a href="../directivo/configuracion_alertas.php" class="quick-action-btn">Alertas y Reglas</a>
-                <a href="../directivo/auditoria.php" class="btn-secondary">Ver Auditoría</a>
-            </div>
-        </div>
     </div>
 </div>
 </body>

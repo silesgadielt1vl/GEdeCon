@@ -381,8 +381,7 @@ $usuarios = obtenerDestinatariosMensajeria($conn, $preceptor_id);
                     <?php else: ?>
                         <div class="msg-empty-inbox">
                             <h3 style="margin-bottom:6px;">Todavía no tenés conversaciones</h3>
-                            <p style="margin-bottom:14px;">Tocá <strong>+ Nuevo mensaje</strong> para enviar un mensaje privado o un aviso general a un curso.</p>
-                            <button type="button" class="btn" onclick="document.getElementById('btnAbrirNuevoMensaje').click()">+ Nuevo mensaje</button>
+                            <p style="margin:0;">Usá el botón <strong>+ Nuevo mensaje</strong> de arriba para enviar un mensaje privado o un aviso general a un curso.</p>
                         </div>
                     <?php endif; ?>
                 </div>

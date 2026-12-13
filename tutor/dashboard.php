@@ -222,30 +222,33 @@ if ($totalAlumnos > 0) {
         }
 
         .stat-card {
-            background: white;
+            background: var(--surface);
+            border: 1px solid var(--border);
             padding: 20px;
             border-radius: 10px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            box-shadow: var(--shadow-sm);
         }
 
         .stat-card h3 {
             margin: 0 0 10px;
             font-size: 14px;
-            color: #666;
+            color: var(--muted);
         }
 
         .stat-card p {
             margin: 0;
             font-size: 28px;
             font-weight: bold;
+            color: var(--text);
         }
 
         .section {
-            background: white;
+            background: var(--surface);
+            border: 1px solid var(--border);
             padding: 20px;
             margin-bottom: 25px;
             border-radius: 10px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            box-shadow: var(--shadow-sm);
         }
 
         .section h2 {
@@ -253,7 +256,8 @@ if ($totalAlumnos > 0) {
         }
 
         .alumno-card {
-            border: 1px solid #ddd;
+            border: 1px solid var(--border);
+            background: var(--surface-alt);
             border-radius: 8px;
             padding: 18px;
             margin-bottom: 15px;
@@ -277,7 +281,8 @@ if ($totalAlumnos > 0) {
         }
 
         .dato {
-            background: #f7f7f7;
+            background: var(--surface);
+            border: 1px solid var(--border);
             padding: 10px;
             border-radius: 6px;
         }
@@ -285,20 +290,21 @@ if ($totalAlumnos > 0) {
         .dato strong {
             display: block;
             font-size: 12px;
-            color: #666;
+            color: var(--muted);
             margin-bottom: 4px;
         }
 
         .alerta {
-            background: #fff3cd;
-            border: 1px solid #ffe08a;
+            background: var(--warning-bg);
+            color: var(--warning-text);
+            border: 1px solid var(--warning);
             padding: 15px;
             border-radius: 8px;
             margin-bottom: 10px;
         }
 
         .sin-datos {
-            color: #666;
+            color: var(--muted);
         }
 
         @media (max-width: 900px) {

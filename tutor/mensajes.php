@@ -248,8 +248,7 @@ $abrirModalTutorErr = ($tipo_mensaje === 'error');
                 <?php else: ?>
                     <div class="msg-empty-inbox">
                         <h3 style="margin-bottom:6px;">No tenés conversaciones todavía</h3>
-                        <p style="margin-bottom:14px;">Tocá <strong>+ Nuevo mensaje</strong> para escribir a Preceptoría o Dirección.</p>
-                        <button type="button" class="btn" onclick="document.getElementById('btnAbrirNuevoMensaje').click()">+ Nuevo mensaje</button>
+                        <p style="margin:0;">Usá el botón <strong>+ Nuevo mensaje</strong> de arriba para escribir a Preceptoría o Dirección.</p>
                     </div>
                 <?php endif; ?>
             </div>

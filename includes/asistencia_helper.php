@@ -10,6 +10,44 @@ require_once __DIR__ . '/mail_helper.php';
 require_once __DIR__ . '/fecha_helper.php';
 require_once __DIR__ . '/config_institucional_helper.php';
 
+/**
+ * Garantiza que la tabla `asistencias` cuente con las columnas modernas usadas por
+ * Directivo, Profesor y Preceptor (evita fallos de mysqli_prepare en BD antiguas).
+ */
+function asegurarEsquemaAsistencias(mysqli $conn): void
+{
+    static $verificado = false;
+    if ($verificado) {
+        return;
+    }
+    $verificado = true;
+
+    $cols = [];
+    $res = @mysqli_query($conn, "SHOW COLUMNS FROM asistencias");
+    if (!$res) {
+        return;
+    }
+    while ($row = mysqli_fetch_assoc($res)) {
+        $cols[(string)$row['Field']] = true;
+    }
+
+    if (!isset($cols['hora_catedra'])) {
+        @mysqli_query($conn, "ALTER TABLE asistencias ADD COLUMN hora_catedra TINYINT NOT NULL DEFAULT 1 AFTER fecha");
+    }
+    if (!isset($cols['es_media_jornada'])) {
+        @mysqli_query($conn, "ALTER TABLE asistencias ADD COLUMN es_media_jornada TINYINT(1) NOT NULL DEFAULT 0 AFTER valor_falta");
+    }
+    if (!isset($cols['minutos_tarde'])) {
+        @mysqli_query($conn, "ALTER TABLE asistencias ADD COLUMN minutos_tarde SMALLINT DEFAULT NULL AFTER es_media_jornada");
+    }
+    if (!isset($cols['observaciones'])) {
+        @mysqli_query($conn, "ALTER TABLE asistencias ADD COLUMN observaciones VARCHAR(255) DEFAULT NULL");
+    }
+    if (!isset($cols['reemplazo_id'])) {
+        @mysqli_query($conn, "ALTER TABLE asistencias ADD COLUMN reemplazo_id INT DEFAULT NULL");
+    }
+}
+
 function calcularValorFalta(string $estado, bool $esMediaJornada = false, ?array $cfg = null): float
 {
     $c = $cfg ?? obtenerConfigInstitucional();

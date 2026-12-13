@@ -471,8 +471,7 @@ $abrirModalError = ($tipo_mensaje === 'error');
                 <?php else: ?>
                     <div class="msg-empty-inbox">
                         <h3 style="margin-bottom:6px;">Todavía no tenés conversaciones</h3>
-                        <p style="margin-bottom:14px;">Tocá <strong>+ Nuevo mensaje</strong> para iniciar un chat con personal o tutores.</p>
-                        <button type="button" class="btn" onclick="document.getElementById('btnAbrirNuevoMensaje').click()">+ Nuevo mensaje</button>
+                        <p style="margin:0;">Usá el botón <strong>+ Nuevo mensaje</strong> de arriba para iniciar un chat con personal o tutores.</p>
                     </div>
                 <?php endif; ?>
             </div>

@@ -7,6 +7,7 @@ require_once("../includes/permisos_helper.php");
 
 protegerRol(["Directivo", "Administrador"]);
 requerirPermiso($conn, 'tomar_asistencia');
+asegurarEsquemaAsistencias($conn);
 
 $usuario_id = (int)$_SESSION['usuario_id'];
 $rolActual = $_SESSION['rol'];
@@ -64,14 +65,16 @@ if ($curso_id > 0) {
          WHERE ac.curso_id = ? AND ac.es_actual = 1 AND a.estado = 'Activo'
          ORDER BY u.apellido ASC, u.nombre ASC"
     );
-    mysqli_stmt_bind_param($stmtAl, "i", $curso_id);
-    mysqli_stmt_execute($stmtAl);
-    $rAl = mysqli_stmt_get_result($stmtAl);
-    while ($rAl && ($row = mysqli_fetch_assoc($rAl))) {
-        $alumnos[] = $row;
-        $alumnosValidos[(int)$row['alumno_id']] = true;
+    if ($stmtAl) {
+        mysqli_stmt_bind_param($stmtAl, "i", $curso_id);
+        mysqli_stmt_execute($stmtAl);
+        $rAl = mysqli_stmt_get_result($stmtAl);
+        while ($rAl && ($row = mysqli_fetch_assoc($rAl))) {
+            $alumnos[] = $row;
+            $alumnosValidos[(int)$row['alumno_id']] = true;
+        }
+        mysqli_stmt_close($stmtAl);
     }
-    mysqli_stmt_close($stmtAl);
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_asistencia'])) {
@@ -109,59 +112,69 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_asistencia'])
                 fecha_registro = CURRENT_TIMESTAMP"
         );
 
-        $estadosPermitidos = ['Presente', 'Llegada Tarde', 'Ausente con Presente', 'Ausente'];
-        foreach ($estadosPost as $aidRaw => $estadoReq) {
-            $aid = (int)$aidRaw;
-            if (!isset($alumnosValidos[$aid])) {
-                continue;
-            }
-            if (!in_array($estadoReq, $estadosPermitidos, true)) {
-                $estadoReq = 'Presente';
-            }
-            $minRaw = null;
-            if ($estadoReq === 'Llegada Tarde' && isset($minutosPost[$aid]) && $minutosPost[$aid] !== '') {
-                $minCand = (int)$minutosPost[$aid];
-                $minRaw = $minCand > 0 ? min(180, $minCand) : null;
-            }
-            $estadoFinal = ($estadoReq === 'Llegada Tarde')
-                ? resolverEstadoPorDemora($estadoReq, $minRaw, $cfgInst)
-                : $estadoReq;
-            $esMedia = ($esDobleJornada && !empty($mediaPost[$aid]) && $estadoFinal === 'Ausente') ? 1 : 0;
-            $valorFalta = calcularValorFalta($estadoFinal, $esMedia === 1, $cfgInst);
-            $horaReal = ($estadoFinal === 'Ausente') ? null : $horaIngreso;
+        if (!$stmtUp) {
+            $mensaje = "Error al preparar el registro de asistencia. Verificá la estructura de la tabla asistencias.";
+            $tipo_mensaje = "error";
+        } else {
+            $estadosPermitidos = ['Presente', 'Llegada Tarde', 'Ausente con Presente', 'Ausente'];
+            $alumnosAEvaluar = [];
+            foreach ($estadosPost as $aidRaw => $estadoReq) {
+                $aid = (int)$aidRaw;
+                if (!isset($alumnosValidos[$aid])) {
+                    continue;
+                }
+                if (!in_array($estadoReq, $estadosPermitidos, true)) {
+                    $estadoReq = 'Presente';
+                }
+                $minRaw = null;
+                if ($estadoReq === 'Llegada Tarde' && isset($minutosPost[$aid]) && $minutosPost[$aid] !== '') {
+                    $minCand = (int)$minutosPost[$aid];
+                    $minRaw = $minCand > 0 ? min(180, $minCand) : null;
+                }
+                $estadoFinal = ($estadoReq === 'Llegada Tarde')
+                    ? resolverEstadoPorDemora($estadoReq, $minRaw, $cfgInst)
+                    : $estadoReq;
+                $esMedia = ($esDobleJornada && !empty($mediaPost[$aid]) && $estadoFinal === 'Ausente') ? 1 : 0;
+                $valorFalta = calcularValorFalta($estadoFinal, $esMedia === 1, $cfgInst);
+                $horaReal = ($estadoFinal === 'Ausente') ? null : $horaIngreso;
 
-            mysqli_stmt_bind_param(
-                $stmtUp,
-                "iiisssdiii",
-                $aid,
-                $curso_id,
-                $cm_id,
-                $fecha,
-                $horaReal,
-                $estadoFinal,
-                $valorFalta,
-                $esMedia,
-                $minRaw,
-                $usuario_id
-            );
-            if (mysqli_stmt_execute($stmtUp)) {
-                $guardados++;
-                $al = evaluarYGenerarAlertas($conn, $aid, $estadoFinal, $fecha);
+                mysqli_stmt_bind_param(
+                    $stmtUp,
+                    "iiisssdiii",
+                    $aid,
+                    $curso_id,
+                    $cm_id,
+                    $fecha,
+                    $horaReal,
+                    $estadoFinal,
+                    $valorFalta,
+                    $esMedia,
+                    $minRaw,
+                    $usuario_id
+                );
+                if (mysqli_stmt_execute($stmtUp)) {
+                    $guardados++;
+                    $alumnosAEvaluar[] = [$aid, $estadoFinal];
+                }
+            }
+            mysqli_stmt_close($stmtUp);
+
+            foreach ($alumnosAEvaluar as [$aidEv, $estadoEv]) {
+                $al = evaluarYGenerarAlertas($conn, $aidEv, $estadoEv, $fecha);
                 $alertasGeneradas += count($al);
             }
+
+            registrarAuditoria(
+                $conn,
+                'TOMAR_ASISTENCIA_DIRECTIVO',
+                'asistencias',
+                $cm_id,
+                "$rolActual registró asistencia para curso #$curso_id materia #$cm_id fecha $fecha ($guardados alumnos)"
+            );
+
+            $mensaje = "Asistencia guardada correctamente ($guardados alumnos)." . ($alertasGeneradas > 0 ? " Se generaron $alertasGeneradas alerta(s) automática(s)." : "");
+            $tipo_mensaje = "success";
         }
-        mysqli_stmt_close($stmtUp);
-
-        registrarAuditoria(
-            $conn,
-            'TOMAR_ASISTENCIA_DIRECTIVO',
-            'asistencias',
-            $cm_id,
-            "$rolActual registró asistencia para curso #$curso_id materia #$cm_id fecha $fecha ($guardados alumnos)"
-        );
-
-        $mensaje = "Asistencia guardada correctamente ($guardados alumnos)." . ($alertasGeneradas > 0 ? " Se generaron $alertasGeneradas alerta(s) automática(s)." : "");
-        $tipo_mensaje = "success";
     }
 }
 
@@ -173,13 +186,23 @@ if ($cm_id > 0) {
          FROM asistencias
          WHERE curso_materia_id = ? AND fecha = ?"
     );
-    mysqli_stmt_bind_param($stmtPrev, "is", $cm_id, $fecha);
-    mysqli_stmt_execute($stmtPrev);
-    $rP = mysqli_stmt_get_result($stmtPrev);
-    while ($rP && ($row = mysqli_fetch_assoc($rP))) {
-        $asistenciasPrevias[(int)$row['alumno_id']] = $row;
+    if (!$stmtPrev) {
+        $stmtPrev = mysqli_prepare(
+            $conn,
+            "SELECT alumno_id, estado, NULL AS minutos_tarde, 0 AS es_media_jornada
+             FROM asistencias
+             WHERE curso_materia_id = ? AND fecha = ?"
+        );
     }
-    mysqli_stmt_close($stmtPrev);
+    if ($stmtPrev) {
+        mysqli_stmt_bind_param($stmtPrev, "is", $cm_id, $fecha);
+        mysqli_stmt_execute($stmtPrev);
+        $rP = mysqli_stmt_get_result($stmtPrev);
+        while ($rP && ($row = mysqli_fetch_assoc($rP))) {
+            $asistenciasPrevias[(int)$row['alumno_id']] = $row;
+        }
+        mysqli_stmt_close($stmtPrev);
+    }
 }
 ?>
 <!DOCTYPE html>
