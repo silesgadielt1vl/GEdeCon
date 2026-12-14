@@ -5,7 +5,7 @@
  * En subcarpetas (admin/, directivo/, preceptor/, tutor/, alumno/) usa '../' por defecto.
  */
 $pwaPrefix = isset($pwaBase) ? $pwaBase : '../';
-$assetVersion = '20261214d';
+$assetVersion = '20261214e';
 ?>
 <!-- PWA Meta Tags -->
 <meta name="theme-color" content="#4F46E5">

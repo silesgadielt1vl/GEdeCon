@@ -23,53 +23,10 @@
           setInterval(() => {
             registration.update().catch(() => {});
           }, 60000);
-
-          registration.addEventListener('updatefound', () => {
-            const newWorker = registration.installing;
-            if (!newWorker) return;
-            newWorker.addEventListener('statechange', () => {
-              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                showUpdateNotification(registration);
-              }
-            });
-          });
         })
         .catch((error) => {
           console.warn('Service Worker no registrado:', error);
         });
-    });
-  }
-
-  function showUpdateNotification(registration) {
-    if (document.getElementById('pwa-update-notification')) return;
-    const notification = document.createElement('div');
-    notification.id = 'pwa-update-notification';
-    notification.style.cssText =
-      'position:fixed;bottom:20px;right:20px;background:#4F46E5;color:#fff;padding:16px 20px;border-radius:14px;box-shadow:0 12px 28px rgba(15,23,42,0.28);z-index:10000;max-width:360px;';
-
-    notification.innerHTML =
-      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
-      '<strong>Actualización disponible</strong>' +
-      '<button type="button" id="pwa-close-btn" style="background:none;border:none;color:#fff;font-size:16px;cursor:pointer;width:auto;padding:0 4px;">✕</button>' +
-      '</div>' +
-      '<p style="margin:0 0 12px 0;font-size:13px;opacity:0.95;">Hay una nueva versión de GEdeCon lista para usar.</p>' +
-      '<button type="button" id="pwa-reload-btn" style="background:#fff;color:#4F46E5;border:none;border-radius:9px;padding:8px 14px;font-weight:600;cursor:pointer;width:100%;">Actualizar ahora</button>';
-
-    document.body.appendChild(notification);
-
-    document.getElementById('pwa-close-btn').addEventListener('click', () => {
-      notification.remove();
-    });
-
-    document.getElementById('pwa-reload-btn').addEventListener('click', () => {
-      if (registration && registration.waiting) {
-        registration.waiting.postMessage({ type: 'SKIP_WAITING' });
-      } else if (navigator.serviceWorker.controller) {
-        navigator.serviceWorker.controller.postMessage({ type: 'SKIP_WAITING' });
-      }
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        window.location.reload();
-      });
     });
   }
 

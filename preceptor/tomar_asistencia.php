@@ -387,13 +387,6 @@ if ($stmtCar) {
         <?php include("../includes/sidebar_preceptor.php"); ?>
 
         <div class="main">
-            <div class="back-nav">
-                <a href="cursos.php?fecha=<?php echo htmlspecialchars($fecha, ENT_QUOTES, 'UTF-8'); ?>" class="btn-back">
-                    <svg viewBox="0 0 24 24" width="16" height="16" style="vertical-align: middle; margin-right: 4px;"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" fill="currentColor"/></svg>
-                    Volver a Cursos y Materias
-                </a>
-            </div>
-
             <div class="materia-header-card">
                 <div class="materia-info-primary">
                     <h1><?php echo htmlspecialchars($materia_info['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?></h1>
