@@ -51,84 +51,91 @@ mysqli_stmt_close($stmt);
 
 
 /*
- * Obtener las alertas correspondientes únicamente
- * a los alumnos vinculados con este tutor.
+ * Contadores livianos y carga bajo demanda de alertas del tutor.
  */
-$sql = "
-    SELECT
-        aa.id,
-        aa.alumno_id,
-        aa.faltas_acumuladas,
-        aa.nivel_alerta,
-        aa.fecha_generacion,
-        aa.notificado,
-        aa.fecha_notificacion,
-        aa.mensaje,
-
-        u.nombre,
-        u.apellido,
-        a.legajo
-
-    FROM alertas_asistencia aa
-
-    INNER JOIN alumnos a
-        ON a.id = aa.alumno_id
-
-    INNER JOIN usuarios u
-        ON u.id = a.usuario_id
-
-    INNER JOIN alumno_tutor at
-        ON at.alumno_id = aa.alumno_id
-
-    WHERE at.tutor_id = ?
-
-    ORDER BY
-        aa.notificado ASC,
-        aa.fecha_generacion DESC
-";
-
-
-$stmt = mysqli_prepare($conn, $sql);
-
-if (!$stmt) {
-    die("Error al preparar la consulta de alertas.");
+$buscarAlertaTut = trim($_GET["buscar"] ?? "");
+$estadoAlertaTut = trim($_GET["estado"] ?? "");
+if (!in_array($estadoAlertaTut, ["", "pendiente", "notificada", "todas"], true)) {
+    $estadoAlertaTut = "";
 }
+$debeCargarAlertasTut = ($buscarAlertaTut !== "" || $estadoAlertaTut !== "");
 
-mysqli_stmt_bind_param(
-    $stmt,
-    "i",
-    $tutor_id
-);
-
-mysqli_stmt_execute($stmt);
-
-$resultadoAlertas = mysqli_stmt_get_result($stmt);
-
-$alertas = [];
-
-while ($alerta = mysqli_fetch_assoc($resultadoAlertas)) {
-    $alertas[] = $alerta;
-}
-
-mysqli_stmt_close($stmt);
-
-
-/*
- * Contadores.
- */
-$total_alertas = count($alertas);
+$total_alertas = 0;
 $alertas_pendientes = 0;
 $alertas_notificadas = 0;
 
-foreach ($alertas as $alerta) {
+$stmtCntT = mysqli_prepare(
+    $conn,
+    "SELECT
+        COUNT(*) AS total,
+        SUM(CASE WHEN aa.notificado = 0 THEN 1 ELSE 0 END) AS pendientes,
+        SUM(CASE WHEN aa.notificado = 1 THEN 1 ELSE 0 END) AS notificadas
+     FROM alertas_asistencia aa
+     INNER JOIN alumno_tutor at ON at.alumno_id = aa.alumno_id
+     WHERE at.tutor_id = ?"
+);
+if ($stmtCntT) {
+    mysqli_stmt_bind_param($stmtCntT, "i", $tutor_id);
+    mysqli_stmt_execute($stmtCntT);
+    $rCT = mysqli_stmt_get_result($stmtCntT);
+    if ($rCT && ($rowCT = mysqli_fetch_assoc($rCT))) {
+        $total_alertas = (int)($rowCT["total"] ?? 0);
+        $alertas_pendientes = (int)($rowCT["pendientes"] ?? 0);
+        $alertas_notificadas = (int)($rowCT["notificadas"] ?? 0);
+    }
+    mysqli_stmt_close($stmtCntT);
+}
 
-    if ((int)$alerta["notificado"] === 1) {
+$alertas = [];
+if ($debeCargarAlertasTut) {
+    $whereAT = " WHERE at.tutor_id = ? ";
+    $typesAT = "i";
+    $paramsAT = [$tutor_id];
+    if ($estadoAlertaTut === "pendiente") {
+        $whereAT .= " AND aa.notificado = 0 ";
+    } elseif ($estadoAlertaTut === "notificada") {
+        $whereAT .= " AND aa.notificado = 1 ";
+    }
+    if ($buscarAlertaTut !== "") {
+        $whereAT .= " AND (u.nombre LIKE ? OR u.apellido LIKE ? OR aa.nivel_alerta LIKE ? OR aa.mensaje LIKE ?) ";
+        $likeAT = "%" . $buscarAlertaTut . "%";
+        array_push($paramsAT, $likeAT, $likeAT, $likeAT, $likeAT);
+        $typesAT .= "ssss";
+    }
 
-        $alertas_notificadas++;
+    $sql = "
+        SELECT
+            aa.id,
+            aa.alumno_id,
+            aa.faltas_acumuladas,
+            aa.nivel_alerta,
+            aa.fecha_generacion,
+            aa.notificado,
+            aa.fecha_notificacion,
+            aa.mensaje,
+            u.nombre,
+            u.apellido,
+            a.legajo
+        FROM alertas_asistencia aa
+        INNER JOIN alumnos a ON a.id = aa.alumno_id
+        INNER JOIN usuarios u ON u.id = a.usuario_id
+        INNER JOIN alumno_tutor at ON at.alumno_id = aa.alumno_id
+        $whereAT
+        ORDER BY
+            aa.notificado ASC,
+            aa.fecha_generacion DESC
+        LIMIT 40
+    ";
 
-    } else {
-
-        $alertas_pendientes++;
+    $stmt = mysqli_prepare($conn, $sql);
+    if ($stmt) {
+        mysqli_stmt_bind_param($stmt, $typesAT, ...$paramsAT);
+        mysqli_stmt_execute($stmt);
+        $resultadoAlertas = mysqli_stmt_get_result($stmt);
+        while ($alerta = mysqli_fetch_assoc($resultadoAlertas)) {
+            $alertas[] = $alerta;
+        }
+        mysqli_stmt_close($stmt);
     }
 }
 
@@ -395,9 +402,38 @@ foreach ($alertas as $alerta) {
             </div>
 
 
-            <!-- ALERTAS -->
+            <!-- FILTROS Y ALERTAS -->
+            <div class="filter-box" style="margin-bottom:18px;">
+                <form method="GET" class="filter-grid">
+                    <div>
+                        <label for="buscarAlertaTut">Buscar alumno o nivel</label>
+                        <input type="text" id="buscarAlertaTut" name="buscar" placeholder="Nombre, apellido o nivel..." value="<?php echo htmlspecialchars($buscarAlertaTut, ENT_QUOTES, 'UTF-8'); ?>" style="margin-bottom:0;">
+                    </div>
+                    <div>
+                        <label for="estadoAlertaTut">Estado</label>
+                        <select id="estadoAlertaTut" name="estado" style="margin-bottom:0;">
+                            <option value="">Seleccionar estado...</option>
+                            <option value="pendiente" <?php echo $estadoAlertaTut === "pendiente" ? "selected" : ""; ?>>Pendientes</option>
+                            <option value="notificada" <?php echo $estadoAlertaTut === "notificada" ? "selected" : ""; ?>>Notificadas</option>
+                            <option value="todas" <?php echo $estadoAlertaTut === "todas" ? "selected" : ""; ?>>Todas</option>
+                        </select>
+                    </div>
+                    <div class="filter-buttons">
+                        <button type="submit" class="btn">Buscar</button>
+                        <a href="alertas.php?estado=todas" class="btn-secondary">Ver todas</a>
+                        <?php if ($debeCargarAlertasTut): ?>
+                            <a href="alertas.php" class="btn-secondary">Limpiar</a>
+                        <?php endif; ?>
+                    </div>
+                </form>
+            </div>
 
-            <?php if ($total_alertas === 0): ?>
+            <?php if (!$debeCargarAlertasTut): ?>
+                <div class="sin-alertas">
+                    <p style="margin:0 0 12px;">Usá el buscador o elegí un filtro para consultar las alertas de tus alumnos.</p>
+                    <a href="alertas.php?estado=todas" class="btn">Ver alertas (<?php echo $total_alertas; ?>)</a>
+                </div>
+            <?php elseif (count($alertas) === 0): ?>
 
 
                 <div class="sin-alertas">
@@ -405,8 +441,7 @@ foreach ($alertas as $alerta) {
                     <h3>No hay alertas de asistencia</h3>
 
                     <p>
-                        Actualmente no existen alertas
-                        registradas para sus alumnos.
+                        No se encontraron alertas con los filtros seleccionados.
                     </p>
 
                 </div>

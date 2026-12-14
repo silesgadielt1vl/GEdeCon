@@ -408,62 +408,154 @@ while ($rProf && ($p = mysqli_fetch_assoc($rProf))) {
     $profesoresArr[] = $p;
 }
 
-// Cronograma agrupado por curso_materia (una fila limpia por Materia en cada Curso con todos sus días/horarios)
-$asignacionesAgrupadas = [];
+// Mapa liviano curso:materia -> id para detectar duplicados en el formulario sin cargar todo el cronograma
 $cmPorClaveCursoMateria = [];
-$rAsig = mysqli_query(
-    $conn,
-    "SELECT cm.id AS curso_materia_id, cm.curso_id, cm.materia_id, cm.profesor_id, cm.aula AS cm_aula,
-            c.anio, c.division, c.especialidad, c.ciclo_lectivo, c.turno AS curso_turno,
-            m.nombre AS materia, m.codigo AS materia_abrev,
-            u.apellido AS prof_apellido, u.nombre AS prof_nombre,
-            hm.id AS horario_id, hm.dia_semana, hm.hora_inicio, hm.hora_fin, hm.aula AS hm_aula
-     FROM curso_materia cm
-     INNER JOIN cursos c ON c.id = cm.curso_id
-     INNER JOIN materias m ON m.id = cm.materia_id
-     LEFT JOIN usuarios u ON u.id = cm.profesor_id
-     LEFT JOIN horarios_materia hm ON hm.curso_materia_id = cm.id
-     WHERE cm.activo = 1 AND c.activo = 1
-     ORDER BY c.anio, c.division, m.nombre, hm.dia_semana, hm.hora_inicio"
-);
-while ($rAsig && ($row = mysqli_fetch_assoc($rAsig))) {
-    $cmId = (int)$row['curso_materia_id'];
-    if (!isset($asignacionesAgrupadas[$cmId])) {
-        $asignacionesAgrupadas[$cmId] = [
-            'curso_materia_id' => $cmId,
-            'curso_id' => (int)$row['curso_id'],
-            'materia_id' => (int)$row['materia_id'],
-            'profesor_id' => (int)($row['profesor_id'] ?? 0),
-            'aula_defecto' => (string)($row['cm_aula'] ?: 'Aula 101'),
-            'anio' => (int)$row['anio'],
-            'division' => (int)$row['division'],
-            'especialidad' => (string)$row['especialidad'],
-            'ciclo_lectivo' => (int)$row['ciclo_lectivo'],
-            'curso_turno' => (string)$row['curso_turno'],
-            'materia' => (string)$row['materia'],
-            'materia_abrev' => (string)($row['materia_abrev'] ?? ''),
-            'profesor_nombre' => $row['prof_apellido'] ? ($row['prof_apellido'] . ', ' . $row['prof_nombre']) : '',
-            'bloques' => [],
-        ];
-        $cmPorClaveCursoMateria[$row['curso_id'] . ':' . $row['materia_id']] = $cmId;
-    }
-    if (!empty($row['horario_id'])) {
-        $hIni = (int)$row['hora_inicio'];
-        $hFin = (int)$row['hora_fin'];
-        $asignacionesAgrupadas[$cmId]['bloques'][] = [
-            'horario_id' => (int)$row['horario_id'],
-            'dia' => (int)$row['dia_semana'],
-            'turno' => obtenerTurnoPorHora($hIni) ?: 'Mañana',
-            'hora_inicio' => $hIni,
-            'hora_fin' => $hFin,
-            'aula' => (string)(!empty($row['hm_aula']) ? $row['hm_aula'] : ($row['cm_aula'] ?: 'Aula 101')),
-        ];
-    }
+$rCmMap = mysqli_query($conn, "SELECT id, curso_id, materia_id FROM curso_materia WHERE activo = 1");
+while ($rCmMap && ($rm = mysqli_fetch_assoc($rCmMap))) {
+    $cmPorClaveCursoMateria[$rm['curso_id'] . ':' . $rm['materia_id']] = (int)$rm['id'];
 }
+
+$totalAsignacionesActivas = count($cmPorClaveCursoMateria);
 
 // Modo edición de una materia asignada (`?editar_cm=ID`)
 $editarCmId = (int)($_GET["editar_cm"] ?? $_POST["editar_cm_id"] ?? 0);
-$cmEditando = ($editarCmId > 0 && isset($asignacionesAgrupadas[$editarCmId])) ? $asignacionesAgrupadas[$editarCmId] : null;
+$cmEditando = null;
+if ($editarCmId > 0) {
+    $stmtEd = mysqli_prepare(
+        $conn,
+        "SELECT cm.id AS curso_materia_id, cm.curso_id, cm.materia_id, cm.profesor_id, cm.aula AS cm_aula,
+                c.anio, c.division, c.especialidad, c.ciclo_lectivo, c.turno AS curso_turno,
+                m.nombre AS materia, m.codigo AS materia_abrev,
+                u.apellido AS prof_apellido, u.nombre AS prof_nombre,
+                hm.id AS horario_id, hm.dia_semana, hm.hora_inicio, hm.hora_fin, hm.aula AS hm_aula
+         FROM curso_materia cm
+         INNER JOIN cursos c ON c.id = cm.curso_id
+         INNER JOIN materias m ON m.id = cm.materia_id
+         LEFT JOIN usuarios u ON u.id = cm.profesor_id
+         LEFT JOIN horarios_materia hm ON hm.curso_materia_id = cm.id
+         WHERE cm.id = ? AND cm.activo = 1
+         ORDER BY hm.dia_semana, hm.hora_inicio"
+    );
+    if ($stmtEd) {
+        mysqli_stmt_bind_param($stmtEd, "i", $editarCmId);
+        mysqli_stmt_execute($stmtEd);
+        $rEd = mysqli_stmt_get_result($stmtEd);
+        while ($rEd && ($row = mysqli_fetch_assoc($rEd))) {
+            if ($cmEditando === null) {
+                $cmEditando = [
+                    'curso_materia_id' => (int)$row['curso_materia_id'],
+                    'curso_id' => (int)$row['curso_id'],
+                    'materia_id' => (int)$row['materia_id'],
+                    'profesor_id' => (int)($row['profesor_id'] ?? 0),
+                    'aula_defecto' => (string)($row['cm_aula'] ?: 'Aula 101'),
+                    'anio' => (int)$row['anio'],
+                    'division' => (int)$row['division'],
+                    'especialidad' => (string)$row['especialidad'],
+                    'ciclo_lectivo' => (int)$row['ciclo_lectivo'],
+                    'curso_turno' => (string)$row['curso_turno'],
+                    'materia' => (string)$row['materia'],
+                    'materia_abrev' => (string)($row['materia_abrev'] ?? ''),
+                    'profesor_nombre' => $row['prof_apellido'] ? ($row['prof_apellido'] . ', ' . $row['prof_nombre']) : '',
+                    'bloques' => [],
+                ];
+            }
+            if (!empty($row['horario_id'])) {
+                $hIni = (int)$row['hora_inicio'];
+                $hFin = (int)$row['hora_fin'];
+                $cmEditando['bloques'][] = [
+                    'horario_id' => (int)$row['horario_id'],
+                    'dia' => (int)$row['dia_semana'],
+                    'turno' => obtenerTurnoPorHora($hIni) ?: 'Mañana',
+                    'hora_inicio' => $hIni,
+                    'hora_fin' => $hFin,
+                    'aula' => (string)(!empty($row['hm_aula']) ? $row['hm_aula'] : ($row['cm_aula'] ?: 'Aula 101')),
+                ];
+            }
+        }
+        mysqli_stmt_close($stmtEd);
+    }
+}
+
+// Cronograma agrupado por curso_materia: CARGA BAJO DEMANDA (al elegir curso, buscar o tocar Ver todo)
+$filtroCursoGet = (int)($_GET['filtro_curso'] ?? 0);
+$buscarCronoGet = trim($_GET['buscar_crono'] ?? '');
+$verCronoGet = isset($_GET['ver_crono']) && $_GET['ver_crono'] === '1';
+$debeCargarCrono = ($filtroCursoGet > 0 || $buscarCronoGet !== '' || $verCronoGet);
+
+$asignacionesAgrupadas = [];
+if ($debeCargarCrono) {
+    $whereCr = " WHERE cm.activo = 1 AND c.activo = 1 ";
+    $typesCr = "";
+    $paramsCr = [];
+    if ($filtroCursoGet > 0) {
+        $whereCr .= " AND cm.curso_id = ? ";
+        $typesCr .= "i";
+        $paramsCr[] = $filtroCursoGet;
+    }
+    if ($buscarCronoGet !== '') {
+        $whereCr .= " AND (m.nombre LIKE ? OR m.codigo LIKE ? OR u.nombre LIKE ? OR u.apellido LIKE ? OR cm.aula LIKE ? OR hm.aula LIKE ? OR c.especialidad LIKE ?) ";
+        $likeCr = '%' . $buscarCronoGet . '%';
+        array_push($paramsCr, $likeCr, $likeCr, $likeCr, $likeCr, $likeCr, $likeCr, $likeCr);
+        $typesCr .= "sssssss";
+    }
+
+    $stmtAsig = mysqli_prepare(
+        $conn,
+        "SELECT cm.id AS curso_materia_id, cm.curso_id, cm.materia_id, cm.profesor_id, cm.aula AS cm_aula,
+                c.anio, c.division, c.especialidad, c.ciclo_lectivo, c.turno AS curso_turno,
+                m.nombre AS materia, m.codigo AS materia_abrev,
+                u.apellido AS prof_apellido, u.nombre AS prof_nombre,
+                hm.id AS horario_id, hm.dia_semana, hm.hora_inicio, hm.hora_fin, hm.aula AS hm_aula
+         FROM curso_materia cm
+         INNER JOIN cursos c ON c.id = cm.curso_id
+         INNER JOIN materias m ON m.id = cm.materia_id
+         LEFT JOIN usuarios u ON u.id = cm.profesor_id
+         LEFT JOIN horarios_materia hm ON hm.curso_materia_id = cm.id
+         $whereCr
+         ORDER BY c.anio, c.division, m.nombre, hm.dia_semana, hm.hora_inicio"
+    );
+    if ($stmtAsig) {
+        if ($typesCr !== '') {
+            mysqli_stmt_bind_param($stmtAsig, $typesCr, ...$paramsCr);
+        }
+        mysqli_stmt_execute($stmtAsig);
+        $rAsig = mysqli_stmt_get_result($stmtAsig);
+        while ($rAsig && ($row = mysqli_fetch_assoc($rAsig))) {
+            $cmId = (int)$row['curso_materia_id'];
+            if (!isset($asignacionesAgrupadas[$cmId])) {
+                $asignacionesAgrupadas[$cmId] = [
+                    'curso_materia_id' => $cmId,
+                    'curso_id' => (int)$row['curso_id'],
+                    'materia_id' => (int)$row['materia_id'],
+                    'profesor_id' => (int)($row['profesor_id'] ?? 0),
+                    'aula_defecto' => (string)($row['cm_aula'] ?: 'Aula 101'),
+                    'anio' => (int)$row['anio'],
+                    'division' => (int)$row['division'],
+                    'especialidad' => (string)$row['especialidad'],
+                    'ciclo_lectivo' => (int)$row['ciclo_lectivo'],
+                    'curso_turno' => (string)$row['curso_turno'],
+                    'materia' => (string)$row['materia'],
+                    'materia_abrev' => (string)($row['materia_abrev'] ?? ''),
+                    'profesor_nombre' => $row['prof_apellido'] ? ($row['prof_apellido'] . ', ' . $row['prof_nombre']) : '',
+                    'bloques' => [],
+                ];
+            }
+            if (!empty($row['horario_id'])) {
+                $hIni = (int)$row['hora_inicio'];
+                $hFin = (int)$row['hora_fin'];
+                $asignacionesAgrupadas[$cmId]['bloques'][] = [
+                    'horario_id' => (int)$row['horario_id'],
+                    'dia' => (int)$row['dia_semana'],
+                    'turno' => obtenerTurnoPorHora($hIni) ?: 'Mañana',
+                    'hora_inicio' => $hIni,
+                    'hora_fin' => $hFin,
+                    'aula' => (string)(!empty($row['hm_aula']) ? $row['hm_aula'] : ($row['cm_aula'] ?: 'Aula 101')),
+                ];
+            }
+        }
+        mysqli_stmt_close($stmtAsig);
+    }
+}
 
 // Valores iniciales del formulario (soporta conservar datos si hubo error de POST)
 $cursoFormDef = $cmEditando ? $cmEditando['curso_id'] : (int)($_POST['curso_id'] ?? 0);
@@ -827,17 +919,13 @@ $sidebar = ($rolActual === "Administrador")
         </div>
 
         <!-- 3. CRONOGRAMA AGRUPADO POR CURSO Y MATERIA -->
-        <?php $filtroCursoGet = (int)($_GET['filtro_curso'] ?? 0); ?>
         <div class="card" id="cronograma-actual">
-            <h2 style="margin-bottom:6px;">Cronograma Actual (<span id="cronoContador"><?php echo count($asignacionesAgrupadas); ?></span> materias asignadas)</h2>
-            <p style="margin-bottom:14px; font-size:13px; color:#64748b;">
-                Cada fila agrupa todos los días y horarios de una materia en un curso. Usá <strong>Editar horarios</strong> para cambiar días, turnos, horas, aula o profesor sin perder las asistencias de los alumnos.
-            </p>
-            <div class="filter-grid" style="margin-bottom:14px;">
+            <h2 style="margin-bottom:14px;">Cronograma Actual (<?php echo $debeCargarCrono ? count($asignacionesAgrupadas) . ' encontradas' : $totalAsignacionesActivas . ' materias asignadas'; ?>)</h2>
+            <form method="GET" action="asignar_materias.php#cronograma-actual" class="filter-grid" style="margin-bottom:14px;">
                 <div>
                     <label for="filtroCursoCrono">Filtrar por curso</label>
-                    <select id="filtroCursoCrono" style="margin-bottom:0;">
-                        <option value="">Todos los cursos (<?php echo count($cursosArr); ?>)</option>
+                    <select id="filtroCursoCrono" name="filtro_curso" style="margin-bottom:0;">
+                        <option value="0">Seleccionar curso...</option>
                         <?php foreach ($cursosArr as $c): ?>
                             <option value="<?php echo (int)$c['id']; ?>" <?php echo $filtroCursoGet === (int)$c['id'] ? 'selected' : ''; ?>>
                                 <?php echo (int)$c['anio'] . '° ' . (int)$c['division'] . 'ª - ' . htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8') . ' (' . (int)$c['ciclo_lectivo'] . ' · ' . htmlspecialchars($c['turno'], ENT_QUOTES, 'UTF-8') . ')'; ?>
@@ -847,9 +935,21 @@ $sidebar = ($rolActual === "Administrador")
                 </div>
                 <div>
                     <label for="buscarCrono">Buscar materia, profesor o aula</label>
-                    <input type="search" id="buscarCrono" placeholder="Ej: Matemática, Messi, Lab..." style="margin-bottom:0;">
+                    <input type="search" id="buscarCrono" name="buscar_crono" placeholder="Ej: Matemática, Messi, Lab..." value="<?php echo htmlspecialchars($buscarCronoGet, ENT_QUOTES, 'UTF-8'); ?>" style="margin-bottom:0;">
                 </div>
-            </div>
+                <div class="filter-buttons">
+                    <button type="submit" class="btn">Buscar</button>
+                    <a href="asignar_materias.php?ver_crono=1#cronograma-actual" class="btn-secondary">Ver todo</a>
+                    <?php if ($debeCargarCrono): ?>
+                        <a href="asignar_materias.php#cronograma-actual" class="btn-secondary">Limpiar</a>
+                    <?php endif; ?>
+                </div>
+            </form>
+            <?php if (!$debeCargarCrono): ?>
+                <p style="margin:8px 0 0; color:var(--muted); text-align:center; font-size:0.92rem;">
+                    Elegí un curso o buscá una materia/profesor para cargar el cronograma.
+                </p>
+            <?php else: ?>
             <div class="table-wrapper">
                 <table>
                     <thead>
@@ -913,11 +1013,12 @@ $sidebar = ($rolActual === "Administrador")
                                 <td colspan="5" style="text-align:center; padding:18px; color:var(--text-muted);">No hay materias que coincidan con el curso o búsqueda seleccionada.</td>
                             </tr>
                         <?php else: ?>
-                            <tr><td colspan="5" style="text-align:center; color:#777;">No hay materias asignadas todavía.</td></tr>
+                            <tr><td colspan="5" style="text-align:center; color:#777;">No se encontraron materias con esos filtros.</td></tr>
                         <?php endif; ?>
                     </tbody>
                 </table>
             </div>
+            <?php endif; ?>
         </div>
     </div>
 </div>
@@ -1160,44 +1261,6 @@ $sidebar = ($rolActual === "Administrador")
     // Cargar filas iniciales
     BLOQUES_INICIALES.forEach((bl) => crearFilaBloque(bl));
     verificarExistente();
-
-    // Filtro por curso y búsqueda rápida en Cronograma Actual
-    const filtroCursoCrono = document.getElementById('filtroCursoCrono');
-    const buscarCrono = document.getElementById('buscarCrono');
-    const cronoContador = document.getElementById('cronoContador');
-    const cronoSinResultados = document.getElementById('cronoSinResultados');
-    const cronoRows = Array.from(document.querySelectorAll('.crono-row'));
-
-    function filtrarCronograma() {
-        const cursoSel = filtroCursoCrono ? filtroCursoCrono.value : '';
-        const texto = buscarCrono ? buscarCrono.value.trim().toLowerCase() : '';
-        let visibles = 0;
-
-        cronoRows.forEach((tr) => {
-            const cId = tr.getAttribute('data-curso-id') || '';
-            const txt = (tr.getAttribute('data-search') || '').toLowerCase();
-            const okCurso = !cursoSel || cId === cursoSel;
-            const okTexto = !texto || txt.includes(texto);
-            const show = okCurso && okTexto;
-            tr.style.display = show ? '' : 'none';
-            if (show) visibles++;
-        });
-
-        if (cronoContador) {
-            cronoContador.textContent = String(visibles);
-        }
-        if (cronoSinResultados) {
-            cronoSinResultados.style.display = (cronoRows.length > 0 && visibles === 0) ? '' : 'none';
-        }
-    }
-
-    if (filtroCursoCrono) {
-        filtroCursoCrono.addEventListener('change', filtrarCronograma);
-    }
-    if (buscarCrono) {
-        buscarCrono.addEventListener('input', filtrarCronograma);
-    }
-    filtrarCronograma();
 })();
 </script>
 </body>

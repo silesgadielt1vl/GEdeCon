@@ -193,6 +193,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['presentar_certificado
     }
 }
 
+$buscarCertTut = trim($_GET['buscar_cert'] ?? '');
+$estadoCertTut = trim($_GET['estado_cert'] ?? '');
+if (!in_array($estadoCertTut, ['', 'Pendiente', 'Aprobado', 'Rechazado', 'Todos'], true)) {
+    $estadoCertTut = '';
+}
+$debeCargarCertTut = ($buscarCertTut !== '' || $estadoCertTut !== '');
+
 $inasistencias = [];
 $certificados = [];
 if ($alumno_seleccionado > 0) {
@@ -219,24 +226,43 @@ if ($alumno_seleccionado > 0) {
     }
     mysqli_stmt_close($stmtIn);
 
-    $stmtCert = mysqli_prepare(
-        $conn,
-        "SELECT c.id, c.archivo_nombre, c.estado, c.observaciones, c.motivo_rechazo, c.fecha_presentacion,
-                a.fecha AS fecha_falta, m.nombre AS materia
-         FROM certificados c
-         INNER JOIN asistencias a ON a.id = c.asistencia_id
-         LEFT JOIN curso_materia cm ON cm.id = a.curso_materia_id
-         LEFT JOIN materias m ON m.id = cm.materia_id
-         WHERE c.alumno_id = ?
-         ORDER BY c.fecha_presentacion DESC"
-    );
-    mysqli_stmt_bind_param($stmtCert, "i", $alumno_seleccionado);
-    mysqli_stmt_execute($stmtCert);
-    $rC = mysqli_stmt_get_result($stmtCert);
-    while ($rC && ($row = mysqli_fetch_assoc($rC))) {
-        $certificados[] = $row;
+    if ($debeCargarCertTut) {
+        $whereCT = " WHERE c.alumno_id = ? ";
+        $typesCT = "i";
+        $paramsCT = [$alumno_seleccionado];
+        if ($estadoCertTut !== '' && $estadoCertTut !== 'Todos') {
+            $whereCT .= " AND c.estado = ? ";
+            $typesCT .= "s";
+            $paramsCT[] = $estadoCertTut;
+        }
+        if ($buscarCertTut !== '') {
+            $whereCT .= " AND (m.nombre LIKE ? OR c.archivo_nombre LIKE ? OR c.observaciones LIKE ?) ";
+            $likeCT = '%' . $buscarCertTut . '%';
+            array_push($paramsCT, $likeCT, $likeCT, $likeCT);
+            $typesCT .= "sss";
+        }
+        $stmtCert = mysqli_prepare(
+            $conn,
+            "SELECT c.id, c.archivo_nombre, c.estado, c.observaciones, c.motivo_rechazo, c.fecha_presentacion,
+                    a.fecha AS fecha_falta, m.nombre AS materia
+             FROM certificados c
+             INNER JOIN asistencias a ON a.id = c.asistencia_id
+             LEFT JOIN curso_materia cm ON cm.id = a.curso_materia_id
+             LEFT JOIN materias m ON m.id = cm.materia_id
+             $whereCT
+             ORDER BY c.fecha_presentacion DESC
+             LIMIT 40"
+        );
+        if ($stmtCert) {
+            mysqli_stmt_bind_param($stmtCert, $typesCT, ...$paramsCT);
+            mysqli_stmt_execute($stmtCert);
+            $rC = mysqli_stmt_get_result($stmtCert);
+            while ($rC && ($row = mysqli_fetch_assoc($rC))) {
+                $certificados[] = $row;
+            }
+            mysqli_stmt_close($stmtCert);
+        }
     }
-    mysqli_stmt_close($stmtCert);
 }
 ?>
 <!DOCTYPE html>
@@ -314,10 +340,35 @@ if ($alumno_seleccionado > 0) {
                 <?php endif; ?>
             </div>
 
-            <div class="card">
-                <h2>Historial de certificados</h2>
-                <?php if (count($certificados) === 0): ?>
-                    <p>No hay certificados registrados para este alumno.</p>
+            <div class="card" id="historial-certificados">
+                <h2 style="margin-bottom:14px;">Historial de certificados</h2>
+                <form method="GET" action="certificados.php#historial-certificados" class="filter-grid" style="margin-bottom:14px;">
+                    <input type="hidden" name="alumno_id" value="<?php echo (int)$alumno_seleccionado; ?>">
+                    <div>
+                        <label for="buscarCertTut">Buscar materia o archivo</label>
+                        <input type="text" id="buscarCertTut" name="buscar_cert" placeholder="Buscar..." value="<?php echo htmlspecialchars($buscarCertTut, ENT_QUOTES, 'UTF-8'); ?>" style="margin-bottom:0;">
+                    </div>
+                    <div>
+                        <label for="estadoCertTut">Estado</label>
+                        <select id="estadoCertTut" name="estado_cert" style="margin-bottom:0;">
+                            <option value="">Seleccionar estado...</option>
+                            <?php foreach (['Pendiente', 'Aprobado', 'Rechazado', 'Todos'] as $estT): ?>
+                                <option value="<?php echo $estT; ?>" <?php echo $estadoCertTut === $estT ? 'selected' : ''; ?>><?php echo $estT; ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="filter-buttons">
+                        <button type="submit" class="btn">Buscar</button>
+                        <a href="certificados.php?alumno_id=<?php echo (int)$alumno_seleccionado; ?>&estado_cert=Todos#historial-certificados" class="btn-secondary">Ver todos</a>
+                        <?php if ($debeCargarCertTut): ?>
+                            <a href="certificados.php?alumno_id=<?php echo (int)$alumno_seleccionado; ?>" class="btn-secondary">Limpiar</a>
+                        <?php endif; ?>
+                    </div>
+                </form>
+                <?php if (!$debeCargarCertTut): ?>
+                    <p style="margin:6px 0 0; color:var(--muted); text-align:center;">Buscá o elegí un estado para cargar el historial de certificados.</p>
+                <?php elseif (count($certificados) === 0): ?>
+                    <p>No se encontraron certificados con los filtros seleccionados.</p>
                 <?php else: ?>
                     <div class="table-wrapper">
                         <table>

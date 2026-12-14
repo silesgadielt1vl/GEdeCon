@@ -8,31 +8,57 @@ requerirPermiso($conn, 'reemplazos');
 
 $preceptor_id = (int)$_SESSION['usuario_id'];
 
-$reemplazos = [];
-$stmt = mysqli_prepare(
-    $conn,
-    "SELECT
-        r.id, r.curso_id, r.preceptor_ausente_id, r.preceptor_reemplazante_id,
-        r.fecha_inicio, r.fecha_fin, r.motivo, r.activo,
-        c.anio, c.division, c.especialidad,
-        u_aus.nombre AS aus_nombre, u_aus.apellido AS aus_apellido,
-        u_ree.nombre AS ree_nombre, u_ree.apellido AS ree_apellido
-     FROM reemplazos_preceptores r
-     INNER JOIN cursos c ON r.curso_id = c.id
-     INNER JOIN usuarios u_aus ON r.preceptor_ausente_id = u_aus.id
-     INNER JOIN usuarios u_ree ON r.preceptor_reemplazante_id = u_ree.id
-     WHERE r.preceptor_reemplazante_id = ? OR r.preceptor_ausente_id = ?
-     ORDER BY r.activo DESC, r.fecha_inicio DESC"
-);
+$busquedaReemp = trim($_GET['buscar'] ?? '');
+$filtroEstadoReemp = trim($_GET['estado'] ?? '');
+if (!in_array($filtroEstadoReemp, ['', 'activo', 'finalizado', 'todos'], true)) {
+    $filtroEstadoReemp = '';
+}
+$debeCargarReemp = ($busquedaReemp !== '' || $filtroEstadoReemp !== '');
 
-if ($stmt) {
-    mysqli_stmt_bind_param($stmt, "ii", $preceptor_id, $preceptor_id);
-    mysqli_stmt_execute($stmt);
-    $res = mysqli_stmt_get_result($stmt);
-    while ($row = mysqli_fetch_assoc($res)) {
-        $reemplazos[] = $row;
+$reemplazos = [];
+if ($debeCargarReemp) {
+    $whereR = " WHERE (r.preceptor_reemplazante_id = ? OR r.preceptor_ausente_id = ?) ";
+    $typesR = "ii";
+    $paramsR = [$preceptor_id, $preceptor_id];
+
+    if ($filtroEstadoReemp === 'activo') {
+        $whereR .= " AND r.activo = 1 ";
+    } elseif ($filtroEstadoReemp === 'finalizado') {
+        $whereR .= " AND r.activo = 0 ";
     }
-    mysqli_stmt_close($stmt);
+    if ($busquedaReemp !== '') {
+        $whereR .= " AND (c.especialidad LIKE ? OR u_aus.nombre LIKE ? OR u_aus.apellido LIKE ? OR u_ree.nombre LIKE ? OR u_ree.apellido LIKE ? OR r.motivo LIKE ?) ";
+        $likeR = '%' . $busquedaReemp . '%';
+        array_push($paramsR, $likeR, $likeR, $likeR, $likeR, $likeR, $likeR);
+        $typesR .= "ssssss";
+    }
+
+    $stmt = mysqli_prepare(
+        $conn,
+        "SELECT
+            r.id, r.curso_id, r.preceptor_ausente_id, r.preceptor_reemplazante_id,
+            r.fecha_inicio, r.fecha_fin, r.motivo, r.activo,
+            c.anio, c.division, c.especialidad,
+            u_aus.nombre AS aus_nombre, u_aus.apellido AS aus_apellido,
+            u_ree.nombre AS ree_nombre, u_ree.apellido AS ree_apellido
+         FROM reemplazos_preceptores r
+         INNER JOIN cursos c ON r.curso_id = c.id
+         INNER JOIN usuarios u_aus ON r.preceptor_ausente_id = u_aus.id
+         INNER JOIN usuarios u_ree ON r.preceptor_reemplazante_id = u_ree.id
+         $whereR
+         ORDER BY r.activo DESC, r.fecha_inicio DESC
+         LIMIT 50"
+    );
+
+    if ($stmt) {
+        mysqli_stmt_bind_param($stmt, $typesR, ...$paramsR);
+        mysqli_stmt_execute($stmt);
+        $res = mysqli_stmt_get_result($stmt);
+        while ($row = mysqli_fetch_assoc($res)) {
+            $reemplazos[] = $row;
+        }
+        mysqli_stmt_close($stmt);
+    }
 }
 ?>
 <!DOCTYPE html>
@@ -53,9 +79,44 @@ if ($stmt) {
         <div class="main">
             <div class="page-header">
                 <h1>Cobertura de Reemplazos</h1>
-                <p>Monitorea los reemplazos en curso donde participas como titular o reemplazante. Los cursos cubiertos aparecen automáticamente en "Cursos".</p>
             </div>
 
+            <div class="filter-box" style="margin-bottom:18px;">
+                <form method="GET" class="filter-grid">
+                    <div>
+                        <label for="buscarReemp">Buscar curso, preceptor o motivo</label>
+                        <input type="text" id="buscarReemp" name="buscar" placeholder="Buscar..." value="<?php echo htmlspecialchars($busquedaReemp, ENT_QUOTES, 'UTF-8'); ?>">
+                    </div>
+                    <div>
+                        <label for="estadoReemp">Estado</label>
+                        <select id="estadoReemp" name="estado">
+                            <option value="">Seleccionar estado...</option>
+                            <option value="activo" <?php echo $filtroEstadoReemp === 'activo' ? 'selected' : ''; ?>>Activos</option>
+                            <option value="finalizado" <?php echo $filtroEstadoReemp === 'finalizado' ? 'selected' : ''; ?>>Finalizados</option>
+                            <option value="todos" <?php echo $filtroEstadoReemp === 'todos' ? 'selected' : ''; ?>>Todos</option>
+                        </select>
+                    </div>
+                    <div class="filter-buttons">
+                        <button type="submit" class="btn">Buscar</button>
+                        <a href="reemplazos.php?estado=activo" class="btn-secondary">Activos</a>
+                        <?php if ($debeCargarReemp): ?>
+                            <a href="reemplazos.php" class="btn-secondary">Limpiar</a>
+                        <?php endif; ?>
+                    </div>
+                </form>
+            </div>
+
+            <?php if (!$debeCargarReemp): ?>
+                <div class="card" style="text-align:center; padding:32px 20px;">
+                    <p style="margin:0 0 14px; color:var(--muted); font-size:0.95rem;">
+                        Buscá o elegí un estado para consultar tus reemplazos.
+                    </p>
+                    <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
+                        <a href="reemplazos.php?estado=activo" class="btn">Ver activos</a>
+                        <a href="reemplazos.php?estado=todos" class="btn-secondary">Ver todos</a>
+                    </div>
+                </div>
+            <?php else: ?>
             <div class="card list-card">
                 <h2>Mis Reemplazos Activos y Pasados</h2>
 
@@ -129,11 +190,7 @@ if ($stmt) {
                     </table>
                 </div>
             </div>
-
-            <div class="info-footer">
-                <svg viewBox="0 0 24 24" width="20" height="20" style="color: var(--primary);"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z" fill="currentColor"/></svg>
-                <p>Nota: Los reemplazos de preceptorías son asignados por el equipo directivo desde su panel de gestión y quedan registrados en auditoría.</p>
-            </div>
+            <?php endif; ?>
         </div>
     </div>
 </body>

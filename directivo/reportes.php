@@ -38,6 +38,7 @@ $tipo_mensaje = "";
 $fechasValidas = true;
 
 $consultarReporte = isset($_GET["generar"])
+    || (isset($_GET["ver"]) && $_GET["ver"] === "1")
     || (isset($_GET["export"]) && $_GET["export"] === "csv")
     || ($tipo === "alumno_individual" && $alumno_id > 0);
 
@@ -383,23 +384,45 @@ if (isset($_GET["export"]) && $_GET["export"] === "csv") {
 }
 
 /*
- * Historial reciente de reportes generados (incluye los de directivos, admin y preceptores)
+ * Historial reciente de reportes generados: carga bajo demanda
  */
+$buscarHistDir = trim($_GET["buscar_hist"] ?? "");
+$verHistorialDir = ($buscarHistDir !== "" || (isset($_GET["ver_historial"]) && $_GET["ver_historial"] === "1"));
 $historialReportes = [];
-$rHist = mysqli_query(
-    $conn,
-    "SELECT r.id, r.tipo, r.curso_id, r.parametros, r.fecha_generacion,
-            u.nombre, u.apellido, ro.nombre AS rol,
-            c.anio, c.division, c.especialidad
-     FROM reportes r
-     INNER JOIN usuarios u ON u.id = r.generado_por_usuario_id
-     INNER JOIN roles ro ON ro.id = u.rol_id
-     LEFT JOIN cursos c ON c.id = r.curso_id
-     ORDER BY r.fecha_generacion DESC, r.id DESC
-     LIMIT 20"
-);
-while ($rHist && ($rowH = mysqli_fetch_assoc($rHist))) {
-    $historialReportes[] = $rowH;
+if ($verHistorialDir) {
+    $whereHD = "";
+    $typesHD = "";
+    $paramsHD = [];
+    if ($buscarHistDir !== "") {
+        $whereHD = " WHERE (r.tipo LIKE ? OR r.parametros LIKE ? OR u.nombre LIKE ? OR u.apellido LIKE ? OR c.especialidad LIKE ?) ";
+        $likeHD = "%" . $buscarHistDir . "%";
+        array_push($paramsHD, $likeHD, $likeHD, $likeHD, $likeHD, $likeHD);
+        $typesHD = "sssss";
+    }
+    $stmtHistDir = mysqli_prepare(
+        $conn,
+        "SELECT r.id, r.tipo, r.curso_id, r.parametros, r.fecha_generacion,
+                u.nombre, u.apellido, ro.nombre AS rol,
+                c.anio, c.division, c.especialidad
+         FROM reportes r
+         INNER JOIN usuarios u ON u.id = r.generado_por_usuario_id
+         INNER JOIN roles ro ON ro.id = u.rol_id
+         LEFT JOIN cursos c ON c.id = r.curso_id
+         $whereHD
+         ORDER BY r.fecha_generacion DESC, r.id DESC
+         LIMIT 25"
+    );
+    if ($stmtHistDir) {
+        if ($typesHD !== "") {
+            mysqli_stmt_bind_param($stmtHistDir, $typesHD, ...$paramsHD);
+        }
+        mysqli_stmt_execute($stmtHistDir);
+        $rHist = mysqli_stmt_get_result($stmtHistDir);
+        while ($rHist && ($rowH = mysqli_fetch_assoc($rHist))) {
+            $historialReportes[] = $rowH;
+        }
+        mysqli_stmt_close($stmtHistDir);
+    }
 }
 
 /*
@@ -450,7 +473,6 @@ if ($rolActual === "Administrador") {
 
         <div class="page-header">
             <h1>Reportes</h1>
-            <p>Consulte el resumen institucional de asistencias, inasistencias y llegadas tarde por curso.</p>
         </div>
 
 
@@ -478,10 +500,6 @@ if ($rolActual === "Administrador") {
         <div class="info-box hide-on-print">
 
             <h2>Generar reporte</h2>
-
-            <p>
-                Elegí un reporte general por curso o seleccioná <strong>Reporte individual de un alumno</strong> para ver su ficha completa, materias, historial, alertas y retiros.
-            </p>
 
 
             <form method="GET" id="formReportesDir">
@@ -837,8 +855,26 @@ if ($rolActual === "Administrador") {
 
         <?php endif; ?>
 
-        <div class="card hide-on-print">
+        <div class="card hide-on-print" id="historial-reportes">
             <h2 style="margin-bottom:14px;">Historial de reportes generados</h2>
+            <form method="GET" action="reportes.php#historial-reportes" style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin-bottom:14px;">
+                <div style="flex:1 1 220px;">
+                    <label for="buscarHistDir">Buscar en el historial</label>
+                    <input type="text" id="buscarHistDir" name="buscar_hist" placeholder="Tipo, alumno, curso o usuario..." value="<?php echo htmlspecialchars($buscarHistDir, ENT_QUOTES, 'UTF-8'); ?>" style="margin-bottom:0;">
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="submit" class="btn">Buscar</button>
+                    <a href="reportes.php?ver_historial=1#historial-reportes" class="btn-secondary">Ver recientes</a>
+                    <?php if ($verHistorialDir): ?>
+                        <a href="reportes.php" class="btn-secondary">Ocultar</a>
+                    <?php endif; ?>
+                </div>
+            </form>
+            <?php if (!$verHistorialDir): ?>
+                <p style="margin:6px 0 0; color:var(--muted); font-size:0.9rem;">
+                    Buscá en el historial o tocá <strong>Ver recientes</strong> para consultar reportes anteriores.
+                </p>
+            <?php else: ?>
             <div class="table-wrapper">
                 <table>
                     <thead>
@@ -861,7 +897,7 @@ if ($rolActual === "Administrador") {
                                 $pCurso = (int)($hr['curso_id'] ?? 0);
                                 $pAlId = (int)($p['alumno_id'] ?? 0);
                                 $pAlNom = (string)($p['alumno_nombre'] ?? '');
-                                $linkHist = '?tipo=' . urlencode($pTipo) . '&curso_id=' . $pCurso;
+                                $linkHist = '?tipo=' . urlencode($pTipo) . '&curso_id=' . $pCurso . '&ver=1';
                                 if ($pTipo === 'alumno_individual' && $pAlId > 0) {
                                     $linkHist .= '&alumno_id=' . $pAlId;
                                     if (!empty($p['fecha_desde'])) $linkHist .= '&fecha_desde=' . urlencode((string)$p['fecha_desde']);
@@ -894,12 +930,13 @@ if ($rolActual === "Administrador") {
                             <?php endforeach; ?>
                         <?php else: ?>
                             <tr>
-                                <td colspan="5" style="text-align:center;">Todavía no hay reportes registrados en el historial.</td>
+                                <td colspan="5" style="text-align:center;">No se encontraron reportes con esa búsqueda.</td>
                             </tr>
                         <?php endif; ?>
                     </tbody>
                 </table>
             </div>
+            <?php endif; ?>
         </div>
 
 

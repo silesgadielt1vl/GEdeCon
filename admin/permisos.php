@@ -436,9 +436,7 @@ if ($debeCargarListado) {
     <div class="main">
         <div class="page-header perm-hero">
             <div>
-                <div class="perm-admin-pill">Función exclusiva de Administrador</div>
                 <h1>Permisos y Funciones por Usuario</h1>
-                <p>Decidí exactamente qué módulos puede ver y utilizar cada <strong>Directivo</strong>, <strong>Preceptor</strong> o <strong>Profesor</strong>. Si desactivás una función, desaparece de su menú lateral y se bloquea el acceso directo por URL. El rol <strong>Administrador</strong> siempre mantiene control total.</p>
             </div>
             <a href="usuarios.php" class="btn-secondary">← Volver a Usuarios</a>
         </div>
@@ -607,14 +605,7 @@ if ($debeCargarListado) {
                         <?php endforeach; ?>
                     </div>
 
-                    <div class="perm-card-footer">
-                        <span class="perm-footer-hint">
-                            <?php if ($rolU === 'Directivo'): ?>
-                                Tip: podés usar <strong>Solo gestión académica</strong> para reservar Usuarios, Reglas/Alertas y Auditoría únicamente al Administrador.
-                            <?php else: ?>
-                                El panel de Inicio siempre permanece disponible para el usuario.
-                            <?php endif; ?>
-                        </span>
+                    <div class="perm-card-footer" style="justify-content:flex-end;">
                         <button type="submit" name="guardar_permisos" value="1" class="btn">
                             Guardar permisos
                         </button>

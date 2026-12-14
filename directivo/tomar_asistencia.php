@@ -222,7 +222,6 @@ if ($cm_id > 0) {
     <div class="main">
         <div class="page-header">
             <h1>Tomar Asistencia por Materia</h1>
-            <p>Registro institucional habilitado para Dirección (regla de <?php echo $tolMin; ?> minutos, alertas <?php echo htmlspecialchars($umbralesTxt, ENT_QUOTES, 'UTF-8'); ?><?php echo $esDobleJornada ? ', media jornada ' . number_format((float)$cfgInst['valor_falta_media_jornada'], 2, ',', '') : ''; ?> y auditoría automática).</p>
         </div>
 
         <?php if ($mensaje !== ""): ?>

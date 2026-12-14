@@ -268,7 +268,6 @@ $sidebar = ($rolActual === "Administrador")
     <div class="main">
         <div class="page-header">
             <h1>Configuración de Alertas y Reglas Institucionales</h1>
-            <p>Adaptá el sistema al reglamento de cualquier escuela: personalizá el nombre institucional, los umbrales de inasistencias, la tolerancia de llegadas tarde y el porcentaje mínimo por materia.</p>
         </div>
 
         <?php if ($mensaje !== ""): ?>
@@ -306,8 +305,7 @@ $sidebar = ($rolActual === "Administrador")
 
                 <!-- 1. IDENTIDAD DE LA ESCUELA -->
                 <div class="cfg-section">
-                    <h3>1. Identidad de la Institución</h3>
-                    <p class="cfg-hint">Se utiliza en comprobantes oficiales de retiro, reportes impresos y encabezados del sistema si se implementa en otra escuela.</p>
+                    <h3 style="margin-bottom:12px;">1. Identidad de la Institución</h3>
                     <div class="form-group" style="margin-bottom:0; max-width:560px;">
                         <label for="nombre_escuela">Nombre de la Escuela / Institución *</label>
                         <input
@@ -324,8 +322,7 @@ $sidebar = ($rolActual === "Administrador")
 
                 <!-- 2. UMBRALES DE ALERTAS DE INASISTENCIAS -->
                 <div class="cfg-section">
-                    <h3>2. Umbrales de Alertas por Inasistencias</h3>
-                    <p class="cfg-hint">Definí a cuántas faltas injustificadas se dispara cada nivel de alerta automática. Deben cumplir: <strong>Nivel 1 &lt; Nivel 2 &lt; Nivel 3</strong>.</p>
+                    <h3 style="margin-bottom:12px;">2. Umbrales de Alertas por Inasistencias</h3>
 
                     <div class="nivel-grid">
                         <div class="nivel-card">
@@ -368,29 +365,23 @@ $sidebar = ($rolActual === "Administrador")
                     <div class="switch-row">
                         <label class="switch-item">
                             <input type="checkbox" name="alerta_llegada_tarde_activa" value="1" <?php echo (int)$cfg['alerta_llegada_tarde_activa'] === 1 ? 'checked' : ''; ?>>
-                            <span><strong>Generar alerta automática por Llegada Tarde:</strong> crea un aviso diario en Preceptoría cada vez que un alumno llega tarde.</span>
+                            <span><strong>Generar alerta automática por Llegada Tarde</strong></span>
                         </label>
-                        <div class="switch-item" style="cursor:default; padding:10px 12px; border-radius:8px; background:var(--surface, rgba(15,23,42,0.12)); border:1px solid var(--border);">
-                            <span><strong>Al superar el Nivel 3 (sin bloqueo de cuenta):</strong> el alumno <strong>no</strong> se deshabilita; el sistema envía automáticamente un aviso al alumno y a sus padres/tutores informando que se llevó todas las materias con menos del <strong><?php echo (int)$cfg['porcentaje_asistencia_minimo']; ?>%</strong> de asistencia.</span>
-                        </div>
                     </div>
                 </div>
 
                 <!-- 3. REGLAS ACADÉMICAS DE ASISTENCIA -->
                 <div class="cfg-section">
-                    <h3>3. Reglas de Asistencia y Ponderación de Faltas</h3>
-                    <p class="cfg-hint">Ajustá los criterios de puntualidad, porcentaje de aprobación y cuánto descuenta cada estado según el régimen de la escuela.</p>
+                    <h3 style="margin-bottom:12px;">3. Reglas de Asistencia y Ponderación de Faltas</h3>
 
                     <div class="form-grid">
                         <div class="form-group">
                             <label for="minutos_tolerancia_tarde">Tolerancia de Llegada Tarde (minutos) *</label>
                             <input type="number" id="minutos_tolerancia_tarde" name="minutos_tolerancia_tarde" min="1" max="60" value="<?php echo (int)$cfg['minutos_tolerancia_tarde']; ?>" required>
-                            <small style="color:var(--muted, #64748b); font-size:12px;">Si supera estos minutos pasa automáticamente a "Ausente con Presente".</small>
                         </div>
                         <div class="form-group">
                             <label for="porcentaje_asistencia_minimo">Asistencia mínima por materia (%) *</label>
                             <input type="number" id="porcentaje_asistencia_minimo" name="porcentaje_asistencia_minimo" min="50" max="100" value="<?php echo (int)$cfg['porcentaje_asistencia_minimo']; ?>" required>
-                            <small style="color:var(--muted, #64748b); font-size:12px;">Usado en consultas de Profesores y panel del Alumno.</small>
                         </div>
                         <div class="form-group">
                             <label for="valor_falta_tarde">Valor Llegada Tarde *</label>
@@ -412,11 +403,9 @@ $sidebar = ($rolActual === "Administrador")
 
                     <label class="switch-item" style="margin-top:6px;">
                         <input type="checkbox" name="recalcular_ahora" value="1" checked>
-                        <span><strong>Aplicar los nuevos umbrales a los alumnos activos del ciclo actual</strong> (genera alertas faltantes y envía los avisos según el nuevo límite).</span>
+                        <span><strong>Aplicar los nuevos umbrales a los alumnos activos del ciclo actual</strong></span>
                     </label>
                 </div>
-
-                <div class="preview-reglas" id="previewReglas"></div>
 
                 <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
                     <button type="submit" name="guardar_config" class="btn">Guardar Configuración</button>

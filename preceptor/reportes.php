@@ -59,6 +59,7 @@ $fecha_hasta = $fechaHastaRaw !== '' ? $fechaHastaRaw : $defaultHasta;
 
 $consultarReporte = isset($_GET['generar'])
     || isset($_GET['guardado'])
+    || (isset($_GET['ver']) && $_GET['ver'] === '1')
     || (isset($_GET['export']) && $_GET['export'] === 'csv')
     || ($tipo_reporte === 'alumno_individual' && $alumno_seleccionado_id > 0);
 
@@ -370,26 +371,39 @@ if ($fechasValidas && isset($_GET['export']) && $_GET['export'] === 'csv') {
     }
 }
 
-// Historial de reportes generados por este preceptor
+// Historial de reportes generados: carga bajo demanda (no consulta todo de entrada)
+$buscarHist = trim($_GET['buscar_hist'] ?? '');
+$verHistorial = ($buscarHist !== '' || (isset($_GET['ver_historial']) && $_GET['ver_historial'] === '1'));
 $historial_reportes = [];
-$stmtHist = mysqli_prepare(
-    $conn,
-    "SELECT r.id, r.tipo, r.curso_id, r.parametros, r.fecha_generacion,
-            c.anio, c.division, c.especialidad
-     FROM reportes r
-     LEFT JOIN cursos c ON c.id = r.curso_id
-     WHERE r.generado_por_usuario_id = ?
-     ORDER BY r.fecha_generacion DESC, r.id DESC
-     LIMIT 20"
-);
-if ($stmtHist) {
-    mysqli_stmt_bind_param($stmtHist, "i", $preceptor_id);
-    mysqli_stmt_execute($stmtHist);
-    $resHist = mysqli_stmt_get_result($stmtHist);
-    while ($resHist && ($rowH = mysqli_fetch_assoc($resHist))) {
-        $historial_reportes[] = $rowH;
+if ($verHistorial) {
+    $whereH = " WHERE r.generado_por_usuario_id = ? ";
+    $typesH = "i";
+    $paramsH = [$preceptor_id];
+    if ($buscarHist !== '') {
+        $whereH .= " AND (r.tipo LIKE ? OR r.parametros LIKE ? OR c.especialidad LIKE ?) ";
+        $likeH = '%' . $buscarHist . '%';
+        array_push($paramsH, $likeH, $likeH, $likeH);
+        $typesH .= "sss";
     }
-    mysqli_stmt_close($stmtHist);
+    $stmtHist = mysqli_prepare(
+        $conn,
+        "SELECT r.id, r.tipo, r.curso_id, r.parametros, r.fecha_generacion,
+                c.anio, c.division, c.especialidad
+         FROM reportes r
+         LEFT JOIN cursos c ON c.id = r.curso_id
+         $whereH
+         ORDER BY r.fecha_generacion DESC, r.id DESC
+         LIMIT 25"
+    );
+    if ($stmtHist) {
+        mysqli_stmt_bind_param($stmtHist, $typesH, ...$paramsH);
+        mysqli_stmt_execute($stmtHist);
+        $resHist = mysqli_stmt_get_result($stmtHist);
+        while ($resHist && ($rowH = mysqli_fetch_assoc($resHist))) {
+            $historial_reportes[] = $rowH;
+        }
+        mysqli_stmt_close($stmtHist);
+    }
 }
 ?>
 <!DOCTYPE html>
@@ -414,7 +428,6 @@ if ($stmtHist) {
         <div class="main">
             <div class="page-header hide-on-print">
                 <h1>Reportes de Asistencias</h1>
-                <p>Generá, consultá y exportá reportes de tus cursos (incluye alumnos históricos del período y guarda tu historial de reportes).</p>
             </div>
 
             <?php if ($aviso !== ""): ?>
@@ -652,8 +665,26 @@ if ($stmtHist) {
             <?php endif; ?>
 
             <!-- Historial de reportes generados por el preceptor -->
-            <div class="card hide-on-print" style="margin-top:24px;">
+            <div class="card hide-on-print" style="margin-top:24px;" id="historial-reportes">
                 <h2 style="margin-bottom:14px;">Mis Reportes Generados</h2>
+                <form method="GET" action="reportes.php#historial-reportes" style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin-bottom:14px;">
+                    <div style="flex:1 1 220px;">
+                        <label for="buscar_hist">Buscar en el historial</label>
+                        <input type="text" id="buscar_hist" name="buscar_hist" placeholder="Tipo, alumno o curso..." value="<?php echo htmlspecialchars($buscarHist, ENT_QUOTES, 'UTF-8'); ?>" style="margin-bottom:0;">
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="submit" class="btn">Buscar</button>
+                        <a href="reportes.php?ver_historial=1#historial-reportes" class="btn-secondary">Ver recientes</a>
+                        <?php if ($verHistorial): ?>
+                            <a href="reportes.php" class="btn-secondary">Ocultar</a>
+                        <?php endif; ?>
+                    </div>
+                </form>
+                <?php if (!$verHistorial): ?>
+                    <p style="margin:6px 0 0; color:var(--muted); font-size:0.9rem;">
+                        Buscá en tu historial o tocá <strong>Ver recientes</strong> para consultar reportes anteriores.
+                    </p>
+                <?php else: ?>
                 <div class="table-wrapper">
                     <table>
                         <thead>
@@ -684,6 +715,7 @@ if ($stmtHist) {
                                         'tipo' => $pTipo,
                                         'fecha_desde' => $pDesde,
                                         'fecha_hasta' => $pHasta,
+                                        'ver' => '1',
                                     ];
                                     if ($pTipo === 'alumno_individual' && $pAlId > 0) {
                                         $qsParams['alumno_id'] = $pAlId;
@@ -720,31 +752,19 @@ if ($stmtHist) {
                             <?php else: ?>
                                 <tr>
                                     <td colspan="6" style="text-align:center; padding:18px; color:#64748b;">
-                                        Todavía no generaste reportes guardados. Hacé clic en "Generar Reporte" para registrar y consultar tu historial acá.
+                                        No se encontraron reportes con esa búsqueda.
                                     </td>
                                 </tr>
                             <?php endif; ?>
                         </tbody>
                     </table>
                 </div>
+                <?php endif; ?>
             </div>
         </div>
     </div>
     <script>
     (function () {
-        var fDesde = document.getElementById('fecha_desde');
-        var fHasta = document.getElementById('fecha_hasta');
-        var hoy = '<?php echo htmlspecialchars(fechaHoy(), ENT_QUOTES, 'UTF-8'); ?>';
-        var minEsc = '<?php echo htmlspecialchars(fechaMinEscolar(), ENT_QUOTES, 'UTF-8'); ?>';
-        if (!fDesde || !fHasta) return;
-        function sincronizarRango() {
-            fHasta.min = (fDesde.value && fDesde.value >= minEsc) ? fDesde.value : minEsc;
-            fDesde.max = (fHasta.value && fHasta.value <= hoy) ? fHasta.value : hoy;
-        }
-        fDesde.addEventListener('change', sincronizarRango);
-        fHasta.addEventListener('change', sincronizarRango);
-        sincronizarRango();
-
         var selTipoP = document.getElementById('tipo');
         var selCursoP = document.getElementById('curso_id');
         var wrapAlP = document.getElementById('precAlumnoIndWrap');

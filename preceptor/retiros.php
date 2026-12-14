@@ -226,36 +226,72 @@ if ($horaActualDef < $rangoGeneralCursada['min'] || $horaActualDef > $rangoGener
     $horaActualDef = $rangoGeneralCursada['min'];
 }
 
-// Retiros anticipados de hoy registrados por el preceptor
+// Búsqueda bajo demanda de retiros anticipados (no carga el historial al entrar)
+$buscarRetiro = trim($_GET['buscar_retiro'] ?? '');
+$fechaRetiroRaw = trim($_GET['fecha_retiro'] ?? '');
+$fechaRetiro = esFechaValida($fechaRetiroRaw) ? $fechaRetiroRaw : '';
+$verRetirosHoy = isset($_GET['ver_hoy']) && $_GET['ver_hoy'] === '1';
+$debeCargarRetiros = ($buscarRetiro !== '' || $fechaRetiro !== '' || $verRetirosHoy);
+
+$totalRetirosHoy = 0;
+$stmtCntHoy = mysqli_prepare($conn, "SELECT COUNT(*) AS total FROM retiros_anticipados WHERE DATE(fecha_hora) = CURDATE() AND preceptor_id = ?");
+if ($stmtCntHoy) {
+    mysqli_stmt_bind_param($stmtCntHoy, "i", $preceptor_id);
+    mysqli_stmt_execute($stmtCntHoy);
+    $rCH = mysqli_stmt_get_result($stmtCntHoy);
+    $totalRetirosHoy = (int)(mysqli_fetch_assoc($rCH)['total'] ?? 0);
+    mysqli_stmt_close($stmtCntHoy);
+}
+
 $retiros_hoy = [];
-$stmtHoy = mysqli_prepare(
-    $conn,
-    "SELECT
-        r.id, r.fecha_hora, r.motivo, r.es_mayor_edad,
-        u.nombre AS alumno_nombre, u.apellido AS alumno_apellido,
-        c.anio, c.division,
-        tu.nombre AS tutor_nombre, tu.apellido AS tutor_apellido,
-        at.parentesco
-     FROM retiros_anticipados r
-     INNER JOIN alumnos al ON r.alumno_id = al.id
-     INNER JOIN usuarios u ON al.usuario_id = u.id
-     LEFT JOIN alumno_curso ac ON ac.alumno_id = al.id AND ac.es_actual = 1
-     LEFT JOIN cursos c ON c.id = ac.curso_id
-     LEFT JOIN tutores t ON r.tutor_autorizado_id = t.id
-     LEFT JOIN usuarios tu ON t.usuario_id = tu.id
-     LEFT JOIN alumno_tutor at ON at.alumno_id = r.alumno_id AND at.tutor_id = r.tutor_autorizado_id
-     WHERE DATE(r.fecha_hora) = CURDATE()
-       AND r.preceptor_id = ?
-     ORDER BY r.fecha_hora DESC"
-);
-if ($stmtHoy) {
-    mysqli_stmt_bind_param($stmtHoy, "i", $preceptor_id);
-    mysqli_stmt_execute($stmtHoy);
-    $resHoy = mysqli_stmt_get_result($stmtHoy);
-    while ($row = mysqli_fetch_assoc($resHoy)) {
-        $retiros_hoy[] = $row;
+if ($debeCargarRetiros) {
+    $whereRet = " WHERE r.preceptor_id = ? ";
+    $typesRet = "i";
+    $paramsRet = [$preceptor_id];
+
+    if ($fechaRetiro !== '') {
+        $whereRet .= " AND DATE(r.fecha_hora) = ? ";
+        $typesRet .= "s";
+        $paramsRet[] = $fechaRetiro;
+    } elseif ($verRetirosHoy && $buscarRetiro === '') {
+        $whereRet .= " AND DATE(r.fecha_hora) = CURDATE() ";
     }
-    mysqli_stmt_close($stmtHoy);
+    if ($buscarRetiro !== '') {
+        $whereRet .= " AND (u.nombre LIKE ? OR u.apellido LIKE ? OR r.motivo LIKE ? OR tu.nombre LIKE ? OR tu.apellido LIKE ?) ";
+        $likeR = '%' . $buscarRetiro . '%';
+        array_push($paramsRet, $likeR, $likeR, $likeR, $likeR, $likeR);
+        $typesRet .= "sssss";
+    }
+
+    $stmtHoy = mysqli_prepare(
+        $conn,
+        "SELECT
+            r.id, r.fecha_hora, r.motivo, r.es_mayor_edad,
+            u.nombre AS alumno_nombre, u.apellido AS alumno_apellido,
+            c.anio, c.division,
+            tu.nombre AS tutor_nombre, tu.apellido AS tutor_apellido,
+            at.parentesco
+         FROM retiros_anticipados r
+         INNER JOIN alumnos al ON r.alumno_id = al.id
+         INNER JOIN usuarios u ON al.usuario_id = u.id
+         LEFT JOIN alumno_curso ac ON ac.alumno_id = al.id AND ac.es_actual = 1
+         LEFT JOIN cursos c ON c.id = ac.curso_id
+         LEFT JOIN tutores t ON r.tutor_autorizado_id = t.id
+         LEFT JOIN usuarios tu ON t.usuario_id = tu.id
+         LEFT JOIN alumno_tutor at ON at.alumno_id = r.alumno_id AND at.tutor_id = r.tutor_autorizado_id
+         $whereRet
+         ORDER BY r.fecha_hora DESC
+         LIMIT 30"
+    );
+    if ($stmtHoy) {
+        mysqli_stmt_bind_param($stmtHoy, $typesRet, ...$paramsRet);
+        mysqli_stmt_execute($stmtHoy);
+        $resHoy = mysqli_stmt_get_result($stmtHoy);
+        while ($row = mysqli_fetch_assoc($resHoy)) {
+            $retiros_hoy[] = $row;
+        }
+        mysqli_stmt_close($stmtHoy);
+    }
 }
 ?>
 <!DOCTYPE html>
@@ -276,7 +312,6 @@ if ($stmtHoy) {
         <div class="main">
             <div class="page-header">
                 <h1>Retiros Anticipados</h1>
-                <p>Registra las salidas anticipadas de alumnos dentro del horario de cursada (requiere tutor vinculado para menores de 18 años).</p>
             </div>
 
             <?php if (!empty($mensaje_resultado)): ?>
@@ -325,11 +360,11 @@ if ($stmtHoy) {
                             <select name="tutor_id" id="tutor_id" required disabled>
                                 <option value="">Primero selecciona un alumno...</option>
                             </select>
-                            <span class="help-text" id="tutor-help">Solo se listan tutores vinculados al alumno.</span>
+                            <span class="help-text" id="tutor-help" style="display:none;"></span>
                         </div>
 
                         <div class="form-group">
-                            <label for="hora_retiro">Hora de Retiro (horario de cursada):</label>
+                            <label for="hora_retiro">Hora de Retiro:</label>
                             <input
                                 type="time"
                                 name="hora_retiro"
@@ -339,7 +374,6 @@ if ($stmtHoy) {
                                 max="<?php echo htmlspecialchars($rangoGeneralCursada['max'], ENT_QUOTES, 'UTF-8'); ?>"
                                 required
                             >
-                            <span class="help-text" id="hora-help">Solo se permiten horarios dentro del turno de cursada del alumno (<?php echo htmlspecialchars($rangoGeneralCursada['rango'], ENT_QUOTES, 'UTF-8'); ?>).</span>
                         </div>
 
                         <div class="form-group">
@@ -354,12 +388,34 @@ if ($stmtHoy) {
                 </div>
 
                 <div class="card table-card">
-                    <h2>Retiros de Hoy</h2>
+                    <h2>Consultar Retiros</h2>
+                    <form method="GET" style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin-bottom:16px;">
+                        <div style="flex:1 1 180px;">
+                            <label for="buscar_retiro">Alumno, tutor o motivo</label>
+                            <input type="text" id="buscar_retiro" name="buscar_retiro" placeholder="Buscar..." value="<?php echo htmlspecialchars($buscarRetiro, ENT_QUOTES, 'UTF-8'); ?>" style="margin-bottom:0;">
+                        </div>
+                        <div style="flex:0 1 170px;">
+                            <label for="fecha_retiro">Fecha</label>
+                            <input type="date" id="fecha_retiro" name="fecha_retiro" value="<?php echo htmlspecialchars($fechaRetiro, ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars(fechaHoy(), ENT_QUOTES, 'UTF-8'); ?>" style="margin-bottom:0;">
+                        </div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button type="submit" class="btn">Buscar</button>
+                            <a href="retiros.php?ver_hoy=1" class="btn-secondary">Hoy (<?php echo $totalRetirosHoy; ?>)</a>
+                            <?php if ($debeCargarRetiros): ?>
+                                <a href="retiros.php" class="btn-secondary">Limpiar</a>
+                            <?php endif; ?>
+                        </div>
+                    </form>
+                    <?php if (!$debeCargarRetiros): ?>
+                        <p style="margin:12px 0 0; color:var(--muted); text-align:center; font-size:0.92rem;">
+                            Buscá por alumno/fecha o tocá <strong>Hoy (<?php echo $totalRetirosHoy; ?>)</strong> para consultar los retiros registrados.
+                        </p>
+                    <?php else: ?>
                     <div class="table-container">
                         <table class="retiros-table">
                             <thead>
                                 <tr>
-                                    <th>Hora</th>
+                                    <th>Fecha / Hora</th>
                                     <th>Alumno</th>
                                     <th>Retira / Condición</th>
                                     <th>Motivo</th>
@@ -370,7 +426,7 @@ if ($stmtHoy) {
                                 <?php if (count($retiros_hoy) > 0): ?>
                                     <?php foreach ($retiros_hoy as $row): ?>
                                         <tr>
-                                            <td class="cell-time"><?php echo date('H:i', strtotime($row['fecha_hora'])); ?></td>
+                                            <td class="cell-time"><?php echo date('d/m/Y H:i', strtotime($row['fecha_hora'])); ?></td>
                                             <td>
                                                 <strong><?php echo htmlspecialchars($row['alumno_apellido'] . ', ' . $row['alumno_nombre'], ENT_QUOTES, 'UTF-8'); ?></strong>
                                                 <div class="cell-subtext">
@@ -394,12 +450,13 @@ if ($stmtHoy) {
                                     <?php endforeach; ?>
                                 <?php else: ?>
                                     <tr>
-                                        <td colspan="5" class="empty-table">No se han registrado retiros en el día de hoy.</td>
+                                        <td colspan="5" class="empty-table">No se encontraron retiros con los filtros aplicados.</td>
                                     </tr>
                                 <?php endif; ?>
                             </tbody>
                         </table>
                     </div>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
@@ -466,8 +523,10 @@ if ($stmtHoy) {
             tutorSelect.disabled = true;
             tutorSelect.required = true;
             tutorSelect.add(new Option('Primero selecciona un alumno...', ''));
-            tutorHelp.textContent = 'Solo se listan tutores vinculados al alumno.';
-            tutorHelp.style.color = '';
+            if (tutorHelp) {
+                tutorHelp.textContent = '';
+                tutorHelp.style.display = 'none';
+            }
             return;
         }
 
@@ -481,8 +540,10 @@ if ($stmtHoy) {
             tutoresVinculados.forEach(t => {
                 tutorSelect.add(new Option(`${t.nombre} (${t.parentesco} · DNI ${t.dni})`, t.id));
             });
-            tutorHelp.textContent = 'Alumno mayor de 18 años: puede retirarse solo o acompañado por un tutor.';
-            tutorHelp.style.color = 'var(--green)';
+            if (tutorHelp) {
+                tutorHelp.textContent = '';
+                tutorHelp.style.display = 'none';
+            }
         } else if (tutoresVinculados.length > 0) {
             tutorSelect.disabled = false;
             tutorSelect.required = true;
@@ -490,14 +551,19 @@ if ($stmtHoy) {
             tutoresVinculados.forEach(t => {
                 tutorSelect.add(new Option(`${t.nombre} (${t.parentesco} · DNI ${t.dni})`, t.id));
             });
-            tutorHelp.textContent = 'Alumno menor de edad: seleccione el tutor que retira.';
-            tutorHelp.style.color = 'var(--green)';
+            if (tutorHelp) {
+                tutorHelp.textContent = '';
+                tutorHelp.style.display = 'none';
+            }
         } else {
             tutorSelect.disabled = true;
             tutorSelect.required = true;
             tutorSelect.add(new Option('Sin tutores vinculados.', ''));
-            tutorHelp.textContent = 'Atención: Este alumno menor de edad no tiene tutores registrados.';
-            tutorHelp.style.color = 'var(--red)';
+            if (tutorHelp) {
+                tutorHelp.textContent = 'Atención: Este alumno menor de edad no tiene tutores registrados.';
+                tutorHelp.style.color = 'var(--red)';
+                tutorHelp.style.display = 'block';
+            }
         }
     }
     </script>

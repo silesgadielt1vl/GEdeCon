@@ -208,7 +208,6 @@ if ($cm_id > 0) {
     <div class="main">
         <div class="page-header">
             <h1>Tomar Asistencia por Materia</h1>
-            <p>Regla de <?php echo $tolMin; ?> minutos: demora ≤ <?php echo $tolMin; ?> min = Llegada Tarde (<?php echo $vTardeTxt; ?>) · demora &gt; <?php echo $tolMin; ?> min = Ausente con Presente (<?php echo $vApTxt; ?>) · Ausente = <?php echo $vAusTxt; ?><?php echo $esDobleJornada ? " ({$vMedTxt} en media jornada)" : ''; ?>.</p>
         </div>
 
         <?php if ($mensaje !== ""): ?>

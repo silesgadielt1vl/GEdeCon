@@ -507,18 +507,39 @@ while ($rPrec && ($row = mysqli_fetch_assoc($rPrec))) {
     $preceptores[] = $row;
 }
 
-// Datos para el pase de año alumno por alumno
-$cursoOrigenSel = (int)($_GET['curso_origen_id'] ?? $_POST['curso_origen_id'] ?? 0);
-if ($cursoOrigenSel <= 0 && count($cursosActivos) > 0) {
-    // Preseleccionar el primer curso activo que tenga alumnos (o el primero activo)
-    $cursoOrigenSel = (int)$cursosActivos[0]['id'];
-    foreach ($cursosActivos as $ca) {
-        if ((int)$ca['cant_alumnos'] > 0) {
-            $cursoOrigenSel = (int)$ca['id'];
-            break;
+// Filtros bajo demanda para el listado de cursos
+$buscarCurso = trim($_GET['buscar_curso'] ?? '');
+$filtroEstadoCurso = trim($_GET['estado_curso'] ?? '');
+if (!in_array($filtroEstadoCurso, ['', 'activo', 'inactivo', 'todos'], true)) {
+    $filtroEstadoCurso = '';
+}
+$debeCargarListadoCursos = ($buscarCurso !== '' || $filtroEstadoCurso !== '');
+$cursosFiltrados = [];
+if ($debeCargarListadoCursos) {
+    $qCur = mb_strtolower($buscarCurso, 'UTF-8');
+    foreach ($todosLosCursos as $cItem) {
+        if ($filtroEstadoCurso === 'activo' && (int)$cItem['activo'] !== 1) continue;
+        if ($filtroEstadoCurso === 'inactivo' && (int)$cItem['activo'] !== 0) continue;
+        if ($qCur !== '') {
+            $haystack = mb_strtolower(
+                $cItem['anio'] . '° ' . $cItem['division'] . 'ª ' .
+                ($cItem['especialidad'] ?? '') . ' ' .
+                ($cItem['turno'] ?? '') . ' ' .
+                ($cItem['ciclo_lectivo'] ?? '') . ' ' .
+                ($cItem['titular_apellido'] ?? '') . ' ' .
+                ($cItem['titular_nombre'] ?? ''),
+                'UTF-8'
+            );
+            if (mb_strpos($haystack, $qCur, 0, 'UTF-8') === false) {
+                continue;
+            }
         }
+        $cursosFiltrados[] = $cItem;
     }
 }
+
+// Datos para el pase de año alumno por alumno (solo bajo demanda al elegir un curso origen)
+$cursoOrigenSel = (int)($_GET['curso_origen_id'] ?? $_POST['curso_origen_id'] ?? 0);
 $cursoOrigenInfo = ($cursoOrigenSel > 0 && isset($cursosPorId[$cursoOrigenSel]) && (int)$cursosPorId[$cursoOrigenSel]['activo'] === 1)
     ? $cursosPorId[$cursoOrigenSel]
     : null;
@@ -713,8 +734,35 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
         </div>
 
         <!-- 2. LISTADO DE CURSOS Y DIVISIONES -->
-        <div class="card">
+        <div class="card" id="listado-cursos">
             <h2 style="margin-bottom:14px;">Cursos y Divisiones Registrados (<?php echo count($todosLosCursos); ?>)</h2>
+            <form method="GET" action="gestion_cursos.php#listado-cursos" class="filter-grid" style="margin-bottom:14px;">
+                <div>
+                    <label for="buscarCurso">Buscar curso, especialidad o preceptor</label>
+                    <input type="text" id="buscarCurso" name="buscar_curso" placeholder="Ej: 5°, Electrónica, Mañana..." value="<?php echo htmlspecialchars($buscarCurso, ENT_QUOTES, 'UTF-8'); ?>" style="margin-bottom:0;">
+                </div>
+                <div>
+                    <label for="estadoCurso">Estado</label>
+                    <select id="estadoCurso" name="estado_curso" style="margin-bottom:0;">
+                        <option value="">Seleccionar estado...</option>
+                        <option value="activo" <?php echo $filtroEstadoCurso === 'activo' ? 'selected' : ''; ?>>Activos</option>
+                        <option value="inactivo" <?php echo $filtroEstadoCurso === 'inactivo' ? 'selected' : ''; ?>>Inactivos</option>
+                        <option value="todos" <?php echo $filtroEstadoCurso === 'todos' ? 'selected' : ''; ?>>Todos</option>
+                    </select>
+                </div>
+                <div class="filter-buttons">
+                    <button type="submit" class="btn">Buscar</button>
+                    <a href="gestion_cursos.php?estado_curso=activo#listado-cursos" class="btn-secondary">Ver activos</a>
+                    <?php if ($debeCargarListadoCursos): ?>
+                        <a href="gestion_cursos.php" class="btn-secondary">Limpiar</a>
+                    <?php endif; ?>
+                </div>
+            </form>
+            <?php if (!$debeCargarListadoCursos): ?>
+                <p style="margin:8px 0 0; color:var(--muted); text-align:center; font-size:0.92rem;">
+                    Buscá un curso o tocá <strong>Ver activos</strong> para mostrar el listado.
+                </p>
+            <?php else: ?>
             <div class="table-wrapper">
                 <table>
                     <thead>
@@ -730,10 +778,10 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if (count($todosLosCursos) === 0): ?>
-                            <tr><td colspan="8" style="text-align:center; padding:20px;">No hay cursos registrados todavía.</td></tr>
+                        <?php if (count($cursosFiltrados) === 0): ?>
+                            <tr><td colspan="8" style="text-align:center; padding:20px;">No se encontraron cursos con esos filtros.</td></tr>
                         <?php else: ?>
-                            <?php foreach ($todosLosCursos as $c): ?>
+                            <?php foreach ($cursosFiltrados as $c): ?>
                                 <tr>
                                     <td><strong><?php echo (int)$c['anio'] . '° ' . (int)$c['division'] . 'ª'; ?></strong></td>
                                     <td><?php echo htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8'); ?></td>
@@ -776,20 +824,12 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                     </tbody>
                 </table>
             </div>
+            <?php endif; ?>
         </div>
 
         <!-- 3. PASE DE AÑO ALUMNO POR ALUMNO -->
         <div class="card" id="pase-de-anio">
-            <h2 style="margin-bottom:8px;">Pase de Año / Promoción Alumno por Alumno</h2>
-            <p style="margin-bottom:14px;">Elegí un curso de origen y definí individualmente la promoción consecutiva al año siguiente o el egreso (7° año), conservando siempre todo el historial anterior.</p>
-
-            <div class="pase-ayuda">
-                <strong>¿Cómo funciona?</strong>
-                <ul style="margin:6px 0 0 18px; padding:0;">
-                    <li><strong>Promover (consecutivo):</strong> cierra la cursada actual del alumno (<code>es_actual = 0</code>) y lo inscribe en un <em>Curso destino del año inmediato siguiente</em> (por reglamento no hay repitencia ni saltos de año).</li>
-                    <li><strong>Egresado:</strong> cierra la cursada actual y cambia el estado del alumno a <em>Egresado</em> (obligatorio para 7° año).</li>
-                </ul>
-            </div>
+            <h2 style="margin-bottom:14px;">Pase de Año / Promoción Alumno por Alumno</h2>
 
             <form method="GET" action="gestion_cursos.php#pase-de-anio" class="filter-grid" style="margin-bottom:20px;">
                 <div>

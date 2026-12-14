@@ -313,33 +313,74 @@ if ($resPrec) {
     }
 }
 
-// Listado de reemplazos
-$reemplazos = [];
+// Reemplazos activos livianos para validación de solapamientos en el formulario
 $reemplazosActivosJs = [];
-$resReemp = mysqli_query(
+$resReeAct = mysqli_query(
     $conn,
-    "SELECT
-        r.id, r.curso_id, r.preceptor_ausente_id, r.preceptor_reemplazante_id, r.fecha_inicio, r.fecha_fin, r.motivo, r.activo,
-        c.anio, c.division, c.especialidad,
-        u_aus.nombre AS aus_nombre, u_aus.apellido AS aus_apellido,
-        u_ree.nombre AS ree_nombre, u_ree.apellido AS ree_apellido
-     FROM reemplazos_preceptores r
-     INNER JOIN cursos c ON c.id = r.curso_id
-     INNER JOIN usuarios u_aus ON u_aus.id = r.preceptor_ausente_id
-     INNER JOIN usuarios u_ree ON u_ree.id = r.preceptor_reemplazante_id
-     ORDER BY r.activo DESC, r.fecha_inicio DESC"
+    "SELECT preceptor_ausente_id, preceptor_reemplazante_id, fecha_inicio, fecha_fin
+     FROM reemplazos_preceptores
+     WHERE activo = 1"
 );
-if ($resReemp) {
-    while ($row = mysqli_fetch_assoc($resReemp)) {
-        $reemplazos[] = $row;
-        if ((int)$row['activo'] === 1) {
-            $reemplazosActivosJs[] = [
-                'ausente_id' => (int)$row['preceptor_ausente_id'],
-                'reemplazante_id' => (int)$row['preceptor_reemplazante_id'],
-                'fecha_inicio' => str_replace(' ', 'T', substr((string)$row['fecha_inicio'], 0, 16)),
-                'fecha_fin' => $row['fecha_fin'] ? str_replace(' ', 'T', substr((string)$row['fecha_fin'], 0, 16)) : null,
-            ];
+if ($resReeAct) {
+    while ($row = mysqli_fetch_assoc($resReeAct)) {
+        $reemplazosActivosJs[] = [
+            'ausente_id' => (int)$row['preceptor_ausente_id'],
+            'reemplazante_id' => (int)$row['preceptor_reemplazante_id'],
+            'fecha_inicio' => str_replace(' ', 'T', substr((string)$row['fecha_inicio'], 0, 16)),
+            'fecha_fin' => $row['fecha_fin'] ? str_replace(' ', 'T', substr((string)$row['fecha_fin'], 0, 16)) : null,
+        ];
+    }
+}
+
+// Listado de reemplazos: carga bajo demanda (no consulta todo al entrar)
+$buscarReempDir = trim($_GET['buscar_reemp'] ?? '');
+$estadoReempDir = trim($_GET['estado_reemp'] ?? '');
+if (!in_array($estadoReempDir, ['', 'activo', 'finalizado', 'todos'], true)) {
+    $estadoReempDir = '';
+}
+$debeCargarReempDir = ($buscarReempDir !== '' || $estadoReempDir !== '' || isset($_GET['ok']));
+
+$reemplazos = [];
+if ($debeCargarReempDir) {
+    $whereRD = " WHERE 1 = 1 ";
+    $typesRD = "";
+    $paramsRD = [];
+    if ($estadoReempDir === 'activo') {
+        $whereRD .= " AND r.activo = 1 ";
+    } elseif ($estadoReempDir === 'finalizado') {
+        $whereRD .= " AND r.activo = 0 ";
+    }
+    if ($buscarReempDir !== '') {
+        $whereRD .= " AND (c.especialidad LIKE ? OR u_aus.nombre LIKE ? OR u_aus.apellido LIKE ? OR u_ree.nombre LIKE ? OR u_ree.apellido LIKE ? OR r.motivo LIKE ?) ";
+        $likeRD = '%' . $buscarReempDir . '%';
+        array_push($paramsRD, $likeRD, $likeRD, $likeRD, $likeRD, $likeRD, $likeRD);
+        $typesRD .= "ssssss";
+    }
+    $stmtReemp = mysqli_prepare(
+        $conn,
+        "SELECT
+            r.id, r.curso_id, r.preceptor_ausente_id, r.preceptor_reemplazante_id, r.fecha_inicio, r.fecha_fin, r.motivo, r.activo,
+            c.anio, c.division, c.especialidad,
+            u_aus.nombre AS aus_nombre, u_aus.apellido AS aus_apellido,
+            u_ree.nombre AS ree_nombre, u_ree.apellido AS ree_apellido
+         FROM reemplazos_preceptores r
+         INNER JOIN cursos c ON c.id = r.curso_id
+         INNER JOIN usuarios u_aus ON u_aus.id = r.preceptor_ausente_id
+         INNER JOIN usuarios u_ree ON u_ree.id = r.preceptor_reemplazante_id
+         $whereRD
+         ORDER BY r.activo DESC, r.fecha_inicio DESC
+         LIMIT 50"
+    );
+    if ($stmtReemp) {
+        if ($typesRD !== '') {
+            mysqli_stmt_bind_param($stmtReemp, $typesRD, ...$paramsRD);
         }
+        mysqli_stmt_execute($stmtReemp);
+        $resReemp = mysqli_stmt_get_result($stmtReemp);
+        while ($resReemp && ($row = mysqli_fetch_assoc($resReemp))) {
+            $reemplazos[] = $row;
+        }
+        mysqli_stmt_close($stmtReemp);
     }
 }
 
@@ -372,7 +413,6 @@ $sidebar = ($rolActual === "Administrador")
     <div class="main">
         <div class="page-header">
             <h1>Gestión de Reemplazos de Preceptores</h1>
-            <p>Asigná un preceptor reemplazante para cubrir un curso cuando el titular se encuentra ausente.</p>
         </div>
 
         <?php if ($mensaje !== ""): ?>
@@ -436,8 +476,35 @@ $sidebar = ($rolActual === "Administrador")
             </form>
         </div>
 
-        <div class="card">
+        <div class="card" id="reemplazos-registrados">
             <h2 style="margin-bottom:14px;">Reemplazos Registrados</h2>
+            <form method="GET" action="reemplazos.php#reemplazos-registrados" class="filter-grid" style="margin-bottom:14px;">
+                <div>
+                    <label for="buscarReempDir">Buscar curso o preceptor</label>
+                    <input type="text" id="buscarReempDir" name="buscar_reemp" placeholder="Especialidad, preceptor o motivo..." value="<?php echo htmlspecialchars($buscarReempDir, ENT_QUOTES, 'UTF-8'); ?>" style="margin-bottom:0;">
+                </div>
+                <div>
+                    <label for="estadoReempDir">Estado</label>
+                    <select id="estadoReempDir" name="estado_reemp" style="margin-bottom:0;">
+                        <option value="">Seleccionar estado...</option>
+                        <option value="activo" <?php echo $estadoReempDir === 'activo' ? 'selected' : ''; ?>>Activos</option>
+                        <option value="finalizado" <?php echo $estadoReempDir === 'finalizado' ? 'selected' : ''; ?>>Finalizados</option>
+                        <option value="todos" <?php echo $estadoReempDir === 'todos' ? 'selected' : ''; ?>>Todos</option>
+                    </select>
+                </div>
+                <div class="filter-buttons">
+                    <button type="submit" class="btn">Buscar</button>
+                    <a href="reemplazos.php?estado_reemp=activo#reemplazos-registrados" class="btn-secondary">Activos (<?php echo count($reemplazosActivosJs); ?>)</a>
+                    <?php if ($debeCargarReempDir): ?>
+                        <a href="reemplazos.php" class="btn-secondary">Limpiar</a>
+                    <?php endif; ?>
+                </div>
+            </form>
+            <?php if (!$debeCargarReempDir): ?>
+                <p style="margin:8px 0 0; color:var(--muted); text-align:center; font-size:0.92rem;">
+                    Buscá por curso/preceptor o tocá <strong>Activos (<?php echo count($reemplazosActivosJs); ?>)</strong> para consultar reemplazos registrados.
+                </p>
+            <?php else: ?>
             <div class="table-wrapper">
                 <table>
                     <thead>
@@ -486,6 +553,7 @@ $sidebar = ($rolActual === "Administrador")
                     </tbody>
                 </table>
             </div>
+            <?php endif; ?>
         </div>
     </div>
 </div>

@@ -340,16 +340,6 @@ if ($materia_info && $curso_id > 0) {
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_asistencia.css?v=20261214h">
     <style>
-        .regla-banner {
-            background: #eef6ff;
-            border: 1px solid #bfdbfe;
-            color: #1e40af;
-            padding: 12px 16px;
-            border-radius: 8px;
-            margin-bottom: 18px;
-            font-size: 13px;
-            line-height: 1.5;
-        }
         .minutos-input {
             width: 72px !important;
             padding: 6px 8px !important;
@@ -393,18 +383,8 @@ if ($materia_info && $curso_id > 0) {
             <?php else: ?>
             <div class="page-header">
                 <h1>Tomar Asistencia por Materia</h1>
-                <p>Elegí un curso y materia para cargar la nómina de alumnos y registrar la asistencia.</p>
             </div>
             <?php endif; ?>
-
-            <div class="regla-banner">
-                <strong>Regla de asistencia por materia (<?php echo $tolMin; ?> minutos):</strong>
-                <strong>P</strong> = Presente (0,00) ·
-                <strong>T</strong> = Llegada Tarde hasta <?php echo $tolMin; ?> min (<?php echo $vTardeTxt; ?>) ·
-                <strong>AP</strong> = Ausente con Presente más de <?php echo $tolMin; ?> min (<?php echo $vApTxt; ?>) ·
-                <strong>A</strong> = Ausente (<?php echo $vAusTxt; ?>).
-                Si ingresás los minutos de demora, el sistema aplica la regla automáticamente.
-            </div>
 
             <?php if ($aviso_no_laborable !== null): ?>
                     <div class="alert-warning">

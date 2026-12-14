@@ -60,34 +60,37 @@ if ($stmtPM) {
     mysqli_stmt_close($stmtPM);
 }
 
-// Detalle de asistencias
-$sqlDet = "
-    SELECT a.fecha, a.estado, a.valor_falta, a.minutos_tarde, a.justificada, m.nombre AS materia, c.anio, c.division
-    FROM asistencias a
-    INNER JOIN cursos c ON c.id = a.curso_id
-    LEFT JOIN curso_materia cm ON cm.id = a.curso_materia_id
-    LEFT JOIN materias m ON m.id = cm.materia_id
-    WHERE a.alumno_id = ?
-";
-if ($filtro_materia > 0) {
-    $sqlDet .= " AND m.id = ? ";
-}
-$sqlDet .= " ORDER BY a.fecha DESC, a.id DESC";
-
+// Detalle de asistencias: carga bajo demanda al elegir materia o pulsar Ver historial
+$verDetalle = ($filtro_materia > 0 || (isset($_GET['ver_historial']) && $_GET['ver_historial'] === '1'));
 $registros = [];
-$stmtDet = mysqli_prepare($conn, $sqlDet);
-if ($stmtDet) {
+if ($verDetalle) {
+    $sqlDet = "
+        SELECT a.fecha, a.estado, a.valor_falta, a.minutos_tarde, a.justificada, m.nombre AS materia, c.anio, c.division
+        FROM asistencias a
+        INNER JOIN cursos c ON c.id = a.curso_id
+        LEFT JOIN curso_materia cm ON cm.id = a.curso_materia_id
+        LEFT JOIN materias m ON m.id = cm.materia_id
+        WHERE a.alumno_id = ?
+    ";
     if ($filtro_materia > 0) {
-        mysqli_stmt_bind_param($stmtDet, "ii", $alumno_id, $filtro_materia);
-    } else {
-        mysqli_stmt_bind_param($stmtDet, "i", $alumno_id);
+        $sqlDet .= " AND m.id = ? ";
     }
-    mysqli_stmt_execute($stmtDet);
-    $rDet = mysqli_stmt_get_result($stmtDet);
-    while ($row = mysqli_fetch_assoc($rDet)) {
-        $registros[] = $row;
+    $sqlDet .= " ORDER BY a.fecha DESC, a.id DESC LIMIT 60";
+
+    $stmtDet = mysqli_prepare($conn, $sqlDet);
+    if ($stmtDet) {
+        if ($filtro_materia > 0) {
+            mysqli_stmt_bind_param($stmtDet, "ii", $alumno_id, $filtro_materia);
+        } else {
+            mysqli_stmt_bind_param($stmtDet, "i", $alumno_id);
+        }
+        mysqli_stmt_execute($stmtDet);
+        $rDet = mysqli_stmt_get_result($stmtDet);
+        while ($row = mysqli_fetch_assoc($rDet)) {
+            $registros[] = $row;
+        }
+        mysqli_stmt_close($stmtDet);
     }
-    mysqli_stmt_close($stmtDet);
 }
 ?>
 <!DOCTYPE html>
@@ -160,22 +163,28 @@ if ($stmtDet) {
             <?php endif; ?>
         </div>
 
-        <div class="card">
+        <div class="card" id="historial-detallado">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
                 <h2>Historial detallado</h2>
-                <form method="GET" style="display:flex; gap:10px; align-items:center;">
+                <form method="GET" action="asistencias.php#historial-detallado" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
                     <select name="materia_id" onchange="this.form.submit()" style="width:auto; min-width:220px; margin-bottom:0;">
-                        <option value="0">Todas las materias</option>
+                        <option value="0">Elegir materia...</option>
                         <?php foreach ($por_materia as $pm): ?>
                             <option value="<?php echo (int)$pm['materia_id']; ?>" <?php echo $filtro_materia === (int)$pm['materia_id'] ? 'selected' : ''; ?>>
                                 <?php echo htmlspecialchars($pm['materia'], ENT_QUOTES, 'UTF-8'); ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
+                    <a href="asistencias.php?ver_historial=1#historial-detallado" class="btn-secondary">Ver recientes</a>
+                    <?php if ($verDetalle): ?>
+                        <a href="asistencias.php" class="btn-secondary">Ocultar</a>
+                    <?php endif; ?>
                 </form>
             </div>
 
-            <?php if (count($registros) === 0): ?>
+            <?php if (!$verDetalle): ?>
+                <p style="color:var(--muted); text-align:center; margin:8px 0 0;">Elegí una materia o tocá <strong>Ver recientes</strong> para consultar el historial detallado.</p>
+            <?php elseif (count($registros) === 0): ?>
                 <p style="color:#666;">No se encontraron registros de asistencia.</p>
             <?php else: ?>
                 <div class="table-wrapper">

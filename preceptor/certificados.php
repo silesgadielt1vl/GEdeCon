@@ -144,9 +144,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['accion_certificado'])
     }
 }
 
-$filtro_estado = $_GET['estado'] ?? 'Pendiente';
-if (!in_array($filtro_estado, ['Todos', 'Pendiente', 'Aprobado', 'Rechazado'], true)) {
-    $filtro_estado = 'Pendiente';
+$busquedaCert = trim($_GET['buscar'] ?? '');
+$filtro_estado = $_GET['estado'] ?? '';
+if (!in_array($filtro_estado, ['', 'Todos', 'Pendiente', 'Aprobado', 'Rechazado'], true)) {
+    $filtro_estado = '';
 }
 
 $filtro_periodo = $_GET['periodo'] ?? 'todos';
@@ -194,8 +195,11 @@ switch ($filtro_periodo) {
         break;
 }
 
+$debeCargarCert = ($busquedaCert !== '' || $filtro_estado !== '' || $filtro_periodo !== 'todos' || $_SERVER['REQUEST_METHOD'] === 'POST');
+$pendientesCount = contarCertificadosPendientes($conn, $preceptor_id);
+
 $certificados = [];
-if (count($curso_ids) > 0) {
+if ($debeCargarCert && count($curso_ids) > 0) {
     $placeholders = implode(',', array_fill(0, count($curso_ids), '?'));
     $sql = "
         SELECT c.id, c.archivo_nombre, c.estado, c.observaciones, c.motivo_rechazo, c.fecha_presentacion, c.fecha_validacion,
@@ -218,10 +222,16 @@ if (count($curso_ids) > 0) {
     $types = str_repeat('i', count($curso_ids));
     $params = $curso_ids;
 
-    if ($filtro_estado !== 'Todos') {
+    if ($filtro_estado !== '' && $filtro_estado !== 'Todos') {
         $sql .= " AND c.estado = ? ";
         $types .= 's';
         $params[] = $filtro_estado;
+    }
+    if ($busquedaCert !== '') {
+        $sql .= " AND (u.nombre LIKE ? OR u.apellido LIKE ? OR u.dni LIKE ? OR m.nombre LIKE ?) ";
+        $likeC = '%' . $busquedaCert . '%';
+        array_push($params, $likeC, $likeC, $likeC, $likeC);
+        $types .= 'ssss';
     }
     if ($rangoDesde !== '') {
         $sql .= " AND DATE(c.fecha_presentacion) >= ? ";
@@ -233,7 +243,7 @@ if (count($curso_ids) > 0) {
         $types .= 's';
         $params[] = $rangoHasta;
     }
-    $sql .= " ORDER BY (c.estado = 'Pendiente') DESC, c.fecha_presentacion DESC";
+    $sql .= " ORDER BY (c.estado = 'Pendiente') DESC, c.fecha_presentacion DESC LIMIT 50";
 
     $stmtList = mysqli_prepare($conn, $sql);
     if ($stmtList) {
@@ -263,7 +273,6 @@ if (count($curso_ids) > 0) {
     <div class="main">
         <div class="page-header">
             <h1>Validación de Certificados</h1>
-            <p>Revisá los certificados presentados por alumnos y tutores de tus cursos, aprobá justificaciones o rechazá con motivo.</p>
         </div>
 
         <?php if ($mensaje !== ""): ?>
@@ -275,8 +284,13 @@ if (count($curso_ids) > 0) {
         <div class="filter-box">
             <form method="GET" class="filter-grid" id="formFiltrosCertificados">
                 <div>
+                    <label for="buscarCert">Buscar alumno o materia</label>
+                    <input type="text" id="buscarCert" name="buscar" placeholder="Apellido, nombre, DNI o materia..." value="<?php echo htmlspecialchars($busquedaCert, ENT_QUOTES, 'UTF-8'); ?>">
+                </div>
+                <div>
                     <label for="estado">Estado</label>
                     <select id="estado" name="estado">
+                        <option value="">Seleccionar estado...</option>
                         <?php foreach (['Pendiente', 'Aprobado', 'Rechazado', 'Todos'] as $est): ?>
                             <option value="<?php echo $est; ?>" <?php echo $filtro_estado === $est ? 'selected' : ''; ?>>
                                 <?php echo $est; ?>
@@ -310,12 +324,26 @@ if (count($curso_ids) > 0) {
                            onchange="document.getElementById('periodo').value='personalizado';">
                 </div>
                 <div class="filter-buttons">
-                    <button type="submit" class="btn">Filtrar</button>
-                    <a href="certificados.php" class="btn-secondary">Limpiar</a>
+                    <button type="submit" class="btn">Buscar / Filtrar</button>
+                    <a href="certificados.php?estado=Pendiente" class="btn-secondary">Pendientes (<?php echo $pendientesCount; ?>)</a>
+                    <?php if ($debeCargarCert): ?>
+                        <a href="certificados.php" class="btn-secondary">Limpiar</a>
+                    <?php endif; ?>
                 </div>
             </form>
         </div>
 
+        <?php if (!$debeCargarCert): ?>
+            <div class="card" style="text-align:center; padding:32px 20px;">
+                <p style="margin:0 0 14px; color:var(--muted); font-size:0.95rem;">
+                    Buscá por alumno/materia o elegí un estado para cargar los certificados.
+                </p>
+                <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
+                    <a href="certificados.php?estado=Pendiente" class="btn">Ver pendientes (<?php echo $pendientesCount; ?>)</a>
+                    <a href="certificados.php?estado=Todos" class="btn-secondary">Ver todos</a>
+                </div>
+            </div>
+        <?php else: ?>
         <div class="card">
             <h2>Certificados (<?php echo count($certificados); ?>)</h2>
             <?php if (count($certificados) === 0): ?>
@@ -386,6 +414,7 @@ if (count($curso_ids) > 0) {
                 </div>
             <?php endif; ?>
         </div>
+        <?php endif; ?>
     </div>
 </div>
 <script>
