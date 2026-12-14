@@ -431,3 +431,69 @@
 .btn-confirm:hover {
     background: var(--primary-hover);
 }
+
+/* --- RESPONSIVE MÓVIL: BOTONES DE ASISTENCIA AMPLIOS Y CÓMODOS --- */
+@media screen and (max-width: 768px) {
+    html body table.ged-responsive-table tbody td.cell-actions {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        text-align: left !important;
+        gap: 10px !important;
+        width: 100% !important;
+        white-space: normal !important;
+        word-break: normal !important;
+        overflow-wrap: normal !important;
+    }
+
+    html body table.ged-responsive-table tbody td.cell-actions::before {
+        max-width: 100% !important;
+        width: 100% !important;
+        text-align: left !important;
+    }
+
+    html body table.ged-responsive-table tbody td.cell-actions > .ged-td-val {
+        width: 100% !important;
+        max-width: 100% !important;
+        align-items: stretch !important;
+        text-align: left !important;
+    }
+
+    html body .asist-responsive-table .btn-group-asistencia {
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 6px !important;
+        border-radius: 14px !important;
+        box-sizing: border-box !important;
+    }
+
+    html body .asist-responsive-table .btn-status {
+        width: 100% !important;
+        min-width: 0 !important;
+        height: 48px !important;
+        min-height: 48px !important;
+        border-radius: 10px !important;
+        font-size: 16px !important;
+        font-weight: 700 !important;
+        white-space: nowrap !important;
+        word-break: normal !important;
+        overflow-wrap: normal !important;
+        border: 1.5px solid transparent;
+        touch-action: manipulation;
+    }
+
+    html body .asist-responsive-table .btn-status:not(.active) {
+        background: var(--surface);
+        border-color: var(--border);
+    }
+
+    html body .form-submit-container {
+        text-align: center;
+    }
+
+    html body .btn-save-asistencia {
+        width: 100%;
+    }
+}

@@ -1666,17 +1666,152 @@ html[data-theme="dark"] .select-estado option {
     }
 
     .asist-responsive-table .btn-group-asistencia {
-        width: 100%;
-        justify-content: space-between;
-        padding: 6px;
-        border-radius: 12px;
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 6px !important;
+        border-radius: 14px !important;
+        box-sizing: border-box !important;
     }
 
     .asist-responsive-table .btn-status {
-        flex: 1;
-        width: auto;
-        height: 40px;
-        border-radius: 9px;
+        width: 100% !important;
+        min-width: 0 !important;
+        height: 48px !important;
+        min-height: 48px !important;
+        border-radius: 10px !important;
+        font-size: 16px !important;
+        font-weight: 700 !important;
+        white-space: nowrap !important;
+        word-break: normal !important;
+        overflow-wrap: normal !important;
+        border: 1.5px solid transparent;
+        touch-action: manipulation;
+    }
+
+    .asist-responsive-table .btn-status:not(.active) {
+        background: var(--surface);
+        border-color: var(--border);
+    }
+}
+
+/* Botones rápidos P · T · AP · A compartidos (Preceptor, Directivo, Admin y Profesor) */
+.asist-responsive-table .btn-group-asistencia {
+    display: inline-flex;
+    gap: 8px;
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    padding: 4px;
+    border-radius: 20px;
+}
+
+.asist-responsive-table .btn-status {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-secondary);
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    padding: 0;
+}
+
+.asist-responsive-table .btn-status:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.asist-responsive-table .btn-status.status-presente.active {
+    background: var(--green);
+    color: var(--on-accent);
+}
+
+.asist-responsive-table .btn-status.status-tarde.active {
+    background: var(--orange);
+    color: var(--on-accent);
+}
+
+.asist-responsive-table .btn-status.status-ausente-p.active {
+    background: var(--primary);
+    color: var(--on-accent);
+}
+
+.asist-responsive-table .btn-status.status-ausente.active {
+    background: var(--red);
+    color: var(--on-accent);
+}
+
+.asist-responsive-table .btn-status:hover:not(.active):not(:disabled) {
+    background: var(--row-hover);
+}
+
+@media screen and (max-width: 768px) {
+    html body table.ged-responsive-table tbody td.cell-actions {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        text-align: left !important;
+        gap: 10px !important;
+        width: 100% !important;
+        white-space: normal !important;
+        word-break: normal !important;
+        overflow-wrap: normal !important;
+    }
+
+    html body table.ged-responsive-table tbody td.cell-actions::before {
+        max-width: 100% !important;
+        width: 100% !important;
+        text-align: left !important;
+    }
+
+    html body table.ged-responsive-table tbody td.cell-actions > .ged-td-val {
+        width: 100% !important;
+        max-width: 100% !important;
+        align-items: stretch !important;
+        text-align: left !important;
+    }
+
+    html body .asist-responsive-table .btn-group-asistencia {
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 6px !important;
+        border-radius: 14px !important;
+        box-sizing: border-box !important;
+    }
+
+    html body .asist-responsive-table .btn-status {
+        width: 100% !important;
+        min-width: 0 !important;
+        height: 48px !important;
+        min-height: 48px !important;
+        border-radius: 10px !important;
+        font-size: 16px !important;
+        font-weight: 700 !important;
+        white-space: nowrap !important;
+        word-break: normal !important;
+        overflow-wrap: normal !important;
+        border: 1.5px solid transparent;
+        touch-action: manipulation;
+    }
+
+    html body .asist-responsive-table .btn-status:not(.active) {
+        background: var(--surface);
+        border-color: var(--border);
+    }
+
+    html body #formAsistencia button[type="submit"] {
+        width: 100%;
     }
 }
 

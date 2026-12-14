@@ -213,7 +213,7 @@ if ($cm_id > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Tomar Asistencia - Directivo - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261213d">
+    <link rel="stylesheet" href="../css/style.css?v=20261214g">
 </head>
 <body>
 <div class="container">
@@ -316,12 +316,14 @@ if ($cm_id > 0) {
                                                     <?php echo htmlspecialchars($estActual, ENT_QUOTES, 'UTF-8'); ?>
                                                 </span>
                                             </td>
-                                            <td data-label="Estado de asistencia">
-                                                <select class="select-estado" data-alumno-id="<?php echo $aid; ?>" data-estado="<?php echo htmlspecialchars($estActual, ENT_QUOTES, 'UTF-8'); ?>" name="estado[<?php echo $aid; ?>]" <?php echo !$editable ? 'disabled' : ''; ?> style="margin-bottom:0; max-width:240px;">
-                                                    <?php foreach (['Presente', 'Llegada Tarde', 'Ausente con Presente', 'Ausente'] as $op): ?>
-                                                        <option value="<?php echo $op; ?>" <?php echo $estActual === $op ? 'selected' : ''; ?>><?php echo $op; ?></option>
-                                                    <?php endforeach; ?>
-                                                </select>
+                                            <td class="cell-actions" data-label="Estado de Asistencia (P · T · AP · A)">
+                                                <input type="hidden" class="input-estado" id="estado-dir-<?php echo $aid; ?>" data-alumno-id="<?php echo $aid; ?>" name="estado[<?php echo $aid; ?>]" value="<?php echo htmlspecialchars($estActual, ENT_QUOTES, 'UTF-8'); ?>">
+                                                <div class="btn-group-asistencia" data-alumno-id="<?php echo $aid; ?>">
+                                                    <button type="button" class="btn-status status-presente <?php echo $estActual === 'Presente' ? 'active' : ''; ?>" data-status="Presente" title="Presente (0,00)" <?php echo !$editable ? 'disabled' : ''; ?>>P</button>
+                                                    <button type="button" class="btn-status status-tarde <?php echo $estActual === 'Llegada Tarde' ? 'active' : ''; ?>" data-status="Llegada Tarde" title="Llegada Tarde hasta <?php echo $tolMin; ?> min" <?php echo !$editable ? 'disabled' : ''; ?>>T</button>
+                                                    <button type="button" class="btn-status status-ausente-p <?php echo $estActual === 'Ausente con Presente' ? 'active' : ''; ?>" data-status="Ausente con Presente" title="Ausente con Presente más de <?php echo $tolMin; ?> min" <?php echo !$editable ? 'disabled' : ''; ?>>AP</button>
+                                                    <button type="button" class="btn-status status-ausente <?php echo $estActual === 'Ausente' ? 'active' : ''; ?>" data-status="Ausente" title="Ausente (1,00)" <?php echo !$editable ? 'disabled' : ''; ?>>A</button>
+                                                </div>
                                             </td>
                                             <td data-label="Minutos demora (solo Llegada Tarde)">
                                                 <input class="input-min" id="min-dir-<?php echo $aid; ?>" type="number" name="minutos[<?php echo $aid; ?>]" min="1" max="180" value="<?php echo $estActual === 'Llegada Tarde' ? htmlspecialchars((string)$minActual, ENT_QUOTES, 'UTF-8') : ''; ?>" placeholder="<?php echo $puedeEditarMin ? 'Ej: 10' : '—'; ?>" <?php echo !$puedeEditarMin ? 'disabled' : ''; ?> style="margin-bottom:0; max-width:120px;">
@@ -362,11 +364,11 @@ if ($cm_id > 0) {
     var esMesEditable = <?php echo $editable ? 'true' : 'false'; ?>;
     function actualizarResumen() {
         var p = 0, t = 0, ap = 0, a = 0;
-        document.querySelectorAll('.select-estado').forEach(function (s) {
-            if (s.value === 'Presente') p++;
-            else if (s.value === 'Llegada Tarde') t++;
-            else if (s.value === 'Ausente con Presente') ap++;
-            else if (s.value === 'Ausente') a++;
+        document.querySelectorAll('.input-estado').forEach(function (inp) {
+            if (inp.value === 'Presente') p++;
+            else if (inp.value === 'Llegada Tarde') t++;
+            else if (inp.value === 'Ausente con Presente') ap++;
+            else if (inp.value === 'Ausente') a++;
         });
         var ep = document.getElementById('cnt-presente');
         var et = document.getElementById('cnt-tarde');
@@ -377,37 +379,48 @@ if ($cm_id > 0) {
         if (eap) eap.textContent = ap;
         if (ea) ea.textContent = a;
     }
-    function sincronizarMinutosFila(sel) {
-        var aid = sel.getAttribute('data-alumno-id');
-        sel.setAttribute('data-estado', sel.value);
+    function aplicarEstadoAlumno(aid, status) {
+        var inp = document.getElementById('estado-dir-' + aid);
+        if (inp) inp.value = status;
+        var group = document.querySelector('.btn-group-asistencia[data-alumno-id="' + aid + '"]');
+        if (group) {
+            group.querySelectorAll('.btn-status').forEach(function (b) {
+                b.classList.toggle('active', b.getAttribute('data-status') === status);
+            });
+        }
         var badge = document.getElementById('badge-dir-' + aid);
         if (badge) {
-            badge.textContent = sel.value;
-            badge.setAttribute('data-estado', sel.value);
+            badge.textContent = status;
+            badge.setAttribute('data-estado', status);
         }
         var minInp = document.getElementById('min-dir-' + aid);
         if (!minInp) return;
-        var habilitar = esMesEditable && sel.value === 'Llegada Tarde';
+        var habilitar = esMesEditable && status === 'Llegada Tarde';
         minInp.disabled = !habilitar;
         minInp.placeholder = habilitar ? 'Ej: 10' : '—';
         if (!habilitar) {
             minInp.value = '';
         }
     }
-    document.querySelectorAll('.select-estado').forEach(function (sel) {
-        sincronizarMinutosFila(sel);
-        sel.addEventListener('change', function () {
-            sincronizarMinutosFila(sel);
-            actualizarResumen();
+    document.querySelectorAll('.btn-group-asistencia').forEach(function (group) {
+        var aid = group.getAttribute('data-alumno-id');
+        var inp = document.getElementById('estado-dir-' + aid);
+        if (inp) aplicarEstadoAlumno(aid, inp.value);
+        group.querySelectorAll('.btn-status').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                if (!esMesEditable) return;
+                aplicarEstadoAlumno(aid, btn.getAttribute('data-status'));
+                actualizarResumen();
+                dirty = true;
+            });
         });
     });
     actualizarResumen();
     var btnTodos = document.getElementById('btnTodosPresentes');
     if (btnTodos) {
         btnTodos.addEventListener('click', function () {
-            document.querySelectorAll('.select-estado').forEach(function (s) {
-                s.value = 'Presente';
-                sincronizarMinutosFila(s);
+            document.querySelectorAll('.input-estado').forEach(function (inp) {
+                aplicarEstadoAlumno(inp.getAttribute('data-alumno-id'), 'Presente');
             });
             actualizarResumen();
             dirty = true;

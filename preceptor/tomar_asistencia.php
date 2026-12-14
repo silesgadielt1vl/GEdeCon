@@ -352,7 +352,7 @@ if ($stmtCar) {
     <title>GEdeCon - Registrar Asistencia</title>
     <link rel="stylesheet" href="../css/style.css?v=20261213d">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
-    <link rel="stylesheet" href="../css/preceptor_asistencia.css">
+    <link rel="stylesheet" href="../css/preceptor_asistencia.css?v=20261214f">
     <style>
         .regla-banner {
             background: #eef6ff;
