@@ -229,12 +229,12 @@
 }
 
 .actions-header {
-    text-align: center;
+    text-align: right;
     width: 220px;
 }
 
 .cell-actions {
-    text-align: center;
+    text-align: right;
 }
 
 /* Botones grupales de estado */

@@ -213,7 +213,7 @@ if ($cm_id > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Tomar Asistencia - Directivo - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261214g">
+    <link rel="stylesheet" href="../css/style.css?v=20261214h">
 </head>
 <body>
 <div class="container">
@@ -294,9 +294,9 @@ if ($cm_id > 0) {
                                 <thead>
                                     <tr>
                                         <th>Alumno</th>
-                                        <th>Estado</th>
-                                        <th>Minutos demora (solo Llegada Tarde)</th>
-                                        <?php if ($esDobleJornada): ?><th>Media jornada (0,50)</th><?php endif; ?>
+                                        <th class="cell-minutos">Demora (min)</th>
+                                        <?php if ($esDobleJornada): ?><th class="cell-media">Media jornada (0,50)</th><?php endif; ?>
+                                        <th class="actions-header">Estado de Asistencia</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -316,6 +316,17 @@ if ($cm_id > 0) {
                                                     <?php echo htmlspecialchars($estActual, ENT_QUOTES, 'UTF-8'); ?>
                                                 </span>
                                             </td>
+                                            <td class="cell-minutos" data-label="Demora (min — solo Llegada Tarde)">
+                                                <input class="input-min" id="min-dir-<?php echo $aid; ?>" type="number" name="minutos[<?php echo $aid; ?>]" min="1" max="180" value="<?php echo $estActual === 'Llegada Tarde' ? htmlspecialchars((string)$minActual, ENT_QUOTES, 'UTF-8') : ''; ?>" placeholder="<?php echo $puedeEditarMin ? 'Ej: 10' : '—'; ?>" <?php echo !$puedeEditarMin ? 'disabled' : ''; ?> style="margin-bottom:0; max-width:110px;">
+                                            </td>
+                                            <?php if ($esDobleJornada): ?>
+                                                <td class="cell-media" data-label="Media jornada (0,50)">
+                                                    <label style="display:inline-flex; align-items:center; gap:6px; margin:0; font-weight:500;">
+                                                        <input type="checkbox" name="media_jornada[<?php echo $aid; ?>]" value="1" <?php echo $mediaActual ? 'checked' : ''; ?> <?php echo !$editable ? 'disabled' : ''; ?>>
+                                                        0,50 falta
+                                                    </label>
+                                                </td>
+                                            <?php endif; ?>
                                             <td class="cell-actions" data-label="Estado de Asistencia (P · T · AP · A)">
                                                 <input type="hidden" class="input-estado" id="estado-dir-<?php echo $aid; ?>" data-alumno-id="<?php echo $aid; ?>" name="estado[<?php echo $aid; ?>]" value="<?php echo htmlspecialchars($estActual, ENT_QUOTES, 'UTF-8'); ?>">
                                                 <div class="btn-group-asistencia" data-alumno-id="<?php echo $aid; ?>">
@@ -325,23 +336,14 @@ if ($cm_id > 0) {
                                                     <button type="button" class="btn-status status-ausente <?php echo $estActual === 'Ausente' ? 'active' : ''; ?>" data-status="Ausente" title="Ausente (1,00)" <?php echo !$editable ? 'disabled' : ''; ?>>A</button>
                                                 </div>
                                             </td>
-                                            <td data-label="Minutos demora (solo Llegada Tarde)">
-                                                <input class="input-min" id="min-dir-<?php echo $aid; ?>" type="number" name="minutos[<?php echo $aid; ?>]" min="1" max="180" value="<?php echo $estActual === 'Llegada Tarde' ? htmlspecialchars((string)$minActual, ENT_QUOTES, 'UTF-8') : ''; ?>" placeholder="<?php echo $puedeEditarMin ? 'Ej: 10' : '—'; ?>" <?php echo !$puedeEditarMin ? 'disabled' : ''; ?> style="margin-bottom:0; max-width:120px;">
-                                            </td>
-                                            <?php if ($esDobleJornada): ?>
-                                                <td data-label="Media jornada (0,50)">
-                                                    <label style="display:inline-flex; align-items:center; gap:6px; margin:0; font-weight:500;">
-                                                        <input type="checkbox" name="media_jornada[<?php echo $aid; ?>]" value="1" <?php echo $mediaActual ? 'checked' : ''; ?> <?php echo !$editable ? 'disabled' : ''; ?>>
-                                                        0,50 falta
-                                                    </label>
-                                                </td>
-                                            <?php endif; ?>
                                         </tr>
                                     <?php endforeach; ?>
                                 </tbody>
                             </table>
                         </div>
-                        <button type="submit" name="guardar_asistencia" class="btn" <?php echo !$editable ? 'disabled' : ''; ?>>Confirmar y guardar asistencia</button>
+                        <div class="form-submit-container">
+                            <button type="submit" name="guardar_asistencia" class="btn" <?php echo !$editable ? 'disabled' : ''; ?>>Confirmar y guardar asistencia</button>
+                        </div>
                     </form>
                 <?php endif; ?>
             </div>

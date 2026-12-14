@@ -1664,40 +1664,37 @@ html[data-theme="dark"] .select-estado option {
         display: inline-flex;
         align-items: center;
     }
-
-    .asist-responsive-table .btn-group-asistencia {
-        display: grid !important;
-        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-        gap: 8px !important;
-        width: 100% !important;
-        max-width: 100% !important;
-        padding: 6px !important;
-        border-radius: 14px !important;
-        box-sizing: border-box !important;
-    }
-
-    .asist-responsive-table .btn-status {
-        width: 100% !important;
-        min-width: 0 !important;
-        height: 48px !important;
-        min-height: 48px !important;
-        border-radius: 10px !important;
-        font-size: 16px !important;
-        font-weight: 700 !important;
-        white-space: nowrap !important;
-        word-break: normal !important;
-        overflow-wrap: normal !important;
-        border: 1.5px solid transparent;
-        touch-action: manipulation;
-    }
-
-    .asist-responsive-table .btn-status:not(.active) {
-        background: var(--surface);
-        border-color: var(--border);
-    }
 }
 
 /* Botones rápidos P · T · AP · A compartidos (Preceptor, Directivo, Admin y Profesor) */
+.asist-responsive-table th.actions-header,
+.asist-responsive-table td.cell-actions {
+    text-align: right;
+    width: 220px;
+}
+
+.asist-responsive-table th.cell-minutos,
+.asist-responsive-table td.cell-minutos {
+    text-align: center;
+    width: 150px;
+}
+
+.asist-responsive-table td.cell-minutos .input-min {
+    text-align: center;
+    margin: 0 auto;
+}
+
+.asist-responsive-table th.cell-media,
+.asist-responsive-table td.cell-media {
+    text-align: center;
+    width: 155px;
+}
+
+.form-submit-container {
+    text-align: right;
+    margin-top: 16px;
+}
+
 .asist-responsive-table .btn-group-asistencia {
     display: inline-flex;
     gap: 8px;
