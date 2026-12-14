@@ -98,6 +98,9 @@
       const themeBtnHtml = typeof window.gedeconThemeToggleHtml === 'function'
         ? window.gedeconThemeToggleHtml()
         : '';
+      const backBtnHtml = typeof window.gedeconBackButtonHtml === 'function'
+        ? window.gedeconBackButtonHtml('ged-back-btn-mobile')
+        : '';
       const topbar = document.createElement('div');
       topbar.className = 'mobile-topbar';
       topbar.innerHTML =
@@ -105,6 +108,7 @@
           '<button type="button" class="mobile-menu-btn" aria-label="Abrir menú">' +
             '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>' +
           '</button>' +
+          backBtnHtml +
           '<span class="mobile-topbar-title">GEdeCon</span>' +
         '</div>' +
         themeBtnHtml;

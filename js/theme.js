@@ -78,6 +78,54 @@
 
   applyTheme(getSaved(), false);
 
+  var BACK_ICON_HTML =
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<line x1="19" y1="12" x2="5" y2="12"></line>' +
+      '<polyline points="12 19 5 12 12 5"></polyline>' +
+    '</svg>';
+
+  function isDashboardPage() {
+    var p = (window.location.pathname || '').toLowerCase();
+    return /\/dashboard\.php$/i.test(p) || /\/index\.php$/i.test(p) || p === '/';
+  }
+
+  function getDashboardFallbackUrl() {
+    var dashLink = document.querySelector('.sidebar a[href*="dashboard.php"]');
+    if (dashLink && dashLink.getAttribute('href')) {
+      return dashLink.getAttribute('href');
+    }
+    return 'dashboard.php';
+  }
+
+  window.gedeconGoBack = function () {
+    var fallback = getDashboardFallbackUrl();
+    try {
+      var ref = document.referrer || '';
+      if (ref && window.history.length > 1) {
+        var refUrl = new URL(ref, window.location.href);
+        var sameOrigin = refUrl.origin === window.location.origin;
+        var isAuthPage = /\/(index|logout|auth)\.php$/i.test(refUrl.pathname) || refUrl.pathname === appBaseUrl;
+        var isSamePage = refUrl.pathname === window.location.pathname && refUrl.search === window.location.search;
+        if (sameOrigin && !isAuthPage && !isSamePage) {
+          window.history.back();
+          return;
+        }
+      }
+    } catch (e) {}
+    window.location.href = fallback;
+  };
+
+  window.gedeconBackButtonHtml = function (extraClass) {
+    if (isDashboardPage()) return '';
+    var cls = 'ged-back-btn' + (extraClass ? ' ' + extraClass : '');
+    return (
+      '<button type="button" class="' + cls + '" aria-label="Volver a la pantalla anterior" title="Volver">' +
+        BACK_ICON_HTML +
+        '<span>Volver</span>' +
+      '</button>'
+    );
+  };
+
   window.gedeconThemeToggleHtml = function () {
     return (
       '<button type="button" class="theme-toggle-btn" aria-label="Cambiar modo claro u oscuro" title="Cambiar modo claro u oscuro">' +
@@ -169,6 +217,7 @@
     topbar.className = 'ged-topbar hide-on-print';
     topbar.innerHTML =
       '<div class="ged-topbar-left">' +
+        window.gedeconBackButtonHtml('ged-back-btn-desktop') +
         '<span class="ged-topbar-kicker">GEdeCon</span>' +
         '<span class="ged-topbar-sep">/</span>' +
         '<span class="ged-topbar-section">' + escapeHtml(sectionTitle) + '</span>' +
@@ -235,11 +284,103 @@
     setInterval(fetchNotificaciones, 15000);
   }
 
+  function enhanceResponsiveTables(root) {
+    var scope = root && root.querySelectorAll ? root : document;
+    var tables = scope.querySelectorAll('table');
+    for (var t = 0; t < tables.length; t++) {
+      var table = tables[t];
+      if (table.classList.contains('no-mobile-cards')) continue;
+
+      var headerRow = table.querySelector('thead tr:last-child') || table.querySelector('tr');
+      if (!headerRow) continue;
+
+      var ths = headerRow.querySelectorAll('th');
+      if (ths.length < 2) continue;
+
+      var headers = [];
+      for (var h = 0; h < ths.length; h++) {
+        headers.push(ths[h].textContent.replace(/\s+/g, ' ').trim());
+      }
+
+      table.classList.add('ged-responsive-table');
+
+      var rows = table.querySelectorAll('tbody tr');
+      if (rows.length === 0) {
+        var allRows = table.querySelectorAll('tr');
+        rows = [];
+        for (var ar = 0; ar < allRows.length; ar++) {
+          if (allRows[ar] !== headerRow) rows.push(allRows[ar]);
+        }
+      }
+
+      for (var r = 0; r < rows.length; r++) {
+        var cells = rows[r].children;
+        for (var c = 0; c < cells.length; c++) {
+          var cell = cells[c];
+          if (!cell || cell.tagName !== 'TD') continue;
+
+          if (cell.hasAttribute('colspan') && parseInt(cell.getAttribute('colspan'), 10) > 1) {
+            cell.classList.add('ged-empty-row');
+            continue;
+          }
+
+          var label = headers[c] || '';
+          if (label && !cell.hasAttribute('data-label')) {
+            cell.setAttribute('data-label', label);
+          }
+
+          var lowerLabel = label.toLowerCase();
+          if (
+            lowerLabel === 'acciones' ||
+            lowerLabel === 'acción' ||
+            lowerLabel === 'accion' ||
+            cell.querySelector('.acciones-wrap')
+          ) {
+            cell.classList.add('ged-td-actions');
+          }
+
+          if (cell.querySelector('select, textarea, input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"])')) {
+            cell.classList.add('ged-td-control');
+          }
+
+          if (!cell.querySelector(':scope > .ged-td-val')) {
+            var wrap = document.createElement('div');
+            wrap.className = 'ged-td-val';
+            while (cell.firstChild) {
+              wrap.appendChild(cell.firstChild);
+            }
+            cell.appendChild(wrap);
+          }
+        }
+      }
+    }
+  }
+
+  window.gedeconEnhanceResponsiveTables = enhanceResponsiveTables;
+
   document.addEventListener('DOMContentLoaded', function () {
     injectDesktopTopbar();
     applyTheme(getSaved(), false);
+    enhanceResponsiveTables(document);
+
+    if (typeof MutationObserver !== 'undefined' && document.body) {
+      var tableEnhanceTimer = null;
+      var observer = new MutationObserver(function () {
+        if (tableEnhanceTimer) clearTimeout(tableEnhanceTimer);
+        tableEnhanceTimer = setTimeout(function () {
+          enhanceResponsiveTables(document);
+        }, 120);
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
 
     document.addEventListener('click', function (ev) {
+      var backBtn = ev.target && ev.target.closest ? ev.target.closest('.ged-back-btn') : null;
+      if (backBtn) {
+        ev.preventDefault();
+        window.gedeconGoBack();
+        return;
+      }
       var btn = ev.target && ev.target.closest ? ev.target.closest('.theme-toggle-btn') : null;
       if (!btn) return;
       window.toggleTheme();

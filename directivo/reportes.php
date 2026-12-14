@@ -521,31 +521,43 @@ if ($rolActual === "Administrador") {
                 </div>
 
                 <!-- Controles del reporte individual -->
+                <?php
+                $alumnoDirLabelInicial = '';
+                $alumnosDirJson = [];
+                foreach ($listaAlumnosReporte as $alOpt) {
+                    $cursoLabelOpt = $alOpt['anio'] !== null
+                        ? ((int)$alOpt['anio'] . '° ' . (int)$alOpt['division'] . 'ª')
+                        : 'Sin curso';
+                    $labelOpt = $alOpt['apellido'] . ', ' . $alOpt['nombre'] . ' — DNI ' . $alOpt['dni'] . ' (' . $cursoLabelOpt . ')';
+                    $searchOpt = mb_strtolower($alOpt['apellido'] . ' ' . $alOpt['nombre'] . ' ' . $alOpt['dni'] . ' ' . $cursoLabelOpt, 'UTF-8');
+                    if ($alumno_id === (int)$alOpt['alumno_id']) {
+                        $alumnoDirLabelInicial = $labelOpt;
+                    }
+                    $alumnosDirJson[] = [
+                        'id' => (int)$alOpt['alumno_id'],
+                        'curso_id' => (int)($alOpt['curso_id'] ?? 0),
+                        'label' => $labelOpt,
+                        'search' => $searchOpt,
+                    ];
+                }
+                ?>
                 <div id="bloqueAlumnoIndividual" style="display:<?php echo $tipo === 'alumno_individual' ? 'block' : 'none'; ?>; padding:16px; border-radius:var(--radius-sm); background:var(--surface-alt); border:1px solid var(--border); margin-bottom:16px;">
-                    <div class="form-grid" style="margin-bottom:12px;">
-                        <div class="form-group" style="margin-bottom:0;">
-                            <label for="buscarAlumnoSelect">Buscar alumno rápido (apellido, nombre o DNI)</label>
-                            <input type="text" id="buscarAlumnoSelect" placeholder="Ej: Romero, Díaz o 45123456..." autocomplete="off">
-                        </div>
-                        <div class="form-group" style="margin-bottom:0;">
-                            <label for="selectAlumnoIndividual">Alumno concreto *</label>
-                            <select name="alumno_id" id="selectAlumnoIndividual">
-                                <option value="0">Seleccionar alumno...</option>
-                                <?php foreach ($listaAlumnosReporte as $alOpt):
-                                    $cursoLabelOpt = $alOpt['anio'] !== null
-                                        ? ((int)$alOpt['anio'] . '° ' . (int)$alOpt['division'] . 'ª')
-                                        : 'Sin curso';
-                                    $labelOpt = $alOpt['apellido'] . ', ' . $alOpt['nombre'] . ' — DNI ' . $alOpt['dni'] . ' (' . $cursoLabelOpt . ')';
-                                    $searchOpt = mb_strtolower($alOpt['apellido'] . ' ' . $alOpt['nombre'] . ' ' . $alOpt['dni'] . ' ' . $cursoLabelOpt, 'UTF-8');
-                                ?>
-                                    <option value="<?php echo (int)$alOpt['alumno_id']; ?>"
-                                            data-curso-id="<?php echo (int)($alOpt['curso_id'] ?? 0); ?>"
-                                            data-search="<?php echo htmlspecialchars($searchOpt, ENT_QUOTES, 'UTF-8'); ?>"
-                                            <?php echo $alumno_id === (int)$alOpt['alumno_id'] ? 'selected' : ''; ?>>
-                                        <?php echo htmlspecialchars($labelOpt, ENT_QUOTES, 'UTF-8'); ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
+                    <div class="form-group" style="margin-bottom:12px;">
+                        <label for="buscarAlumnoSelect">Alumno (escribí para buscar o tocá para elegir) *</label>
+                        <div class="ged-combobox" id="comboboxAlumnoDir">
+                            <input type="hidden" name="alumno_id" id="alumnoIdDir" value="<?php echo (int)$alumno_id; ?>">
+                            <div class="ged-combobox-input-wrap">
+                                <input
+                                    type="text"
+                                    id="buscarAlumnoSelect"
+                                    class="ged-combobox-input"
+                                    placeholder="Buscá por apellido, nombre o DNI..."
+                                    value="<?php echo htmlspecialchars($alumnoDirLabelInicial, ENT_QUOTES, 'UTF-8'); ?>"
+                                    autocomplete="off"
+                                >
+                                <button type="button" id="limpiarAlumnoDir" class="ged-combobox-clear" title="Limpiar alumno" aria-label="Limpiar alumno">×</button>
+                            </div>
+                            <div id="listaAlumnosDir" class="ged-combobox-list" role="listbox"></div>
                         </div>
                     </div>
 
@@ -859,38 +871,131 @@ if ($rolActual === "Administrador") {
 (function () {
     var selTipo = document.getElementById('tipoReporteDir');
     var bloqueInd = document.getElementById('bloqueAlumnoIndividual');
-    var selAlumno = document.getElementById('selectAlumnoIndividual');
     var selCurso = document.getElementById('cursoReporteDir');
     var inpBuscar = document.getElementById('buscarAlumnoSelect');
+    var hidAlumno = document.getElementById('alumnoIdDir');
+    var listaDir = document.getElementById('listaAlumnosDir');
+    var btnClear = document.getElementById('limpiarAlumnoDir');
+    var formDir = document.getElementById('formReportesDir');
+    var alumnosDir = <?php echo json_encode($alumnosDirJson, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP); ?>;
+
+    function updateClearBtn() {
+        if (btnClear && inpBuscar) {
+            btnClear.style.display = inpBuscar.value.trim() !== '' ? 'inline-flex' : 'none';
+        }
+    }
+
+    function renderListaDir(abrir) {
+        if (!listaDir || !inpBuscar) return;
+        var q = inpBuscar.value.trim().toLowerCase();
+        var cid = selCurso ? parseInt(selCurso.value, 10) || 0 : 0;
+        var selectedId = hidAlumno ? parseInt(hidAlumno.value, 10) || 0 : 0;
+        var matches = alumnosDir.filter(function (a) {
+            var matchCurso = (cid === 0 || a.curso_id === cid);
+            var matchTxt = (q === '' || a.search.indexOf(q) !== -1 || a.label.toLowerCase().indexOf(q) !== -1);
+            return matchCurso && matchTxt;
+        });
+
+        listaDir.innerHTML = '';
+        if (matches.length === 0) {
+            var empty = document.createElement('div');
+            empty.className = 'ged-combobox-empty';
+            empty.textContent = 'No se encontraron alumnos con ese filtro.';
+            listaDir.appendChild(empty);
+        } else {
+            matches.slice(0, 80).forEach(function (a) {
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'ged-combobox-item' + (a.id === selectedId ? ' selected' : '');
+                btn.textContent = a.label;
+                btn.addEventListener('mousedown', function (ev) {
+                    ev.preventDefault();
+                    if (hidAlumno) hidAlumno.value = String(a.id);
+                    inpBuscar.value = a.label;
+                    inpBuscar.setCustomValidity('');
+                    listaDir.classList.remove('open');
+                    updateClearBtn();
+                });
+                listaDir.appendChild(btn);
+            });
+        }
+        if (abrir) listaDir.classList.add('open');
+    }
 
     function sincronizarTipo() {
         var esInd = selTipo && selTipo.value === 'alumno_individual';
         if (bloqueInd) bloqueInd.style.display = esInd ? 'block' : 'none';
-        if (selAlumno) selAlumno.required = esInd;
-    }
-
-    function filtrarOpcionesAlumno() {
-        if (!selAlumno) return;
-        var q = inpBuscar ? inpBuscar.value.trim().toLowerCase() : '';
-        var cid = selCurso ? parseInt(selCurso.value, 10) || 0 : 0;
-        Array.from(selAlumno.options).forEach(function (opt) {
-            if (opt.value === '0') {
-                opt.hidden = false;
-                return;
-            }
-            var optCurso = parseInt(opt.getAttribute('data-curso-id') || '0', 10);
-            var optSearch = opt.getAttribute('data-search') || '';
-            var matchCurso = (cid === 0 || optCurso === cid);
-            var matchTxt = (q === '' || optSearch.indexOf(q) !== -1);
-            opt.hidden = !(matchCurso && matchTxt);
-        });
+        if (inpBuscar) {
+            inpBuscar.required = esInd;
+            if (!esInd) inpBuscar.setCustomValidity('');
+        }
     }
 
     if (selTipo) selTipo.addEventListener('change', sincronizarTipo);
-    if (selCurso) selCurso.addEventListener('change', filtrarOpcionesAlumno);
-    if (inpBuscar) inpBuscar.addEventListener('input', filtrarOpcionesAlumno);
+    if (selCurso) {
+        selCurso.addEventListener('change', function () {
+            var cid = parseInt(selCurso.value, 10) || 0;
+            var curId = hidAlumno ? parseInt(hidAlumno.value, 10) || 0 : 0;
+            if (cid > 0 && curId > 0) {
+                var found = alumnosDir.find(function (a) { return a.id === curId; });
+                if (found && found.curso_id !== cid) {
+                    hidAlumno.value = '0';
+                    if (inpBuscar) inpBuscar.value = '';
+                    updateClearBtn();
+                }
+            }
+        });
+    }
+    if (inpBuscar) {
+        inpBuscar.addEventListener('focus', function () { renderListaDir(true); });
+        inpBuscar.addEventListener('click', function () { renderListaDir(true); });
+        inpBuscar.addEventListener('input', function () {
+            if (hidAlumno) hidAlumno.value = '0';
+            inpBuscar.setCustomValidity('');
+            updateClearBtn();
+            renderListaDir(true);
+        });
+        inpBuscar.addEventListener('blur', function () {
+            setTimeout(function () { if (listaDir) listaDir.classList.remove('open'); }, 150);
+        });
+    }
+    if (btnClear) {
+        btnClear.addEventListener('click', function () {
+            if (hidAlumno) hidAlumno.value = '0';
+            if (inpBuscar) {
+                inpBuscar.value = '';
+                inpBuscar.setCustomValidity('');
+                inpBuscar.focus();
+            }
+            updateClearBtn();
+            renderListaDir(true);
+        });
+    }
+    if (formDir) {
+        formDir.addEventListener('submit', function (ev) {
+            var esInd = selTipo && selTipo.value === 'alumno_individual';
+            if (!esInd) return;
+            var selId = hidAlumno ? parseInt(hidAlumno.value, 10) || 0 : 0;
+            if (selId <= 0 && inpBuscar) {
+                var q = inpBuscar.value.trim().toLowerCase();
+                var cid = selCurso ? parseInt(selCurso.value, 10) || 0 : 0;
+                var exact = alumnosDir.filter(function (a) {
+                    return (cid === 0 || a.curso_id === cid) && (a.search.indexOf(q) !== -1 || a.label.toLowerCase().indexOf(q) !== -1);
+                });
+                if (q !== '' && exact.length === 1) {
+                    hidAlumno.value = String(exact[0].id);
+                    inpBuscar.value = exact[0].label;
+                } else {
+                    ev.preventDefault();
+                    inpBuscar.setCustomValidity('Elegí un alumno de la lista.');
+                    inpBuscar.reportValidity();
+                    renderListaDir(true);
+                }
+            }
+        });
+    }
     sincronizarTipo();
-    filtrarOpcionesAlumno();
+    updateClearBtn();
 })();
 </script>
 

@@ -459,38 +459,48 @@ if ($stmtHist) {
                         >
                     </div>
 
-                    <div class="filter-actions">
+                    <!-- Buscador unificado de alumno individual (visible cuando tipo = alumno_individual) -->
+                    <?php
+                    $alumnoPrecLabelInicial = '';
+                    $alumnosPrecJson = [];
+                    foreach ($lista_alumnos_preceptor as $alP) {
+                        $cLblP = $alP['anio'] !== null ? ((int)$alP['anio'] . '° ' . (int)$alP['division'] . 'ª') : 'Sin curso';
+                        $txtP = $alP['apellido'] . ', ' . $alP['nombre'] . ' — DNI ' . $alP['dni'] . ' (' . $cLblP . ')';
+                        $sP = mb_strtolower($alP['apellido'] . ' ' . $alP['nombre'] . ' ' . $alP['dni'] . ' ' . $cLblP, 'UTF-8');
+                        if ($alumno_seleccionado_id === (int)$alP['alumno_id']) {
+                            $alumnoPrecLabelInicial = $txtP;
+                        }
+                        $alumnosPrecJson[] = [
+                            'id' => (int)$alP['alumno_id'],
+                            'curso_id' => (int)($alP['curso_id'] ?? 0),
+                            'label' => $txtP,
+                            'search' => $sP,
+                        ];
+                    }
+                    ?>
+                    <div id="precAlumnoIndWrap" class="filter-group" style="display:<?php echo $tipo_reporte === 'alumno_individual' ? 'block' : 'none'; ?>; grid-column: 1 / -1;">
+                        <label for="buscarAlumnoPrec">Alumno (escribí para buscar o tocá para elegir) *</label>
+                        <div class="ged-combobox" id="comboboxAlumnoPrec">
+                            <input type="hidden" name="alumno_id" id="alumnoIdPrec" value="<?php echo (int)$alumno_seleccionado_id; ?>">
+                            <div class="ged-combobox-input-wrap">
+                                <input
+                                    type="text"
+                                    id="buscarAlumnoPrec"
+                                    class="ged-combobox-input"
+                                    placeholder="Buscá por apellido, nombre o DNI..."
+                                    value="<?php echo htmlspecialchars($alumnoPrecLabelInicial, ENT_QUOTES, 'UTF-8'); ?>"
+                                    autocomplete="off"
+                                >
+                                <button type="button" id="limpiarAlumnoPrec" class="ged-combobox-clear" title="Limpiar alumno" aria-label="Limpiar alumno">×</button>
+                            </div>
+                            <div id="listaAlumnosPrec" class="ged-combobox-list" role="listbox"></div>
+                        </div>
+                    </div>
+
+                    <div class="filter-actions" style="grid-column: 1 / -1;">
                         <button type="submit" name="generar" value="1" class="btn-filter">Generar Reporte</button>
                     </div>
                 </form>
-
-                <!-- Selector de alumno individual (visible cuando tipo = alumno_individual) -->
-                <div id="precAlumnoIndWrap" style="display:<?php echo $tipo_reporte === 'alumno_individual' ? 'block' : 'none'; ?>; margin-top:16px; padding-top:14px; border-top:1px solid var(--border);">
-                    <div class="form-grid" style="margin-bottom:0;">
-                        <div class="form-group" style="margin-bottom:0;">
-                            <label for="buscarAlumnoPrec">Buscar alumno (apellido, nombre o DNI)</label>
-                            <input type="text" id="buscarAlumnoPrec" placeholder="Escribí para filtrar..." autocomplete="off">
-                        </div>
-                        <div class="form-group" style="margin-bottom:0;">
-                            <label for="selectAlumnoPrec">Alumno concreto *</label>
-                            <select name="alumno_id" id="selectAlumnoPrec" form="formReportePrec">
-                                <option value="0">Seleccionar alumno de tus cursos...</option>
-                                <?php foreach ($lista_alumnos_preceptor as $alP):
-                                    $cLblP = $alP['anio'] !== null ? ((int)$alP['anio'] . '° ' . (int)$alP['division'] . 'ª') : 'Sin curso';
-                                    $txtP = $alP['apellido'] . ', ' . $alP['nombre'] . ' — DNI ' . $alP['dni'] . ' (' . $cLblP . ')';
-                                    $sP = mb_strtolower($alP['apellido'] . ' ' . $alP['nombre'] . ' ' . $alP['dni'] . ' ' . $cLblP, 'UTF-8');
-                                ?>
-                                    <option value="<?php echo (int)$alP['alumno_id']; ?>"
-                                            data-curso-id="<?php echo (int)($alP['curso_id'] ?? 0); ?>"
-                                            data-search="<?php echo htmlspecialchars($sP, ENT_QUOTES, 'UTF-8'); ?>"
-                                            <?php echo $alumno_seleccionado_id === (int)$alP['alumno_id'] ? 'selected' : ''; ?>>
-                                        <?php echo htmlspecialchars($txtP, ENT_QUOTES, 'UTF-8'); ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                    </div>
-                </div>
             </div>
 
             <?php if ($tipo_reporte === 'alumno_individual' && $reporte_individual):
@@ -710,25 +720,132 @@ if ($stmtHist) {
         sincronizarRango();
 
         var selTipoP = document.getElementById('tipo');
+        var selCursoP = document.getElementById('curso_id');
         var wrapAlP = document.getElementById('precAlumnoIndWrap');
-        var selAlP = document.getElementById('selectAlumnoPrec');
         var inpBusP = document.getElementById('buscarAlumnoPrec');
+        var hidAlP = document.getElementById('alumnoIdPrec');
+        var listAlP = document.getElementById('listaAlumnosPrec');
+        var btnClearP = document.getElementById('limpiarAlumnoPrec');
+        var formPrec = document.getElementById('formReportePrec');
+        var alumnosPrec = <?php echo json_encode($alumnosPrecJson, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP); ?>;
+
+        function updateClearBtnPrec() {
+            if (btnClearP && inpBusP) {
+                btnClearP.style.display = inpBusP.value.trim() !== '' ? 'inline-flex' : 'none';
+            }
+        }
+
+        function renderListaPrec(abrir) {
+            if (!listAlP || !inpBusP) return;
+            var q = inpBusP.value.trim().toLowerCase();
+            var cid = selCursoP ? parseInt(selCursoP.value, 10) || 0 : 0;
+            var selectedId = hidAlP ? parseInt(hidAlP.value, 10) || 0 : 0;
+            var matches = alumnosPrec.filter(function (a) {
+                var okCurso = (cid === 0 || a.curso_id === cid);
+                var okTxt = (q === '' || a.search.indexOf(q) !== -1 || a.label.toLowerCase().indexOf(q) !== -1);
+                return okCurso && okTxt;
+            });
+
+            listAlP.innerHTML = '';
+            if (matches.length === 0) {
+                var empty = document.createElement('div');
+                empty.className = 'ged-combobox-empty';
+                empty.textContent = 'No se encontraron alumnos con ese filtro.';
+                listAlP.appendChild(empty);
+            } else {
+                matches.slice(0, 80).forEach(function (a) {
+                    var btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'ged-combobox-item' + (a.id === selectedId ? ' selected' : '');
+                    btn.textContent = a.label;
+                    btn.addEventListener('mousedown', function (ev) {
+                        ev.preventDefault();
+                        if (hidAlP) hidAlP.value = String(a.id);
+                        inpBusP.value = a.label;
+                        inpBusP.setCustomValidity('');
+                        listAlP.classList.remove('open');
+                        updateClearBtnPrec();
+                    });
+                    listAlP.appendChild(btn);
+                });
+            }
+            if (abrir) listAlP.classList.add('open');
+        }
+
         function syncTipoPrec() {
             var esInd = selTipoP && selTipoP.value === 'alumno_individual';
             if (wrapAlP) wrapAlP.style.display = esInd ? 'block' : 'none';
-            if (selAlP) selAlP.required = esInd;
+            if (inpBusP) {
+                inpBusP.required = esInd;
+                if (!esInd) inpBusP.setCustomValidity('');
+            }
         }
-        function filtrarAlPrec() {
-            if (!selAlP) return;
-            var q = inpBusP ? inpBusP.value.trim().toLowerCase() : '';
-            Array.from(selAlP.options).forEach(function (o) {
-                if (o.value === '0') { o.hidden = false; return; }
-                o.hidden = q !== '' && (o.getAttribute('data-search') || '').indexOf(q) === -1;
+
+        if (selTipoP) selTipoP.addEventListener('change', syncTipoPrec);
+        if (selCursoP) {
+            selCursoP.addEventListener('change', function () {
+                var cid = parseInt(selCursoP.value, 10) || 0;
+                var curId = hidAlP ? parseInt(hidAlP.value, 10) || 0 : 0;
+                if (cid > 0 && curId > 0) {
+                    var found = alumnosPrec.find(function (a) { return a.id === curId; });
+                    if (found && found.curso_id !== cid) {
+                        hidAlP.value = '0';
+                        if (inpBusP) inpBusP.value = '';
+                        updateClearBtnPrec();
+                    }
+                }
             });
         }
-        if (selTipoP) selTipoP.addEventListener('change', syncTipoPrec);
-        if (inpBusP) inpBusP.addEventListener('input', filtrarAlPrec);
+        if (inpBusP) {
+            inpBusP.addEventListener('focus', function () { renderListaPrec(true); });
+            inpBusP.addEventListener('click', function () { renderListaPrec(true); });
+            inpBusP.addEventListener('input', function () {
+                if (hidAlP) hidAlP.value = '0';
+                inpBusP.setCustomValidity('');
+                updateClearBtnPrec();
+                renderListaPrec(true);
+            });
+            inpBusP.addEventListener('blur', function () {
+                setTimeout(function () { if (listAlP) listAlP.classList.remove('open'); }, 150);
+            });
+        }
+        if (btnClearP) {
+            btnClearP.addEventListener('click', function () {
+                if (hidAlP) hidAlP.value = '0';
+                if (inpBusP) {
+                    inpBusP.value = '';
+                    inpBusP.setCustomValidity('');
+                    inpBusP.focus();
+                }
+                updateClearBtnPrec();
+                renderListaPrec(true);
+            });
+        }
+        if (formPrec) {
+            formPrec.addEventListener('submit', function (ev) {
+                var esInd = selTipoP && selTipoP.value === 'alumno_individual';
+                if (!esInd) return;
+                var selId = hidAlP ? parseInt(hidAlP.value, 10) || 0 : 0;
+                if (selId <= 0 && inpBusP) {
+                    var q = inpBusP.value.trim().toLowerCase();
+                    var cid = selCursoP ? parseInt(selCursoP.value, 10) || 0 : 0;
+                    var exact = alumnosPrec.filter(function (a) {
+                        return (cid === 0 || a.curso_id === cid) && (a.search.indexOf(q) !== -1 || a.label.toLowerCase().indexOf(q) !== -1);
+                    });
+                    if (q !== '' && exact.length === 1) {
+                        hidAlP.value = String(exact[0].id);
+                        inpBusP.value = exact[0].label;
+                    } else {
+                        ev.preventDefault();
+                        inpBusP.setCustomValidity('Elegí un alumno de la lista.');
+                        inpBusP.reportValidity();
+                        renderListaPrec(true);
+                    }
+                }
+            });
+        }
         syncTipoPrec();
+        updateClearBtnPrec();
     })();
     </script>
 </body>
