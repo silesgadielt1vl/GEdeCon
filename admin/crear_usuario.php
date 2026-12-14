@@ -54,9 +54,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["guardar"])) {
 
         if ($resDup && mysqli_num_rows($resDup) > 0) {
             $dup = mysqli_fetch_assoc($resDup);
-            if ($dup['username'] === $username) {
+            if (strcasecmp((string)$dup['username'], $username) === 0) {
                 $error = "El nombre de usuario ya está registrado.";
-            } elseif ($dup['email'] === $email) {
+            } elseif (strcasecmp((string)$dup['email'], $email) === 0) {
                 $error = "El correo electrónico ya está registrado.";
             } else {
                 $error = "El DNI ya está registrado.";
@@ -80,7 +80,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["guardar"])) {
                 header("Location: usuarios.php?ok=1");
                 exit;
             } else {
-                $error = "Error al crear usuario: " . mysqli_stmt_error($stmtIns);
+                error_log("Error al crear usuario ($username): " . mysqli_stmt_error($stmtIns));
+                $error = "No se pudo crear el usuario. Verificá los datos e intentá nuevamente.";
                 mysqli_stmt_close($stmtIns);
             }
         }
@@ -100,7 +101,7 @@ $roles = mysqli_query(
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Crear Usuario - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261213d">
+    <link rel="stylesheet" href="../css/style.css?v=20261214i">
     <link rel="stylesheet" href="../css/crear_usuario.css">
 </head>
 <body>

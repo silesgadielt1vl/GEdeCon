@@ -302,7 +302,7 @@ $usuarios = obtenerDestinatariosMensajeria($conn, $preceptor_id);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Mensajería</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261213d">
+    <link rel="stylesheet" href="../css/style.css?v=20261214i">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_mensajeria.css">
 </head>

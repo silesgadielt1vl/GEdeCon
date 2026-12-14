@@ -40,7 +40,7 @@ if ($stmtH) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Panel de Profesor - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261213d">
+    <link rel="stylesheet" href="../css/style.css?v=20261214i">
 </head>
 <body>
 <div class="container">
@@ -102,15 +102,17 @@ if ($stmtH) {
                                         $puedeTomarProf = usuarioTienePermiso($conn, 'tomar_asistencia');
                                         $puedeConsultarProf = usuarioTienePermiso($conn, 'consultar_asistencia');
                                         ?>
+                                        <div class="acciones-wrap">
                                         <?php if ($puedeTomarProf): ?>
                                             <a href="asistencia.php?curso_materia_id=<?php echo (int)$m['curso_materia_id']; ?>&fecha=<?php echo date('Y-m-d'); ?>" class="btn-small">Tomar asistencia</a>
                                         <?php endif; ?>
                                         <?php if ($puedeConsultarProf): ?>
-                                            <a href="consultas.php?curso_materia_id=<?php echo (int)$m['curso_materia_id']; ?>" class="btn-small" style="background:var(--surface-alt); color:var(--text); border:1px solid var(--border);">Consultar</a>
+                                            <a href="consultas.php?curso_materia_id=<?php echo (int)$m['curso_materia_id']; ?>" class="btn-small btn-secondary">Consultar</a>
                                         <?php endif; ?>
                                         <?php if (!$puedeTomarProf && !$puedeConsultarProf): ?>
                                             <span style="font-size:0.8rem; color:var(--muted);">Sin funciones habilitadas</span>
                                         <?php endif; ?>
+                                        </div>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>

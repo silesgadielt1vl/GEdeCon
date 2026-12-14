@@ -449,18 +449,41 @@ html[data-theme="dark"] .btn-secondary:hover {
     align-items: center;
     justify-content: center;
     width: auto;
+    min-height: 34px;
     background: var(--primary);
     color: #FFFFFF;
-    padding: 6px 12px;
+    padding: 7px 13px;
     text-decoration: none;
     border-radius: 7px;
-    font-size: 0.78rem;
+    font-size: 0.8rem;
     font-weight: 600;
     line-height: 1.25;
     border: none;
     cursor: pointer;
     margin-right: 4px;
     transition: background 0.15s ease;
+}
+
+.badge-ok,
+.badge-risk {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.badge-ok {
+    background: var(--success-bg);
+    color: var(--success-text);
+}
+
+.badge-risk {
+    background: var(--danger-bg);
+    color: var(--danger-text);
 }
 
 .btn-small:hover {
@@ -855,8 +878,9 @@ html[data-theme="dark"] .ged-topbar {
 
 .ged-notif-readall {
     width: auto;
-    padding: 4px 9px;
-    font-size: 0.75rem;
+    min-height: 32px;
+    padding: 6px 10px;
+    font-size: 0.78rem;
     font-weight: 600;
     background: transparent;
     color: var(--primary);
@@ -1175,15 +1199,16 @@ html[data-theme="dark"] .ged-topbar {
 }
 
 .filter-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: 14px;
-    align-items: end;
+    align-items: flex-end;
 }
 
 .filter-grid>div {
     display: flex;
     flex-direction: column;
+    flex: 1 1 180px;
     min-width: 0;
 }
 
@@ -1192,14 +1217,17 @@ html[data-theme="dark"] .ged-topbar {
     height: 42px;
     min-height: 42px;
     margin-bottom: 0;
+    width: 100%;
 }
 
 .filter-buttons {
     display: flex;
     flex-direction: row !important;
-    gap: 10px;
+    flex: 0 0 auto !important;
+    max-width: 100%;
+    gap: 8px;
     align-items: center;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
 }
 
 .filter-buttons .btn,
@@ -1207,7 +1235,7 @@ html[data-theme="dark"] .ged-topbar {
     height: 42px;
     min-height: 42px;
     margin: 0;
-    padding: 0 18px;
+    padding: 0 16px;
     white-space: nowrap;
 }
 
@@ -1217,11 +1245,19 @@ html[data-theme="dark"] .ged-topbar {
     width: 100%;
     overflow: auto;
     max-height: 70vh;
+    scrollbar-gutter: stable;
     -webkit-overflow-scrolling: touch;
     background: var(--surface);
     border-radius: var(--radius);
     border: 1px solid var(--border);
     box-shadow: var(--shadow-sm);
+}
+
+.table-wrapper th:last-child,
+.table-wrapper td:last-child,
+.table-container th:last-child,
+.table-container td:last-child {
+    padding-right: 18px;
 }
 
 .card .table-wrapper,
@@ -1359,9 +1395,42 @@ html[data-theme="dark"] .alert-warning {
     display: none;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 768px) {
     .ged-topbar {
         display: none !important;
+    }
+
+    .mobile-topbar-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .mobile-topbar .ged-bell-btn {
+        width: 38px;
+        height: 38px;
+        background: rgba(255, 255, 255, 0.1);
+        color: #FFFFFF;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 9px;
+    }
+
+    .mobile-topbar .ged-bell-btn:hover {
+        background: rgba(255, 255, 255, 0.18);
+    }
+
+    .mobile-topbar .ged-notif-dropdown {
+        position: fixed;
+        top: 62px;
+        left: 12px;
+        right: 12px;
+        width: auto;
+        max-width: none;
+    }
+
+    .ged-hbar-row {
+        grid-template-columns: 105px 1fr 42px;
+        gap: 8px;
     }
 
     .mobile-topbar {
@@ -1583,7 +1652,7 @@ html[data-theme="dark"] .select-estado option {
 .asist-mobile-badge[data-estado="Ausente con Presente"] { background: var(--info-bg); color: var(--info-text); }
 .asist-mobile-badge[data-estado="Ausente"] { background: var(--danger-bg); color: var(--danger-text); }
 
-@media (max-width: 767px) {
+@media (max-width: 768px) {
     .asist-summary-bar {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -2272,15 +2341,15 @@ html[data-theme="dark"] .select-estado option {
 
 .chat-del-btn {
     width: auto;
-    min-height: auto;
-    padding: 2px 6px;
-    font-size: 0.7rem;
+    min-height: 28px;
+    padding: 4px 8px;
+    font-size: 0.72rem;
     font-weight: 600;
     border-radius: 6px;
     background: transparent;
     color: inherit;
     border: 1px solid currentColor;
-    opacity: 0.62;
+    opacity: 0.7;
     cursor: pointer;
     line-height: 1.25;
 }
@@ -2329,7 +2398,7 @@ html[data-theme="dark"] .select-estado option {
     font-weight: 600;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 768px) {
     .chat-shell {
         min-height: calc(100vh - 150px);
         max-height: calc(100vh - 130px);

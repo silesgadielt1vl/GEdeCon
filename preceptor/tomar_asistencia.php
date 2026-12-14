@@ -163,6 +163,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_asistencia'])
             "SELECT ac.alumno_id
              FROM alumno_curso ac
              INNER JOIN alumnos al ON al.id = ac.alumno_id AND al.estado = 'Activo'
+             INNER JOIN usuarios u ON u.id = al.usuario_id AND u.activo = 1
              WHERE ac.curso_id = ? AND ac.es_actual = 1"
         );
         if ($stmtValAl) {
@@ -191,6 +192,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_asistencia'])
                     estado = VALUES(estado),
                     valor_falta = VALUES(valor_falta),
                     minutos_tarde = VALUES(minutos_tarde),
+                    justificada = IF(VALUES(estado) = 'Presente', 0, justificada),
+                    certificado_id = IF(VALUES(estado) = 'Presente', NULL, certificado_id),
                     registrado_por_usuario_id = VALUES(registrado_por_usuario_id),
                     reemplazo_id = VALUES(reemplazo_id),
                     fecha_registro = NOW()"
@@ -276,7 +279,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_asistencia'])
             }
             $tipo_resultado = "success";
         } else {
-            $mensaje_resultado = "Ocurrió un error al guardar la asistencia: " . $error_detalle;
+            error_log("Error al guardar asistencia (preceptor/tomar_asistencia.php): " . $error_detalle);
+            $mensaje_resultado = "Ocurrió un error al guardar la asistencia. Intentá nuevamente.";
             $tipo_resultado = "error";
         }
     }
@@ -336,9 +340,9 @@ if ($materia_info && $curso_id > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Registrar Asistencia</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261214h">
+    <link rel="stylesheet" href="../css/style.css?v=20261214i">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
-    <link rel="stylesheet" href="../css/preceptor_asistencia.css?v=20261214h">
+    <link rel="stylesheet" href="../css/preceptor_asistencia.css?v=20261214i">
     <style>
         .minutos-input {
             width: 72px !important;
@@ -355,6 +359,14 @@ if ($materia_info && $curso_id > 0) {
         .btn-save-asistencia:disabled {
             opacity: 0.55;
             cursor: not-allowed;
+        }
+        @media (max-width: 768px) {
+            .minutos-input {
+                width: 100% !important;
+                min-height: 42px;
+                font-size: 16px;
+                padding: 8px 12px !important;
+            }
         }
     </style>
 </head>
@@ -451,15 +463,15 @@ if ($materia_info && $curso_id > 0) {
                 </div>
                 <div class="resumen-card res-tarde">
                     <span class="res-count" id="count-tarde">0</span>
-                    <span class="res-label">Llegadas Tarde (0,25)</span>
+                    <span class="res-label">Llegadas Tarde (<?php echo $vTardeTxt; ?>)</span>
                 </div>
                 <div class="resumen-card res-ausente-p">
                     <span class="res-count" id="count-ausente-p">0</span>
-                    <span class="res-label">Ausente c/ Pres. (0,50)</span>
+                    <span class="res-label">Ausente c/ Pres. (<?php echo $vApTxt; ?>)</span>
                 </div>
                 <div class="resumen-card res-ausente">
                     <span class="res-count" id="count-ausente">0</span>
-                    <span class="res-label">Ausentes (1,00)</span>
+                    <span class="res-label">Ausentes (<?php echo $vAusTxt; ?>)</span>
                 </div>
             </div>
 
@@ -490,7 +502,7 @@ if ($materia_info && $curso_id > 0) {
                                                 $min_cargado = $minutos_cargados[$aid] ?? '';
                                                 $puede_editar_min = $es_mes_editable && ($estado_cargado === 'Llegada Tarde');
                                                 ?>
-                                                <tr class="alumno-row" data-search="<?php echo htmlspecialchars(strtolower($al['apellido'] . ' ' . $al['nombre']), ENT_QUOTES, 'UTF-8'); ?>">
+                                                <tr class="alumno-row" data-search="<?php echo htmlspecialchars(mb_strtolower($al['apellido'] . ' ' . $al['nombre'], 'UTF-8'), ENT_QUOTES, 'UTF-8'); ?>">
                                                     <td class="cell-nombre">
                                                         <strong><?php echo htmlspecialchars($al['apellido'] . ', ' . $al['nombre'], ENT_QUOTES, 'UTF-8'); ?></strong>
                                                         <span class="asist-mobile-badge" id="badge-prec-<?php echo $aid; ?>" data-estado="<?php echo htmlspecialchars($estado_cargado, ENT_QUOTES, 'UTF-8'); ?>">
@@ -516,9 +528,9 @@ if ($materia_info && $curso_id > 0) {
 
                                                         <div class="btn-group-asistencia" data-alumno-id="<?php echo $aid; ?>">
                                                             <button type="button" class="btn-status status-presente <?php echo $estado_cargado === 'Presente' ? 'active' : ''; ?>" data-status="Presente" title="Presente (0,00)" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>P</button>
-                                                            <button type="button" class="btn-status status-tarde <?php echo $estado_cargado === 'Llegada Tarde' ? 'active' : ''; ?>" data-status="Llegada Tarde" title="Llegada Tarde hasta 15 min (0,25)" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>T</button>
-                                                            <button type="button" class="btn-status status-ausente-p <?php echo $estado_cargado === 'Ausente con Presente' ? 'active' : ''; ?>" data-status="Ausente con Presente" title="Ausente con Presente más de 15 min (0,50)" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>AP</button>
-                                                            <button type="button" class="btn-status status-ausente <?php echo $estado_cargado === 'Ausente' ? 'active' : ''; ?>" data-status="Ausente" title="Ausente (1,00)" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>A</button>
+                                                            <button type="button" class="btn-status status-tarde <?php echo $estado_cargado === 'Llegada Tarde' ? 'active' : ''; ?>" data-status="Llegada Tarde" title="Llegada Tarde hasta <?php echo $tolMin; ?> min (<?php echo $vTardeTxt; ?>)" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>T</button>
+                                                            <button type="button" class="btn-status status-ausente-p <?php echo $estado_cargado === 'Ausente con Presente' ? 'active' : ''; ?>" data-status="Ausente con Presente" title="Ausente con Presente más de <?php echo $tolMin; ?> min (<?php echo $vApTxt; ?>)" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>AP</button>
+                                                            <button type="button" class="btn-status status-ausente <?php echo $estado_cargado === 'Ausente' ? 'active' : ''; ?>" data-status="Ausente" title="Ausente (<?php echo $vAusTxt; ?>)" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>A</button>
                                                         </div>
                                                     </td>
                                                 </tr>
@@ -553,9 +565,9 @@ if ($materia_info && $curso_id > 0) {
 
             <div class="modal-summary">
                 <div class="summary-item"><span class="sum-dot" style="background:var(--green);"></span> Presentes: <strong id="modal-presente">0</strong></div>
-                <div class="summary-item"><span class="sum-dot" style="background:var(--orange);"></span> Tardes (0,25): <strong id="modal-tarde">0</strong></div>
-                <div class="summary-item"><span class="sum-dot" style="background:var(--primary);"></span> Ausentes c/ Pres. (0,50): <strong id="modal-ausente-p">0</strong></div>
-                <div class="summary-item"><span class="sum-dot" style="background:var(--red);"></span> Ausentes (1,00): <strong id="modal-ausente">0</strong></div>
+                <div class="summary-item"><span class="sum-dot" style="background:var(--orange);"></span> Tardes (<?php echo $vTardeTxt; ?>): <strong id="modal-tarde">0</strong></div>
+                <div class="summary-item"><span class="sum-dot" style="background:var(--primary);"></span> Ausentes c/ Pres. (<?php echo $vApTxt; ?>): <strong id="modal-ausente-p">0</strong></div>
+                <div class="summary-item"><span class="sum-dot" style="background:var(--red);"></span> Ausentes (<?php echo $vAusTxt; ?>): <strong id="modal-ausente">0</strong></div>
             </div>
 
             <div class="modal-actions">

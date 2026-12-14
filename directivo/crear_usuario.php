@@ -253,10 +253,8 @@ if (isset($_POST["guardar"])) {
                             exit;
 
                         } else {
-
-                            $mensaje =
-                                "Error al crear usuario: " .
-                                mysqli_stmt_error($stmt);
+                            error_log("Error al crear usuario ($username): " . mysqli_stmt_error($stmt));
+                            $mensaje = "No se pudo crear el usuario. Verificá los datos e intentá nuevamente.";
 
                             $tipo_mensaje = "error";
 
@@ -329,7 +327,7 @@ if ($rolActual === "Administrador") {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261213d"
+        href="../css/style.css?v=20261214i"
     >
 
     <link

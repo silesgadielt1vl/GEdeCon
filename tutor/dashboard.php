@@ -151,7 +151,7 @@ if ($totalAlumnos > 0) {
                 notificado
              FROM alertas_asistencia
              WHERE alumno_id = ?
-             ORDER BY fecha_generacion DESC
+             ORDER BY fecha_generacion DESC, faltas_acumuladas DESC, id DESC
              LIMIT 1"
         );
 
@@ -209,7 +209,7 @@ if ($totalAlumnos > 0) {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261213d"
+        href="../css/style.css?v=20261214i"
     >
 
     <style>
@@ -541,11 +541,9 @@ if ($totalAlumnos > 0) {
 
                                     <?php
                                     echo (int)$alumno["anio"];
-                                    ?>°
-
-                                    <?php
+                                    ?>° <?php
                                     echo (int)$alumno["division"];
-                                    ?>
+                                    ?>ª
 
                                     <?php if (!empty($alumno["especialidad"])): ?>
 

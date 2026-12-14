@@ -129,7 +129,7 @@ usort($materias_manana, fn($a, $b) => $a['hora_inicio'] <=> $b['hora_inicio']);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Mis Cursos y Materias</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261213d">
+    <link rel="stylesheet" href="../css/style.css?v=20261214i">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_cursos.css">
     <style>
@@ -198,7 +198,7 @@ usort($materias_manana, fn($a, $b) => $a['hora_inicio'] <=> $b['hora_inicio']);
                                 <?php foreach ($materias_hoy as $m): ?>
                                     <a href="tomar_asistencia.php?curso_materia_id=<?php echo (int)$m['curso_materia_id']; ?>&fecha=<?php echo htmlspecialchars($m['fecha_asistencia'], ENT_QUOTES, 'UTF-8'); ?>"
                                        class="course-card"
-                                       data-search="<?php echo htmlspecialchars(strtolower($m['materia_nombre'] . ' ' . $m['anio'] . ' ' . $m['division'] . ' ' . $m['especialidad']), ENT_QUOTES, 'UTF-8'); ?>">
+                                       data-search="<?php echo htmlspecialchars(mb_strtolower($m['materia_nombre'] . ' ' . $m['anio'] . ' ' . $m['division'] . ' ' . $m['especialidad'], 'UTF-8'), ENT_QUOTES, 'UTF-8'); ?>">
                                         <div class="badges-row">
                                             <span class="course-badge">
                                                 <?php echo obtenerRangoBloque($m['hora_inicio'], $m['hora_fin']); ?>
@@ -235,12 +235,18 @@ usort($materias_manana, fn($a, $b) => $a['hora_inicio'] <=> $b['hora_inicio']);
 
                     <!-- Tab Mañana -->
                     <div id="tab-manana" class="tab-panel">
+                        <?php $es_manana_futura = ($fecha_manana > fechaHoy()); ?>
                         <?php if (count($materias_manana) > 0): ?>
                             <div class="courses-grid">
                                 <?php foreach ($materias_manana as $m): ?>
+                                    <?php $searchManana = htmlspecialchars(mb_strtolower($m['materia_nombre'] . ' ' . $m['anio'] . ' ' . $m['division'] . ' ' . $m['especialidad'], 'UTF-8'), ENT_QUOTES, 'UTF-8'); ?>
+                                    <?php if ($es_manana_futura): ?>
+                                    <div class="course-card-static" data-search="<?php echo $searchManana; ?>">
+                                    <?php else: ?>
                                     <a href="tomar_asistencia.php?curso_materia_id=<?php echo (int)$m['curso_materia_id']; ?>&fecha=<?php echo htmlspecialchars($m['fecha_asistencia'], ENT_QUOTES, 'UTF-8'); ?>"
                                        class="course-card"
-                                       data-search="<?php echo htmlspecialchars(strtolower($m['materia_nombre'] . ' ' . $m['anio'] . ' ' . $m['division'] . ' ' . $m['especialidad']), ENT_QUOTES, 'UTF-8'); ?>">
+                                       data-search="<?php echo $searchManana; ?>">
+                                    <?php endif; ?>
                                         <div class="badges-row">
                                             <span class="course-badge">
                                                 <?php echo obtenerRangoBloque($m['hora_inicio'], $m['hora_fin']); ?>
@@ -256,10 +262,14 @@ usort($materias_manana, fn($a, $b) => $a['hora_inicio'] <=> $b['hora_inicio']);
                                             <p class="course-room">Aula: <?php echo htmlspecialchars($m['aula'], ENT_QUOTES, 'UTF-8'); ?></p>
                                         </div>
                                         <div class="card-action-indicator">
-                                            <span>Tomar Asistencia</span>
-                                            <svg viewBox="0 0 24 24" width="18" height="18"><path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
+                                            <?php if ($es_manana_futura): ?>
+                                                <span style="color:var(--muted);">Próxima clase (disponible el <?php echo date('d/m', strtotime($fecha_manana)); ?>)</span>
+                                            <?php else: ?>
+                                                <span>Tomar Asistencia</span>
+                                                <svg viewBox="0 0 24 24" width="18" height="18"><path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
+                                            <?php endif; ?>
                                         </div>
-                                    </a>
+                                    <?php echo $es_manana_futura ? '</div>' : '</a>'; ?>
                                 <?php endforeach; ?>
                             </div>
                         <?php else: ?>
@@ -274,7 +284,7 @@ usort($materias_manana, fn($a, $b) => $a['hora_inicio'] <=> $b['hora_inicio']);
                         <?php if (count($todas_materias) > 0): ?>
                             <div class="courses-grid">
                                 <?php foreach ($todas_materias as $m): ?>
-                                    <div class="course-card-static" data-search="<?php echo htmlspecialchars(strtolower($m['materia_nombre'] . ' ' . $m['anio'] . ' ' . $m['division'] . ' ' . $m['especialidad']), ENT_QUOTES, 'UTF-8'); ?>">
+                                    <div class="course-card-static" data-search="<?php echo htmlspecialchars(mb_strtolower($m['materia_nombre'] . ' ' . $m['anio'] . ' ' . $m['division'] . ' ' . $m['especialidad'], 'UTF-8'), ENT_QUOTES, 'UTF-8'); ?>">
                                         <div class="course-info">
                                             <div class="badges-row">
                                                 <?php if ($m['tipo_cobertura'] === 'Reemplazo'): ?>

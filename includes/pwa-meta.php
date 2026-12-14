@@ -5,9 +5,13 @@
  * En subcarpetas (admin/, directivo/, preceptor/, tutor/, alumno/) usa '../' por defecto.
  */
 $pwaPrefix = isset($pwaBase) ? $pwaBase : '../';
-$assetVersion = '20261214e';
+$assetVersion = '20261214i';
+$csrfMetaToken = function_exists('csrfToken') ? csrfToken() : (string)($_SESSION['csrf_token'] ?? '');
 ?>
 <!-- PWA Meta Tags -->
+<?php if ($csrfMetaToken !== ''): ?>
+<meta name="csrf-token" content="<?php echo htmlspecialchars($csrfMetaToken, ENT_QUOTES, 'UTF-8'); ?>">
+<?php endif; ?>
 <meta name="theme-color" content="#4F46E5">
 <meta name="description" content="GEdeCon - Sistema de Gestión de Asistencias Escolares">
 <meta name="mobile-web-app-capable" content="yes">

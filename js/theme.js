@@ -148,39 +148,69 @@
       .replace(/'/g, '&#39;');
   }
 
-  function renderNotificacionesList(data) {
-    var badge = document.getElementById('ged-bell-badge');
-    var list = document.getElementById('ged-notif-list');
-    if (!badge || !list) return;
+  window.gedeconBellHtml = function () {
+    return (
+      '<div class="ged-bell-wrap" data-ged-bell-wrap="1">' +
+        '<button type="button" class="ged-bell-btn" data-ged-bell-btn="1" aria-label="Notificaciones" title="Notificaciones">' +
+          BELL_ICON_HTML +
+          '<span class="ged-bell-badge" data-ged-bell-badge="1" style="display:none;">0</span>' +
+        '</button>' +
+        '<div class="ged-notif-dropdown" data-ged-notif-dropdown="1">' +
+          '<div class="ged-notif-head">' +
+            '<strong>Notificaciones</strong>' +
+            '<button type="button" class="ged-notif-readall" data-ged-notif-readall="1">Marcar leídas</button>' +
+          '</div>' +
+          '<div class="ged-notif-list" data-ged-notif-list="1"><div class="ged-notif-empty">Cargando...</div></div>' +
+        '</div>' +
+      '</div>'
+    );
+  };
 
+  function getCsrfMetaToken() {
+    var m = document.querySelector('meta[name="csrf-token"]');
+    return m ? (m.getAttribute('content') || '') : '';
+  }
+
+  function renderNotificacionesList(data) {
+    var badges = document.querySelectorAll('[data-ged-bell-badge]');
+    var lists = document.querySelectorAll('[data-ged-notif-list]');
     var count = parseInt(data.notificaciones_no_leidas || 0, 10) || 0;
-    badge.textContent = count > 99 ? '99+' : String(count);
-    badge.style.display = count > 0 ? 'inline-flex' : 'none';
+    var badgeText = count > 99 ? '99+' : String(count);
+
+    for (var b = 0; b < badges.length; b++) {
+      badges[b].textContent = badgeText;
+      badges[b].style.display = count > 0 ? 'inline-flex' : 'none';
+    }
 
     var items = Array.isArray(data.notificaciones) ? data.notificaciones : [];
+    var html = '';
     if (items.length === 0) {
-      list.innerHTML = '<div class="ged-notif-empty">No tenés notificaciones nuevas.</div>';
-      return;
+      html = '<div class="ged-notif-empty">No tenés notificaciones nuevas.</div>';
+    } else {
+      for (var i = 0; i < items.length; i++) {
+        var n = items[i];
+        var isUnread = String(n.leida) === '0' || n.leida === 0;
+        var href = n.url ? escapeHtml(n.url) : '#';
+        var fechaStr = n.creada_at ? String(n.creada_at).slice(0, 16) : '';
+        html +=
+          '<a class="ged-notif-item ' + (isUnread ? 'unread' : '') + '" href="' + href + '">' +
+            '<div class="ged-notif-title">' + escapeHtml(n.titulo) + '</div>' +
+            '<div class="ged-notif-msg">' + escapeHtml(n.mensaje) + '</div>' +
+            '<div class="ged-notif-date">' + escapeHtml(fechaStr) + '</div>' +
+          '</a>';
+      }
+    }
+    for (var l = 0; l < lists.length; l++) {
+      lists[l].innerHTML = html;
     }
 
-    var html = '';
-    for (var i = 0; i < items.length; i++) {
-      var n = items[i];
-      var isUnread = String(n.leida) === '0' || n.leida === 0;
-      var href = n.url ? escapeHtml(n.url) : '#';
-      var fechaStr = n.creada_at ? String(n.creada_at).slice(0, 16) : '';
-      html +=
-        '<a class="ged-notif-item ' + (isUnread ? 'unread' : '') + '" href="' + href + '">' +
-          '<div class="ged-notif-title">' + escapeHtml(n.titulo) + '</div>' +
-          '<div class="ged-notif-msg">' + escapeHtml(n.mensaje) + '</div>' +
-          '<div class="ged-notif-date">' + escapeHtml(fechaStr) + '</div>' +
-        '</a>';
+    if (typeof data.mensajes_no_leidos === 'number' && typeof window.gedeconApplyUnreadMessages === 'function') {
+      window.gedeconApplyUnreadMessages(data.mensajes_no_leidos);
     }
-    list.innerHTML = html;
   }
 
   function fetchNotificaciones() {
-    if (document.hidden || !document.getElementById('ged-bell-btn')) return;
+    if (document.hidden || !document.querySelector('[data-ged-bell-btn]')) return;
     fetch(appBaseUrl + 'api/notificaciones.php', {
       method: 'GET',
       credentials: 'same-origin',
@@ -193,6 +223,65 @@
         }
       })
       .catch(function () {});
+  }
+
+  window.gedeconFetchNotificaciones = fetchNotificaciones;
+
+  var notifEventsBound = false;
+  function bindNotifDelegation() {
+    if (notifEventsBound) return;
+    notifEventsBound = true;
+
+    document.addEventListener('click', function (ev) {
+      var readAll = ev.target && ev.target.closest ? ev.target.closest('[data-ged-notif-readall]') : null;
+      if (readAll) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        var fd = new FormData();
+        fd.append('accion', 'marcar_leidas');
+        var tok = getCsrfMetaToken();
+        if (tok) fd.append('csrf_token', tok);
+        fetch(appBaseUrl + 'api/notificaciones.php', {
+          method: 'POST',
+          credentials: 'same-origin',
+          body: fd
+        })
+          .then(function () { fetchNotificaciones(); })
+          .catch(function () {});
+        return;
+      }
+
+      var bellBtn = ev.target && ev.target.closest ? ev.target.closest('[data-ged-bell-btn]') : null;
+      if (bellBtn) {
+        ev.stopPropagation();
+        var wrap = bellBtn.closest('[data-ged-bell-wrap]');
+        var dd = wrap ? wrap.querySelector('[data-ged-notif-dropdown]') : null;
+        if (!dd) return;
+        var willOpen = !dd.classList.contains('open');
+        var allDd = document.querySelectorAll('[data-ged-notif-dropdown].open');
+        for (var d = 0; d < allDd.length; d++) {
+          allDd[d].classList.remove('open');
+        }
+        if (willOpen) {
+          dd.classList.add('open');
+          fetchNotificaciones();
+        }
+        return;
+      }
+
+      if (!ev.target || !ev.target.closest || !ev.target.closest('[data-ged-notif-dropdown]')) {
+        var openDd = document.querySelectorAll('[data-ged-notif-dropdown].open');
+        for (var k = 0; k < openDd.length; k++) {
+          openDd[k].classList.remove('open');
+        }
+      }
+    });
+
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) {
+        fetchNotificaciones();
+      }
+    });
   }
 
   function injectDesktopTopbar() {
@@ -224,19 +313,7 @@
       '</div>' +
       '<div class="ged-topbar-right">' +
         window.gedeconThemeToggleHtml() +
-        '<div class="ged-bell-wrap">' +
-          '<button type="button" id="ged-bell-btn" class="ged-bell-btn" aria-label="Notificaciones" title="Notificaciones">' +
-            BELL_ICON_HTML +
-            '<span id="ged-bell-badge" class="ged-bell-badge" style="display:none;">0</span>' +
-          '</button>' +
-          '<div id="ged-notif-dropdown" class="ged-notif-dropdown">' +
-            '<div class="ged-notif-head">' +
-              '<strong>Notificaciones</strong>' +
-              '<button type="button" id="ged-notif-readall" class="ged-notif-readall">Marcar leídas</button>' +
-            '</div>' +
-            '<div id="ged-notif-list" class="ged-notif-list"><div class="ged-notif-empty">Cargando...</div></div>' +
-          '</div>' +
-        '</div>' +
+        window.gedeconBellHtml() +
         '<div class="ged-user-chip">' +
           '<span class="ged-user-avatar" aria-hidden="true">' + escapeHtml(initial) + '</span>' +
           '<div class="ged-user-meta">' +
@@ -248,38 +325,7 @@
 
     main.insertBefore(topbar, main.firstChild);
 
-    var bellBtn = document.getElementById('ged-bell-btn');
-    var dropdown = document.getElementById('ged-notif-dropdown');
-    var readAllBtn = document.getElementById('ged-notif-readall');
-
-    if (bellBtn && dropdown) {
-      bellBtn.addEventListener('click', function (ev) {
-        ev.stopPropagation();
-        var isOpen = dropdown.classList.toggle('open');
-        if (isOpen) fetchNotificaciones();
-      });
-
-      document.addEventListener('click', function (ev) {
-        if (!dropdown.contains(ev.target) && ev.target !== bellBtn) {
-          dropdown.classList.remove('open');
-        }
-      });
-    }
-
-    if (readAllBtn) {
-      readAllBtn.addEventListener('click', function () {
-        var fd = new FormData();
-        fd.append('accion', 'marcar_leidas');
-        fetch(appBaseUrl + 'api/notificaciones.php', {
-          method: 'POST',
-          credentials: 'same-origin',
-          body: fd
-        })
-          .then(function () { fetchNotificaciones(); })
-          .catch(function () {});
-      });
-    }
-
+    bindNotifDelegation();
     fetchNotificaciones();
     setInterval(fetchNotificaciones, 15000);
   }

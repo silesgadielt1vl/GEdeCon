@@ -11,6 +11,8 @@ protegerRol(["Tutor"]);
 $usuario_id = (int)$_SESSION["usuario_id"];
 
 $alumno_seleccionado = (int)($_GET["alumno_id"] ?? 0);
+$filtro_materia = (int)($_GET["materia_id"] ?? 0);
+$verHistorial = ($filtro_materia > 0 || (isset($_GET["ver_historial"]) && $_GET["ver_historial"] === "1"));
 
 
 /*
@@ -130,6 +132,7 @@ if ($alumno_seleccionado > 0 && !$alumnoValido) {
  * Variables para el resumen.
  */
 $resumen = null;
+$materiasAlumno = [];
 $registros = [];
 
 
@@ -180,58 +183,87 @@ if ($alumno_seleccionado > 0) {
 
 
     /*
-     * Obtener detalle de asistencias.
+     * Materias cursadas por el alumno (para filtro liviano)
      */
-    $sqlRegistros = "
-        SELECT
-            a.fecha,
-            a.hora_catedra,
-            a.estado,
-            a.valor_falta,
-            a.justificada,
-            c.anio,
-            c.division,
-            m.nombre AS materia
-
-        FROM asistencias a
-
-        INNER JOIN cursos c
-            ON c.id = a.curso_id
-
-        LEFT JOIN curso_materia cm
-            ON cm.id = a.curso_materia_id
-
-        LEFT JOIN materias m
-            ON m.id = cm.materia_id
-
-        WHERE a.alumno_id = ?
-
-        ORDER BY
-            a.fecha DESC,
-            a.hora_catedra DESC
-    ";
-
-    $stmt = mysqli_prepare($conn, $sqlRegistros);
-
-    if (!$stmt) {
-        die("Error al preparar los registros de asistencia.");
-    }
-
-    mysqli_stmt_bind_param(
-        $stmt,
-        "i",
-        $alumno_seleccionado
+    $stmtMatAl = mysqli_prepare(
+        $conn,
+        "SELECT DISTINCT m.id, m.nombre
+         FROM asistencias a
+         INNER JOIN curso_materia cm ON cm.id = a.curso_materia_id
+         INNER JOIN materias m ON m.id = cm.materia_id
+         WHERE a.alumno_id = ?
+         ORDER BY m.nombre ASC"
     );
-
-    mysqli_stmt_execute($stmt);
-
-    $resultadoRegistros = mysqli_stmt_get_result($stmt);
-
-    while ($registro = mysqli_fetch_assoc($resultadoRegistros)) {
-        $registros[] = $registro;
+    if ($stmtMatAl) {
+        mysqli_stmt_bind_param($stmtMatAl, "i", $alumno_seleccionado);
+        mysqli_stmt_execute($stmtMatAl);
+        $rMatAl = mysqli_stmt_get_result($stmtMatAl);
+        while ($rMatAl && ($rowM = mysqli_fetch_assoc($rMatAl))) {
+            $materiasAlumno[] = $rowM;
+        }
+        mysqli_stmt_close($stmtMatAl);
     }
 
-    mysqli_stmt_close($stmt);
+    /*
+     * Obtener detalle de asistencias bajo demanda (al filtrar materia o pulsar Ver historial).
+     */
+    if ($verHistorial) {
+        $sqlRegistros = "
+            SELECT
+                a.fecha,
+                a.hora_catedra,
+                a.estado,
+                a.valor_falta,
+                a.justificada,
+                c.anio,
+                c.division,
+                m.nombre AS materia
+
+            FROM asistencias a
+
+            INNER JOIN cursos c
+                ON c.id = a.curso_id
+
+            LEFT JOIN curso_materia cm
+                ON cm.id = a.curso_materia_id
+
+            LEFT JOIN materias m
+                ON m.id = cm.materia_id
+
+            WHERE a.alumno_id = ?
+        ";
+        if ($filtro_materia > 0) {
+            $sqlRegistros .= " AND m.id = ? ";
+        }
+        $sqlRegistros .= "
+            ORDER BY
+                a.fecha DESC,
+                a.hora_catedra DESC
+            LIMIT 60
+        ";
+
+        $stmt = mysqli_prepare($conn, $sqlRegistros);
+
+        if (!$stmt) {
+            die("Error al preparar los registros de asistencia.");
+        }
+
+        if ($filtro_materia > 0) {
+            mysqli_stmt_bind_param($stmt, "ii", $alumno_seleccionado, $filtro_materia);
+        } else {
+            mysqli_stmt_bind_param($stmt, "i", $alumno_seleccionado);
+        }
+
+        mysqli_stmt_execute($stmt);
+
+        $resultadoRegistros = mysqli_stmt_get_result($stmt);
+
+        while ($registro = mysqli_fetch_assoc($resultadoRegistros)) {
+            $registros[] = $registro;
+        }
+
+        mysqli_stmt_close($stmt);
+    }
 }
 
 
@@ -271,7 +303,7 @@ foreach ($alumnos as $alumno) {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261213d"
+        href="../css/style.css?v=20261214i"
     >
 
     <style>
@@ -290,16 +322,17 @@ foreach ($alumnos as $alumno) {
         }
 
         .page-header p {
-            color: #666;
+            color: var(--muted);
             margin: 0;
         }
 
         .selector-box {
-            background: #fff;
+            background: var(--surface);
+            border: 1px solid var(--border);
             padding: 20px;
             border-radius: 10px;
             margin-bottom: 25px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            box-shadow: var(--shadow-sm);
         }
 
         .selector-box label {
@@ -312,7 +345,7 @@ foreach ($alumnos as $alumno) {
             width: 100%;
             max-width: 500px;
             padding: 10px;
-            border: 1px solid #ccc;
+            border: 1px solid var(--border);
             border-radius: 6px;
             font-size: 15px;
         }
@@ -325,14 +358,15 @@ foreach ($alumnos as $alumno) {
         }
 
         .resumen-card {
-            background: #fff;
+            background: var(--surface);
+            border: 1px solid var(--border);
             padding: 20px;
             border-radius: 10px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            box-shadow: var(--shadow-sm);
         }
 
         .resumen-card .titulo {
-            color: #777;
+            color: var(--muted);
             font-size: 13px;
             margin-bottom: 8px;
         }
@@ -340,13 +374,15 @@ foreach ($alumnos as $alumno) {
         .resumen-card .valor {
             font-size: 27px;
             font-weight: bold;
+            color: var(--text);
         }
 
         .tabla-container {
-            background: #fff;
+            background: var(--surface);
+            border: 1px solid var(--border);
             border-radius: 10px;
             padding: 20px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            box-shadow: var(--shadow-sm);
             overflow-x: auto;
         }
 
@@ -364,12 +400,13 @@ foreach ($alumnos as $alumno) {
         }
 
         .sin-datos {
-            background: #fff;
+            background: var(--surface);
+            border: 1px solid var(--border);
             padding: 30px;
             border-radius: 10px;
             text-align: center;
-            color: #666;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            color: var(--muted);
+            box-shadow: var(--shadow-sm);
         }
 
         @media (max-width: 900px) {
@@ -611,17 +648,45 @@ foreach ($alumnos as $alumno) {
 
                 <!-- DETALLE -->
 
-                <div class="tabla-container">
+                <div class="tabla-container" id="historial-asistencia">
 
-                    <h2>
-                        Historial de asistencia
-                    </h2>
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+                        <h2 style="margin:0;">Historial de asistencia</h2>
+                        <a href="certificados.php?alumno_id=<?php echo (int)$alumno_seleccionado; ?>" class="btn-small">Presentar certificado de falta</a>
+                    </div>
 
+                    <form method="GET" action="asistencia.php#historial-asistencia" class="filter-grid" style="margin-bottom:16px;">
+                        <input type="hidden" name="alumno_id" value="<?php echo (int)$alumno_seleccionado; ?>">
+                        <input type="hidden" name="ver_historial" value="1">
+                        <div>
+                            <label for="filtroMateriaTutor">Filtrar por materia</label>
+                            <select id="filtroMateriaTutor" name="materia_id" onchange="this.form.submit()" style="margin-bottom:0;">
+                                <option value="0">Todas las materias</option>
+                                <?php foreach ($materiasAlumno as $mat): ?>
+                                    <option value="<?php echo (int)$mat['id']; ?>" <?php echo $filtro_materia === (int)$mat['id'] ? 'selected' : ''; ?>>
+                                        <?php echo htmlspecialchars($mat['nombre'], ENT_QUOTES, 'UTF-8'); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="filter-buttons">
+                            <button type="submit" class="btn">Ver recientes</button>
+                            <?php if ($verHistorial): ?>
+                                <a href="asistencia.php?alumno_id=<?php echo (int)$alumno_seleccionado; ?>" class="btn-secondary">Ocultar</a>
+                            <?php endif; ?>
+                        </div>
+                    </form>
 
-                    <?php if (count($registros) === 0): ?>
+                    <?php if (!$verHistorial): ?>
+
+                        <p class="sin-datos" style="padding:18px; box-shadow:none; margin:0;">
+                            Elegí una materia o tocá <strong>Ver recientes</strong> para cargar el historial detallado de asistencias (últimos 60 registros).
+                        </p>
+
+                    <?php elseif (count($registros) === 0): ?>
 
                         <p>
-                            No hay registros detallados de asistencia.
+                            No hay registros detallados de asistencia para el filtro elegido.
                         </p>
 
 
@@ -719,9 +784,9 @@ foreach ($alumnos as $alumno) {
                                             <?php
 
                                             echo (int)$registro["anio"];
-                                            ?>°<?php
+                                            ?>° <?php
                                             echo (int)$registro["division"];
-                                            ?>
+                                            ?>ª
 
                                         </td>
 
@@ -808,10 +873,7 @@ foreach ($alumnos as $alumno) {
                 }
                 ?>
                 <div class="tabla-container" style="margin-top:20px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-                        <h2 style="margin:0;">Retiros anticipados</h2>
-                        <a href="certificados.php?alumno_id=<?php echo (int)$alumno_seleccionado; ?>" class="btn-small">Presentar certificado de falta</a>
-                    </div>
+                    <h2 style="margin-bottom:14px;">Retiros anticipados</h2>
                     <?php if (count($retirosAlumno) === 0): ?>
                         <p class="sin-datos" style="padding:16px; box-shadow:none;">No hay retiros anticipados registrados para este alumno.</p>
                     <?php else: ?>

@@ -55,6 +55,9 @@
       const themeBtnHtml = typeof window.gedeconThemeToggleHtml === 'function'
         ? window.gedeconThemeToggleHtml()
         : '';
+      const bellBtnHtml = typeof window.gedeconBellHtml === 'function'
+        ? window.gedeconBellHtml()
+        : '';
       const backBtnHtml = typeof window.gedeconBackButtonHtml === 'function'
         ? window.gedeconBackButtonHtml('ged-back-btn-mobile')
         : '';
@@ -68,8 +71,14 @@
           backBtnHtml +
           '<span class="mobile-topbar-title">GEdeCon</span>' +
         '</div>' +
-        themeBtnHtml;
+        '<div class="mobile-topbar-right">' +
+          bellBtnHtml +
+          themeBtnHtml +
+        '</div>';
       document.body.insertBefore(topbar, document.body.firstChild);
+      if (typeof window.gedeconFetchNotificaciones === 'function') {
+        window.gedeconFetchNotificaciones();
+      }
 
       const overlay = document.createElement('div');
       overlay.className = 'sidebar-backdrop';
@@ -114,36 +123,13 @@
       document.title = n > 0 ? `(${label}) ${baseTitle}` : baseTitle;
     }
 
-    // Aplicar título inicial según el valor renderizado por servidor
+    window.gedeconApplyUnreadMessages = applyUnreadCount;
+
+    // Aplicar título inicial según el valor renderizado por servidor (actualizaciones en vivo via theme.js)
     const initialCount = parseInt(badges[0].textContent, 10) || 0;
     if (initialCount > 0) {
       applyUnreadCount(initialCount);
     }
-
-    async function fetchUnreadCount() {
-      if (document.hidden) return;
-      try {
-        const res = await fetch(appBaseUrl + 'api/notificaciones.php', {
-          method: 'GET',
-          credentials: 'same-origin',
-          cache: 'no-store'
-        });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (typeof data.mensajes_no_leidos === 'number') {
-          applyUnreadCount(data.mensajes_no_leidos);
-        }
-      } catch (_) {
-        // Silencioso si está offline
-      }
-    }
-
-    setInterval(fetchUnreadCount, 10000);
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) {
-        fetchUnreadCount();
-      }
-    });
   });
 
   // 4. Indicador de conexión en tiempo real (PWA Online / Offline)

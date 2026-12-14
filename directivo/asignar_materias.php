@@ -620,7 +620,7 @@ $sidebar = ($rolActual === "Administrador")
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Materias y Horarios - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261213d">
+    <link rel="stylesheet" href="../css/style.css?v=20261214i">
     <style>
         .step-block {
             border: 1px solid var(--border, rgba(148,163,184,0.22));

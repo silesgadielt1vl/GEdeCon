@@ -220,7 +220,7 @@ if ($debeCargarListado) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Permisos de Usuarios - Administrador | GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261213d">
+    <link rel="stylesheet" href="../css/style.css?v=20261214i">
     <link rel="stylesheet" href="../css/usuarios.css">
     <style>
         .perm-hero {
@@ -336,7 +336,9 @@ if ($debeCargarListado) {
             align-items: center;
         }
         .perm-preset-btn {
-            padding: 6px 11px;
+            width: auto;
+            min-height: 36px;
+            padding: 7px 12px;
             border-radius: 8px;
             font-size: 0.8rem;
             font-weight: 600;
@@ -344,6 +346,7 @@ if ($debeCargarListado) {
             border: 1px solid var(--border);
             background: var(--surface-alt);
             color: var(--text);
+            white-space: nowrap;
             transition: background 0.15s ease, border-color 0.15s ease;
         }
         .perm-preset-btn:hover {

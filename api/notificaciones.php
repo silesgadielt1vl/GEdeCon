@@ -24,6 +24,13 @@ require_once __DIR__ . '/../includes/permisos_helper.php';
 $usuarioId = (int) ($_SESSION['usuario_id'] ?? $_SESSION['id']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'marcar_leidas') {
+    $sessionCsrf = (string)($_SESSION['csrf_token'] ?? '');
+    $postCsrf = (string)($_POST['csrf_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''));
+    if ($sessionCsrf !== '' && ($postCsrf === '' || !hash_equals($sessionCsrf, $postCsrf))) {
+        http_response_code(403);
+        echo json_encode(['error' => 'Token de seguridad inválido']);
+        exit;
+    }
     marcarNotificacionesLeidas($conn, $usuarioId);
     echo json_encode([
         'ok' => true,

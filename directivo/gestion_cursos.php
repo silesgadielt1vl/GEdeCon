@@ -526,8 +526,8 @@ if ($debeCargarListadoCursos) {
                 ($cItem['especialidad'] ?? '') . ' ' .
                 ($cItem['turno'] ?? '') . ' ' .
                 ($cItem['ciclo_lectivo'] ?? '') . ' ' .
-                ($cItem['titular_apellido'] ?? '') . ' ' .
-                ($cItem['titular_nombre'] ?? ''),
+                ($cItem['prec_apellido'] ?? '') . ' ' .
+                ($cItem['prec_nombre'] ?? ''),
                 'UTF-8'
             );
             if (mb_strpos($haystack, $qCur, 0, 'UTF-8') === false) {
@@ -592,7 +592,7 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Gestión de Cursos y Pase de Año - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261213d">
+    <link rel="stylesheet" href="../css/style.css?v=20261214i">
     <style>
         .badge-curso-activo { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; background:#dcfce7; color:#166534; }
         .badge-curso-suspendido { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; background:#fef3c7; color:#92400e; }
@@ -806,7 +806,7 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                                                     <?php echo csrfField(); ?>
                                                     <input type="hidden" name="curso_id" value="<?php echo (int)$c['id']; ?>">
                                                     <input type="hidden" name="nuevo_estado" value="0">
-                                                    <button type="submit" name="cambiar_estado_curso" class="btn-small btn-secondary">Suspender</button>
+                                                    <button type="submit" name="cambiar_estado_curso" class="btn-small btn-danger">Suspender</button>
                                                 </form>
                                             <?php else: ?>
                                                 <form method="POST" style="display:inline;">

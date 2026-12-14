@@ -84,7 +84,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['registrar_retiro'])) 
             if ($tutor_id > 0) {
                 $stmtVal = mysqli_prepare(
                     $conn,
-                    "SELECT id FROM alumno_tutor WHERE alumno_id = ? AND tutor_id = ? LIMIT 1"
+                    "SELECT at.id
+                     FROM alumno_tutor at
+                     INNER JOIN tutores t ON t.id = at.tutor_id
+                     INNER JOIN usuarios tu ON tu.id = t.usuario_id
+                     WHERE at.alumno_id = ?
+                       AND at.tutor_id = ?
+                       AND at.autorizado_retiro = 1
+                       AND tu.activo = 1
+                     LIMIT 1"
                 );
                 if ($stmtVal) {
                     mysqli_stmt_bind_param($stmtVal, "ii", $alumno_id, $tutor_id);
@@ -139,7 +147,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['registrar_retiro'])) 
                         $mensaje_resultado = "Retiro anticipado registrado exitosamente.";
                         $tipo_resultado = "success";
                     } else {
-                        $mensaje_resultado = "Error al registrar en la base de datos: " . mysqli_stmt_error($stmtIns);
+                        error_log("Error registrar retiro anticipado: " . mysqli_stmt_error($stmtIns));
+                        $mensaje_resultado = "Ocurrió un error al registrar el retiro anticipado. Intentá nuevamente.";
                         $tipo_resultado = "error";
                     }
                     mysqli_stmt_close($stmtIns);
@@ -184,25 +193,36 @@ if (count($curso_ids) > 0) {
     }
 }
 
-// Mapeo de tutores vinculados por alumno (activos)
+// Mapeo de tutores autorizados vinculados SOLO a los alumnos de los cursos del preceptor
 $tutores_mapeo = [];
-$res_tutores = mysqli_query(
-    $conn,
-    "SELECT at.alumno_id, t.id AS tutor_id, tu.nombre AS tutor_nombre, tu.apellido AS tutor_apellido, tu.dni AS tutor_dni, at.parentesco
-     FROM alumno_tutor at
-     INNER JOIN tutores t ON at.tutor_id = t.id
-     INNER JOIN usuarios tu ON t.usuario_id = tu.id
-     WHERE tu.activo = 1"
-);
-if ($res_tutores) {
-    while ($row = mysqli_fetch_assoc($res_tutores)) {
-        $aid = (int)$row['alumno_id'];
-        $tutores_mapeo[$aid][] = [
-            'id' => (int)$row['tutor_id'],
-            'nombre' => $row['tutor_apellido'] . ', ' . $row['tutor_nombre'],
-            'dni' => $row['tutor_dni'],
-            'parentesco' => $row['parentesco']
-        ];
+$alumno_ids_prec = array_values(array_unique(array_map(fn($a) => (int)$a['alumno_id'], $alumnos)));
+if (count($alumno_ids_prec) > 0) {
+    $phAlTut = implode(',', array_fill(0, count($alumno_ids_prec), '?'));
+    $typesAlTut = str_repeat('i', count($alumno_ids_prec));
+    $stmtTutMap = mysqli_prepare(
+        $conn,
+        "SELECT at.alumno_id, t.id AS tutor_id, tu.nombre AS tutor_nombre, tu.apellido AS tutor_apellido, tu.dni AS tutor_dni, at.parentesco
+         FROM alumno_tutor at
+         INNER JOIN tutores t ON at.tutor_id = t.id
+         INNER JOIN usuarios tu ON t.usuario_id = tu.id
+         WHERE at.alumno_id IN ($phAlTut)
+           AND at.autorizado_retiro = 1
+           AND tu.activo = 1"
+    );
+    if ($stmtTutMap) {
+        mysqli_stmt_bind_param($stmtTutMap, $typesAlTut, ...$alumno_ids_prec);
+        mysqli_stmt_execute($stmtTutMap);
+        $res_tutores = mysqli_stmt_get_result($stmtTutMap);
+        while ($res_tutores && ($row = mysqli_fetch_assoc($res_tutores))) {
+            $aid = (int)$row['alumno_id'];
+            $tutores_mapeo[$aid][] = [
+                'id' => (int)$row['tutor_id'],
+                'nombre' => $row['tutor_apellido'] . ', ' . $row['tutor_nombre'],
+                'dni' => $row['tutor_dni'],
+                'parentesco' => $row['parentesco']
+            ];
+        }
+        mysqli_stmt_close($stmtTutMap);
     }
 }
 
@@ -301,7 +321,7 @@ if ($debeCargarRetiros) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Registrar Retiros Anticipados</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261213d">
+    <link rel="stylesheet" href="../css/style.css?v=20261214i">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_retiros.css">
 </head>
@@ -389,16 +409,16 @@ if ($debeCargarRetiros) {
 
                 <div class="card table-card">
                     <h2>Consultar Retiros</h2>
-                    <form method="GET" style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin-bottom:16px;">
-                        <div style="flex:1 1 180px;">
+                    <form method="GET" class="filter-grid" style="margin-bottom:16px;">
+                        <div>
                             <label for="buscar_retiro">Alumno, tutor o motivo</label>
                             <input type="text" id="buscar_retiro" name="buscar_retiro" placeholder="Buscar..." value="<?php echo htmlspecialchars($buscarRetiro, ENT_QUOTES, 'UTF-8'); ?>" style="margin-bottom:0;">
                         </div>
-                        <div style="flex:0 1 170px;">
+                        <div>
                             <label for="fecha_retiro">Fecha</label>
                             <input type="date" id="fecha_retiro" name="fecha_retiro" value="<?php echo htmlspecialchars($fechaRetiro, ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars(fechaHoy(), ENT_QUOTES, 'UTF-8'); ?>" style="margin-bottom:0;">
                         </div>
-                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <div class="filter-buttons">
                             <button type="submit" class="btn">Buscar</button>
                             <a href="retiros.php?ver_hoy=1" class="btn-secondary">Hoy (<?php echo $totalRetirosHoy; ?>)</a>
                             <?php if ($debeCargarRetiros): ?>

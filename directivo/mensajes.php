@@ -393,7 +393,7 @@ $abrirModalError = ($tipo_mensaje === 'error');
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261213d"
+        href="../css/style.css?v=20261214i"
     >
 
 </head>

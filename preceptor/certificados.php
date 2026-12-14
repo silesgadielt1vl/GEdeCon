@@ -264,7 +264,15 @@ if ($debeCargarCert && count($curso_ids) > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Validación de Certificados - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261213d">
+    <link rel="stylesheet" href="../css/style.css?v=20261214i">
+    <style>
+        .cert-reject-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+        .cert-reject-input { min-height: 34px; padding: 6px 10px; margin-bottom: 0; width: 185px; font-size: 13px; }
+        @media (max-width: 768px) {
+            .cert-reject-form { flex-direction: column; align-items: stretch; }
+            .cert-reject-input { width: 100%; min-height: 40px; font-size: 14px; }
+        }
+    </style>
 </head>
 <body>
 <div class="container">
@@ -397,10 +405,10 @@ if ($debeCargarCert && count($curso_ids) > 0) {
                                                 <input type="hidden" name="certificado_id" value="<?php echo (int)$c['id']; ?>">
                                                 <button type="submit" name="accion_certificado" value="aprobar" class="btn-small" style="background:var(--success);">Aprobar</button>
                                             </form>
-                                            <form method="POST" style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                                            <form method="POST" class="cert-reject-form">
                                                 <?php echo csrfField(); ?>
                                                 <input type="hidden" name="certificado_id" value="<?php echo (int)$c['id']; ?>">
-                                                <input type="text" name="motivo_rechazo" maxlength="255" placeholder="Motivo del rechazo..." required style="min-height:32px; padding:5px 8px; margin-bottom:0; width:170px; font-size:12px;">
+                                                <input type="text" name="motivo_rechazo" maxlength="255" placeholder="Motivo del rechazo..." required class="cert-reject-input">
                                                 <button type="submit" name="accion_certificado" value="rechazar" class="btn-small btn-danger">Rechazar</button>
                                             </form>
                                         <?php else: ?>

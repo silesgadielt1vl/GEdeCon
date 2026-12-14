@@ -413,7 +413,7 @@ if ($verHistorial) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Reportes de Asistencias</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261213d">
+    <link rel="stylesheet" href="../css/style.css?v=20261214i">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_reportes.css">
     <style>
@@ -637,7 +637,7 @@ if ($verHistorial) {
                                             </td>
                                             <td>
                                                 <span class="alert-badge-report <?php echo $badge_class; ?>">
-                                                    <?php echo $badge_text; ?>
+                                                    <?php echo htmlspecialchars($badge_text, ENT_QUOTES, 'UTF-8'); ?>
                                                 </span>
                                             </td>
                                             <td class="hide-on-print">

@@ -66,7 +66,7 @@ if ($_SESSION['rol'] === 'Preceptor') {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Comprobante de Retiro #<?php echo (int)$retiro['id']; ?> - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261213d">
+    <link rel="stylesheet" href="../css/style.css?v=20261214i">
     <style>
         .receipt-wrap { max-width: 720px; margin: 32px auto; padding: 0 16px; }
         .receipt-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 32px; box-shadow: var(--shadow-md); }
@@ -90,7 +90,11 @@ if ($_SESSION['rol'] === 'Preceptor') {
 <body>
 <div class="receipt-wrap">
     <div class="receipt-actions hide-on-print">
-        <a href="retiros.php" class="btn-secondary">← Volver a Retiros</a>
+        <?php if ($_SESSION['rol'] === 'Preceptor'): ?>
+            <a href="retiros.php" class="btn-secondary">← Volver a Retiros</a>
+        <?php else: ?>
+            <a href="../directivo/reportes.php" class="btn-secondary">← Volver a Reportes</a>
+        <?php endif; ?>
         <button type="button" class="btn" onclick="window.print()">Imprimir comprobante</button>
     </div>
 

@@ -149,7 +149,7 @@ mysqli_stmt_close($stmt);
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261213d"
+        href="../css/style.css?v=20261214i"
     >
 
     <style>
@@ -168,16 +168,17 @@ mysqli_stmt_close($stmt);
         }
 
         .alumnos-header p {
-            color: #666;
+            color: var(--muted);
             margin: 0;
         }
 
         .alumno-card {
-            background: #fff;
+            background: var(--surface);
+            border: 1px solid var(--border);
             border-radius: 10px;
             padding: 22px;
             margin-bottom: 18px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            box-shadow: var(--shadow-sm);
         }
 
         .alumno-header {
@@ -194,8 +195,8 @@ mysqli_stmt_close($stmt);
         }
 
         .badge-principal {
-            background: #e8f0fe;
-            color: #2457a6;
+            background: var(--primary-soft, #e8f0fe);
+            color: var(--primary, #2457a6);
             padding: 6px 10px;
             border-radius: 15px;
             font-size: 13px;
@@ -209,7 +210,8 @@ mysqli_stmt_close($stmt);
         }
 
         .dato {
-            background: #f7f7f7;
+            background: var(--surface-alt);
+            border: 1px solid var(--border);
             padding: 12px;
             border-radius: 7px;
         }
@@ -217,21 +219,23 @@ mysqli_stmt_close($stmt);
         .dato-label {
             display: block;
             font-size: 12px;
-            color: #777;
+            color: var(--muted);
             margin-bottom: 4px;
         }
 
         .dato-valor {
             font-weight: 500;
+            color: var(--text);
         }
 
         .sin-alumnos {
-            background: #fff;
+            background: var(--surface);
+            border: 1px solid var(--border);
             padding: 30px;
             border-radius: 10px;
             text-align: center;
-            color: #666;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            color: var(--muted);
+            box-shadow: var(--shadow-sm);
         }
 
         @media (max-width: 800px) {
@@ -413,9 +417,9 @@ mysqli_stmt_close($stmt);
 
                                         <?php
                                         echo (int)$alumno["anio"];
-                                        ?>°<?php
+                                        ?>° <?php
                                         echo (int)$alumno["division"];
-                                        ?>
+                                        ?>ª
 
                                     <?php else: ?>
 

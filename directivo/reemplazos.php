@@ -21,7 +21,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["finalizar_reemplazo"]
         $stmtFin = mysqli_prepare(
             $conn,
             "UPDATE reemplazos_preceptores
-             SET activo = 0, fecha_fin = COALESCE(fecha_fin, NOW())
+             SET activo = 0, fecha_fin = NOW()
              WHERE id = ?"
         );
         if ($stmtFin) {
@@ -68,7 +68,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["crear_reemplazo"])) {
         // 1. Validar que el curso exista, esté activo y obtener su preceptor Titular real
         $stmtValCur = mysqli_prepare(
             $conn,
-            "SELECT c.id, ap.preceptor_id AS titular_id
+            "SELECT c.id, c.anio, c.division, c.especialidad, ap.preceptor_id AS titular_id
              FROM cursos c
              LEFT JOIN asignaciones_preceptores ap ON ap.curso_id = c.id AND ap.activo = 1 AND ap.tipo = 'Titular'
              WHERE c.id = ? AND c.activo = 1
@@ -122,7 +122,11 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["crear_reemplazo"])) {
                 // 3. Verificar que el curso no tenga ya otro reemplazo activo vigente
                 $stmtSolap = mysqli_prepare(
                     $conn,
-                    "SELECT id FROM reemplazos_preceptores WHERE curso_id = ? AND activo = 1 LIMIT 1"
+                    "SELECT id FROM reemplazos_preceptores
+                     WHERE curso_id = ?
+                       AND activo = 1
+                       AND (fecha_fin IS NULL OR fecha_fin >= NOW())
+                     LIMIT 1"
                 );
                 $haySolapado = false;
                 if ($stmtSolap) {
@@ -246,18 +250,20 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["crear_reemplazo"])) {
                                 "Curso #$curso_id: preceptor #$reemplazante_id cubre a #$ausente_id"
                             );
                             // Notificar automáticamente al preceptor reemplazante (Sec_05 / Flujo_06)
+                            $cursoLabelNotif = (int)$cursoRow['anio'] . '° ' . (int)$cursoRow['division'] . 'ª - ' . $cursoRow['especialidad'];
                             crearNotificacion(
                                 $conn,
                                 $reemplazante_id,
                                 'REEMPLAZO',
                                 'Nuevo reemplazo asignado',
-                                "Se te asignó la cobertura temporal del curso #$curso_id desde $fecha_inicio_sql" . ($motivo !== '' ? " (Motivo: $motivo)." : "."),
+                                "Se te asignó la cobertura temporal del curso {$cursoLabelNotif} desde " . date('d/m/Y H:i', strtotime($fecha_inicio_sql)) . ($motivo !== '' ? " (Motivo: $motivo)." : "."),
                                 '../preceptor/reemplazos.php'
                             );
                             header("Location: reemplazos.php?ok=1");
                             exit;
                         } else {
-                            $mensaje = "Error al registrar el reemplazo: " . mysqli_stmt_error($stmtIns);
+                            error_log("Error al registrar reemplazo: " . mysqli_stmt_error($stmtIns));
+                            $mensaje = "No se pudo registrar el reemplazo. Intentá nuevamente.";
                             $tipo_mensaje = "error";
                             mysqli_stmt_close($stmtIns);
                         }
@@ -319,7 +325,8 @@ $resReeAct = mysqli_query(
     $conn,
     "SELECT preceptor_ausente_id, preceptor_reemplazante_id, fecha_inicio, fecha_fin
      FROM reemplazos_preceptores
-     WHERE activo = 1"
+     WHERE activo = 1
+       AND (fecha_fin IS NULL OR fecha_fin >= NOW())"
 );
 if ($resReeAct) {
     while ($row = mysqli_fetch_assoc($resReeAct)) {
@@ -346,9 +353,9 @@ if ($debeCargarReempDir) {
     $typesRD = "";
     $paramsRD = [];
     if ($estadoReempDir === 'activo') {
-        $whereRD .= " AND r.activo = 1 ";
+        $whereRD .= " AND r.activo = 1 AND (r.fecha_fin IS NULL OR r.fecha_fin >= NOW()) ";
     } elseif ($estadoReempDir === 'finalizado') {
-        $whereRD .= " AND r.activo = 0 ";
+        $whereRD .= " AND (r.activo = 0 OR (r.fecha_fin IS NOT NULL AND r.fecha_fin < NOW())) ";
     }
     if ($buscarReempDir !== '') {
         $whereRD .= " AND (c.especialidad LIKE ? OR u_aus.nombre LIKE ? OR u_aus.apellido LIKE ? OR u_ree.nombre LIKE ? OR u_ree.apellido LIKE ? OR r.motivo LIKE ?) ";
@@ -400,7 +407,7 @@ $sidebar = ($rolActual === "Administrador")
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Gestión de Reemplazos - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261213d">
+    <link rel="stylesheet" href="../css/style.css?v=20261214i">
     <style>
         .badge-act { background: #E6F4EA; color: #137333; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
         .badge-fin { background: #E2E8F0; color: #475569; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }

@@ -42,6 +42,7 @@ $stmtPM = mysqli_prepare(
      INNER JOIN curso_materia cm ON cm.id = a.curso_materia_id
      INNER JOIN materias m ON m.id = cm.materia_id
      WHERE a.alumno_id = ?
+       AND YEAR(a.fecha) = YEAR(CURDATE())
      GROUP BY m.id, m.nombre
      ORDER BY m.nombre ASC"
 );
@@ -100,7 +101,7 @@ if ($verDetalle) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Mis Asistencias - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261213d">
+    <link rel="stylesheet" href="../css/style.css?v=20261214i">
     <style>
         .badge-ok { background: #E6F4EA; color: #137333; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
         .badge-risk { background: #FCE8E6; color: #C5221F; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }

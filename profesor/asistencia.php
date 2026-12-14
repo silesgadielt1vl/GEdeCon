@@ -49,7 +49,7 @@ if ($curso_id > 0) {
          FROM alumno_curso ac
          INNER JOIN alumnos a ON a.id = ac.alumno_id
          INNER JOIN usuarios u ON u.id = a.usuario_id
-         WHERE ac.curso_id = ? AND ac.es_actual = 1 AND a.estado = 'Activo'
+         WHERE ac.curso_id = ? AND ac.es_actual = 1 AND a.estado = 'Activo' AND u.activo = 1
          ORDER BY u.apellido ASC, u.nombre ASC"
     );
     if ($stmtAl) {
@@ -95,6 +95,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_asistencia'])
                 valor_falta = VALUES(valor_falta),
                 es_media_jornada = VALUES(es_media_jornada),
                 minutos_tarde = VALUES(minutos_tarde),
+                justificada = IF(VALUES(estado) = 'Presente', 0, justificada),
+                certificado_id = IF(VALUES(estado) = 'Presente', NULL, certificado_id),
                 registrado_por_usuario_id = VALUES(registrado_por_usuario_id),
                 fecha_registro = CURRENT_TIMESTAMP"
         );
@@ -199,7 +201,7 @@ if ($cm_id > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Tomar Asistencia - Profesor - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261214h">
+    <link rel="stylesheet" href="../css/style.css?v=20261214i">
 </head>
 <body>
 <div class="container">

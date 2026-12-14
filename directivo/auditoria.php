@@ -151,7 +151,7 @@ $tablas = mysqli_query(
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261213d"
+        href="../css/style.css?v=20261214i"
     >
 
     <link

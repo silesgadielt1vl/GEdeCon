@@ -448,17 +448,19 @@ function evaluarYGenerarAlertas(mysqli $conn, int $alumnoId, string $estadoActua
 
     // 2. Aviso por evento de Llegada Tarde (si está habilitado en configuración)
     if ((int)$cfg['alerta_llegada_tarde_activa'] === 1 && $estadoActual === 'Llegada Tarde') {
+        $fechaFmtLt = date('d/m/Y', strtotime($fecha));
+        $likeFechaLt = '%' . $fechaFmtLt . '%';
         $stmtCheckLt = mysqli_prepare(
             $conn,
             "SELECT id
              FROM alertas_asistencia
              WHERE alumno_id = ?
                AND nivel_alerta = 'Llegada Tarde'
-               AND DATE(fecha_generacion) = ?
+               AND (DATE(fecha_generacion) = ? OR mensaje LIKE ?)
              LIMIT 1"
         );
         if ($stmtCheckLt) {
-            mysqli_stmt_bind_param($stmtCheckLt, "is", $alumnoId, $fecha);
+            mysqli_stmt_bind_param($stmtCheckLt, "iss", $alumnoId, $fecha, $likeFechaLt);
             mysqli_stmt_execute($stmtCheckLt);
             $resLt = mysqli_stmt_get_result($stmtCheckLt);
             $yaExiste = ($resLt && mysqli_num_rows($resLt) > 0);
@@ -466,7 +468,7 @@ function evaluarYGenerarAlertas(mysqli $conn, int $alumnoId, string $estadoActua
 
             if (!$yaExiste) {
                 $vTardeFmt = number_format((float)$cfg['valor_falta_tarde'], 2, ',', '');
-                $msg = "Aviso de llegada tarde registrada el " . date('d/m/Y', strtotime($fecha)) . " ({$vTardeFmt} falta).";
+                $msg = "Aviso de llegada tarde registrada el " . $fechaFmtLt . " ({$vTardeFmt} falta).";
                 $stmtIns = mysqli_prepare(
                     $conn,
                     "INSERT INTO alertas_asistencia (alumno_id, faltas_acumuladas, nivel_alerta, mensaje, notificado)

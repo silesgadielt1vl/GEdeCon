@@ -219,10 +219,10 @@ if (isset($_POST["guardar"])) {
             $dupAl = mysqli_fetch_assoc($resultadoUsuario);
             mysqli_stmt_close($stmtUsuario);
 
-            if ($dupAl["username"] === $username) {
+            if (strcasecmp((string)$dupAl["username"], $username) === 0) {
                 throw new Exception("El nombre de usuario del alumno ya está registrado.");
             }
-            if ($dupAl["email"] === $email) {
+            if (strcasecmp((string)$dupAl["email"], $email) === 0) {
                 throw new Exception("El correo electrónico del alumno ya está registrado.");
             }
             throw new Exception("El DNI del alumno ya está registrado.");
@@ -554,10 +554,10 @@ if (isset($_POST["guardar"])) {
                 $dupTut = mysqli_fetch_assoc($resultadoTutor);
                 mysqli_stmt_close($stmtCheckTutor);
 
-                if ($dupTut["username"] === $username_tutor) {
+                if (strcasecmp((string)$dupTut["username"], $username_tutor) === 0) {
                     throw new Exception("El nombre de usuario del tutor ya está registrado.");
                 }
-                if ($dupTut["email"] === $email_tutor) {
+                if (strcasecmp((string)$dupTut["email"], $email_tutor) === 0) {
                     throw new Exception("El correo electrónico del tutor ya está registrado.");
                 }
                 throw new Exception("El DNI del tutor ya está registrado.");
@@ -793,7 +793,7 @@ $resultado_cursos = mysqli_query(
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261213d"
+        href="../css/style.css?v=20261214i"
     >
 
     <link

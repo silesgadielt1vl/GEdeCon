@@ -359,19 +359,28 @@ if (!function_exists('obtenerReporteIndividualAlumno')) {
             mysqli_stmt_close($stmtRet);
         }
 
-        // 6. Certificados presentados en el período
+        // 6. Certificados presentados en el período (vinculados vía asistencia)
         $certificados = [];
         $stmtCert = mysqli_prepare(
             $conn,
-            "SELECT id, fecha_inicio, fecha_fin, motivo, estado, fecha_presentacion
-             FROM certificados
-             WHERE alumno_id = ?
-               AND fecha_inicio <= ?
-               AND fecha_fin >= ?
-             ORDER BY fecha_presentacion DESC"
+            "SELECT
+                c.id,
+                a.fecha AS fecha_falta,
+                COALESCE(m.nombre, 'General') AS materia,
+                c.observaciones,
+                c.motivo_rechazo,
+                c.estado,
+                c.fecha_presentacion
+             FROM certificados c
+             INNER JOIN asistencias a ON a.id = c.asistencia_id
+             LEFT JOIN curso_materia cm ON cm.id = a.curso_materia_id
+             LEFT JOIN materias m ON m.id = cm.materia_id
+             WHERE c.alumno_id = ?
+               AND (a.fecha BETWEEN ? AND ? OR DATE(c.fecha_presentacion) BETWEEN ? AND ?)
+             ORDER BY c.fecha_presentacion DESC"
         );
         if ($stmtCert) {
-            mysqli_stmt_bind_param($stmtCert, "iss", $alumnoId, $fechaHasta, $fechaDesde);
+            mysqli_stmt_bind_param($stmtCert, "issss", $alumnoId, $fechaDesde, $fechaHasta, $fechaDesde, $fechaHasta);
             mysqli_stmt_execute($stmtCert);
             $rCert = mysqli_stmt_get_result($stmtCert);
             while ($rCert && ($row = mysqli_fetch_assoc($rCert))) {
@@ -718,13 +727,20 @@ if (!function_exists('renderizarReporteIndividualAlumno')) {
                         <div class="table-wrapper">
                             <table>
                                 <thead>
-                                    <tr><th>Vigencia certificado</th><th>Motivo</th><th>Estado</th></tr>
+                                    <tr><th>Fecha falta / Materia</th><th>Detalle</th><th>Estado</th></tr>
                                 </thead>
                                 <tbody>
-                                    <?php foreach ($rep['certificados'] as $cert): ?>
+                                    <?php foreach ($rep['certificados'] as $cert):
+                                        $detalleCert = ($cert['estado'] === 'Rechazado' && !empty($cert['motivo_rechazo']))
+                                            ? $cert['motivo_rechazo']
+                                            : (!empty($cert['observaciones']) ? $cert['observaciones'] : '—');
+                                    ?>
                                         <tr>
-                                            <td><?php echo date('d/m/Y', strtotime($cert['fecha_inicio'])) . ' – ' . date('d/m/Y', strtotime($cert['fecha_fin'])); ?></td>
-                                            <td><?php echo htmlspecialchars($cert['motivo'] ?? '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                                            <td>
+                                                <?php echo date('d/m/Y', strtotime($cert['fecha_falta'])); ?>
+                                                · <?php echo htmlspecialchars($cert['materia'] ?? 'General', ENT_QUOTES, 'UTF-8'); ?>
+                                            </td>
+                                            <td><?php echo htmlspecialchars($detalleCert, ENT_QUOTES, 'UTF-8'); ?></td>
                                             <td><strong><?php echo htmlspecialchars($cert['estado'], ENT_QUOTES, 'UTF-8'); ?></strong></td>
                                         </tr>
                                     <?php endforeach; ?>

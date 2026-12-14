@@ -62,6 +62,7 @@ if (mysqli_num_rows($resultado) === 0) {
 }
 
 $usuario = mysqli_fetch_assoc($resultado);
+$rolIdOriginal = (int)$usuario["rol_id"];
 
 mysqli_stmt_close($stmt);
 
@@ -252,10 +253,8 @@ if (isset($_POST["guardar"])) {
                         exit;
 
                     } else {
-
-                        $mensaje =
-                            "Error al actualizar usuario: " .
-                            mysqli_stmt_error($stmt);
+                        error_log("Error al actualizar usuario #$id: " . mysqli_stmt_error($stmt));
+                        $mensaje = "No se pudo actualizar el usuario. Intentá nuevamente.";
 
                         $tipo_mensaje = "error";
 
@@ -287,7 +286,7 @@ if (isset($_POST["guardar"])) {
 $esRolEspecialUsuario = in_array($usuario["rol"], ["Alumno", "Tutor"], true);
 if ($esRolEspecialUsuario) {
     $stmtRolesDisp = mysqli_prepare($conn, "SELECT id, nombre FROM roles WHERE id = ? LIMIT 1");
-    mysqli_stmt_bind_param($stmtRolesDisp, "i", $usuario["rol_id"]);
+    mysqli_stmt_bind_param($stmtRolesDisp, "i", $rolIdOriginal);
     mysqli_stmt_execute($stmtRolesDisp);
     $roles = mysqli_stmt_get_result($stmtRolesDisp);
 } elseif ($rolActual === "Administrador") {
@@ -328,7 +327,7 @@ if ($esRolEspecialUsuario) {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261213d"
+        href="../css/style.css?v=20261214i"
     >
 
     <link

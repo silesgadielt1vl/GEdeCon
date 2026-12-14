@@ -36,7 +36,7 @@ if ($cm_id > 0) {
          INNER JOIN alumnos al ON al.id = ac.alumno_id
          INNER JOIN usuarios u ON u.id = al.usuario_id
          LEFT JOIN asistencias a ON a.alumno_id = al.id AND a.curso_materia_id = ?
-         WHERE ac.curso_id = ? AND ac.es_actual = 1 AND al.estado = 'Activo'
+         WHERE ac.curso_id = ? AND ac.es_actual = 1 AND al.estado = 'Activo' AND u.activo = 1
          GROUP BY al.id, al.legajo, u.apellido, u.nombre
          ORDER BY u.apellido ASC, u.nombre ASC"
     );
@@ -79,7 +79,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv' && $cm_id > 0 && isset($
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Consultar Asistencia - Profesor - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261213d">
+    <link rel="stylesheet" href="../css/style.css?v=20261214i">
 </head>
 <body>
 <div class="container">

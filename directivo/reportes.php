@@ -37,8 +37,9 @@ $mensaje = "";
 $tipo_mensaje = "";
 $fechasValidas = true;
 
+$esVerGuardado = (isset($_GET["ver"]) && $_GET["ver"] === "1" && !isset($_GET["generar"]));
 $consultarReporte = isset($_GET["generar"])
-    || (isset($_GET["ver"]) && $_GET["ver"] === "1")
+    || $esVerGuardado
     || (isset($_GET["export"]) && $_GET["export"] === "csv")
     || ($tipo === "alumno_individual" && $alumno_id > 0);
 
@@ -47,7 +48,7 @@ if ($consultarReporte && ($fechaDesdeRaw !== '' || $fechaHastaRaw !== '')) {
         $fechasValidas = false;
         $mensaje = "Ingresá fechas válidas en formato AAAA-MM-DD.";
         $tipo_mensaje = "error";
-    } elseif ($fecha_desde < $minFechaReporte || $fecha_hasta < $minFechaReporte) {
+    } elseif (!$esVerGuardado && ($fecha_desde < $minFechaReporte || $fecha_hasta < $minFechaReporte)) {
         $fechasValidas = false;
         $mensaje = "No se pueden generar reportes de años pasados. Solo se permiten fechas del ciclo lectivo actual (desde el 01/01/" . date('Y') . " hasta hoy).";
         $tipo_mensaje = "error";
@@ -345,11 +346,13 @@ if ($_SERVER["REQUEST_METHOD"] === "GET" && isset($_GET["generar"]) && $tipo_men
             $extraLog = ($tipo === "alumno_individual" && $reporteIndividual)
                 ? " — Alumno #{$alumno_id} (" . $paramArr["alumno_nombre"] . ", {$fecha_desde} a {$fecha_hasta})"
                 : " (curso_id=" . ($curso_id_nullable ?? 'Todos') . ")";
-            registrarAuditoria($conn, 'GENERAR_REPORTE', 'reportes', $repId, "Reporte $tipoBD" . $extraLog);
+            $tituloAuditoria = (stripos($tipoBD, 'Reporte') === 0) ? $tipoBD : "Reporte $tipoBD";
+            registrarAuditoria($conn, 'GENERAR_REPORTE', 'reportes', $repId, $tituloAuditoria . $extraLog);
             $mensaje = "Reporte generado correctamente.";
             $tipo_mensaje = "success";
         } else {
-            $mensaje = "Error al registrar el reporte: " . mysqli_stmt_error($stmtReporte);
+            error_log("Error al registrar reporte en directivo/reportes.php: " . mysqli_stmt_error($stmtReporte));
+            $mensaje = "No se pudo registrar el reporte. Intentá nuevamente.";
             $tipo_mensaje = "error";
         }
 
@@ -457,7 +460,7 @@ if ($rolActual === "Administrador") {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261213d"
+        href="../css/style.css?v=20261214i"
     >
 
 </head>
