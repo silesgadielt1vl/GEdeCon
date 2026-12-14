@@ -19,6 +19,10 @@ if ($filtroRol !== '' && !in_array($filtroRol, $rolesGestionables, true)) {
 }
 $busqueda = trim($_GET['buscar'] ?? '');
 $filtroUsuarioId = max(0, (int)($_GET['usuario_id'] ?? 0));
+$verTodos = isset($_GET['ver_todos']) && $_GET['ver_todos'] === '1';
+$soloRestringidos = isset($_GET['restringidos']) && $_GET['restringidos'] === '1';
+$pagina = max(1, (int)($_GET['page'] ?? 1));
+$porPagina = 15;
 
 $mensajeExito = '';
 $mensajeError = '';
@@ -31,6 +35,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_permisos'])) 
     $retRol = trim($_POST['ret_rol'] ?? '');
     $retBuscar = trim($_POST['ret_buscar'] ?? '');
     $retUid = max(0, (int)($_POST['ret_usuario_id'] ?? 0));
+    $retVerTodos = isset($_POST['ret_ver_todos']) && $_POST['ret_ver_todos'] === '1';
+    $retRest = isset($_POST['ret_restringidos']) && $_POST['ret_restringidos'] === '1';
+    $retPage = max(1, (int)($_POST['ret_page'] ?? 1));
 
     $stmtU = mysqli_prepare(
         $conn,
@@ -85,6 +92,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_permisos'])) 
                 'rol' => in_array($retRol, $rolesGestionables, true) ? $retRol : null,
                 'buscar' => $retBuscar !== '' ? $retBuscar : null,
                 'usuario_id' => $retUid > 0 ? $retUid : null,
+                'ver_todos' => $retVerTodos ? '1' : null,
+                'restringidos' => $retRest ? '1' : null,
+                'page' => $retPage > 1 ? $retPage : null,
             ], static fn($v) => $v !== null && $v !== '');
 
             header('Location: permisos.php?' . http_build_query($qs) . '#usuario-' . $targetId);
@@ -126,49 +136,82 @@ $resRest = mysqli_query(
 );
 $usuariosConRestricciones = $resRest ? (int)(mysqli_fetch_assoc($resRest)['total'] ?? 0) : 0;
 
-// Listado filtrado de personal gestionable
-$where = " WHERE r.nombre IN ('Directivo', 'Preceptor', 'Profesor')";
-$params = [];
-$types = "";
-
-if ($filtroUsuarioId > 0) {
-    $where .= " AND u.id = ?";
-    $params[] = $filtroUsuarioId;
-    $types .= "i";
-}
-if ($filtroRol !== '') {
-    $where .= " AND r.nombre = ?";
-    $params[] = $filtroRol;
-    $types .= "s";
-}
-if ($busqueda !== '') {
-    $where .= " AND (u.username LIKE ? OR u.nombre LIKE ? OR u.apellido LIKE ? OR u.dni LIKE ?)";
-    $like = '%' . $busqueda . '%';
-    array_push($params, $like, $like, $like, $like);
-    $types .= "ssss";
-}
-
-$sqlUsuarios = "SELECT u.id, u.username, u.nombre, u.apellido, u.email, u.dni, u.activo, u.estado_cuenta, r.nombre AS rol
-                FROM usuarios u
-                INNER JOIN roles r ON r.id = u.rol_id"
-    . $where
-    . " ORDER BY FIELD(r.nombre, 'Directivo', 'Preceptor', 'Profesor'), u.activo DESC, u.apellido ASC, u.nombre ASC";
-
-$stmtList = mysqli_prepare($conn, $sqlUsuarios);
-if ($stmtList && count($params) > 0) {
-    mysqli_stmt_bind_param($stmtList, $types, ...$params);
-}
-mysqli_stmt_execute($stmtList);
-$resList = mysqli_stmt_get_result($stmtList);
+// Carga bajo demanda: NO carga todas las tarjetas de permisos hasta que se busque o filtre
+$modificadoId = (int)($_GET['mod'] ?? 0);
+$debeCargarListado = ($busqueda !== '' || $filtroRol !== '' || $filtroUsuarioId > 0 || $verTodos || $soloRestringidos || $modificadoId > 0);
 
 $usuarios = [];
-while ($resList && ($u = mysqli_fetch_assoc($resList))) {
-    $usuarios[] = $u;
-}
-mysqli_stmt_close($stmtList);
+$mapaPermisos = [];
+$totalCoincidencias = 0;
+$totalPaginas = 1;
 
-$mapaPermisos = obtenerMapaPermisosUsuarios($conn, $usuarios);
-$modificadoId = (int)($_GET['mod'] ?? 0);
+if ($debeCargarListado) {
+    $where = " WHERE r.nombre IN ('Directivo', 'Preceptor', 'Profesor')";
+    $params = [];
+    $types = "";
+
+    if ($filtroUsuarioId > 0) {
+        $where .= " AND u.id = ?";
+        $params[] = $filtroUsuarioId;
+        $types .= "i";
+    } elseif ($modificadoId > 0 && $busqueda === '' && $filtroRol === '' && !$verTodos && !$soloRestringidos) {
+        $where .= " AND u.id = ?";
+        $params[] = $modificadoId;
+        $types .= "i";
+    }
+    if ($filtroRol !== '') {
+        $where .= " AND r.nombre = ?";
+        $params[] = $filtroRol;
+        $types .= "s";
+    }
+    if ($soloRestringidos) {
+        $where .= " AND EXISTS (SELECT 1 FROM usuario_permisos upx WHERE upx.usuario_id = u.id AND upx.habilitado = 0)";
+    }
+    if ($busqueda !== '') {
+        $where .= " AND (u.username LIKE ? OR u.nombre LIKE ? OR u.apellido LIKE ? OR u.dni LIKE ?)";
+        $like = '%' . $busqueda . '%';
+        array_push($params, $like, $like, $like, $like);
+        $types .= "ssss";
+    }
+
+    $stmtCnt = mysqli_prepare($conn, "SELECT COUNT(*) AS total FROM usuarios u INNER JOIN roles r ON r.id = u.rol_id" . $where);
+    if ($stmtCnt) {
+        if (count($params) > 0) {
+            mysqli_stmt_bind_param($stmtCnt, $types, ...$params);
+        }
+        mysqli_stmt_execute($stmtCnt);
+        $totalCoincidencias = (int)(mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCnt))['total'] ?? 0);
+        mysqli_stmt_close($stmtCnt);
+    }
+
+    $totalPaginas = max(1, (int)ceil($totalCoincidencias / $porPagina));
+    if ($pagina > $totalPaginas) {
+        $pagina = $totalPaginas;
+    }
+    $offset = ($pagina - 1) * $porPagina;
+
+    $sqlUsuarios = "SELECT u.id, u.username, u.nombre, u.apellido, u.email, u.dni, u.activo, u.estado_cuenta, r.nombre AS rol
+                    FROM usuarios u
+                    INNER JOIN roles r ON r.id = u.rol_id"
+        . $where
+        . " ORDER BY FIELD(r.nombre, 'Directivo', 'Preceptor', 'Profesor'), u.activo DESC, u.apellido ASC, u.nombre ASC"
+        . " LIMIT ? OFFSET ?";
+
+    $stmtList = mysqli_prepare($conn, $sqlUsuarios);
+    if ($stmtList) {
+        $paramsPag = array_merge($params, [$porPagina, $offset]);
+        $typesPag = $types . "ii";
+        mysqli_stmt_bind_param($stmtList, $typesPag, ...$paramsPag);
+        mysqli_stmt_execute($stmtList);
+        $resList = mysqli_stmt_get_result($stmtList);
+        while ($resList && ($u = mysqli_fetch_assoc($resList))) {
+            $usuarios[] = $u;
+        }
+        mysqli_stmt_close($stmtList);
+    }
+
+    $mapaPermisos = obtenerMapaPermisosUsuarios($conn, $usuarios);
+}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -452,17 +495,35 @@ $modificadoId = (int)($_GET['mod'] ?? 0);
                         </select>
                     </div>
                     <div class="filter-buttons">
-                        <button type="submit" class="btn">Filtrar</button>
-                        <a href="permisos.php" class="btn-secondary">Ver todos</a>
+                        <button type="submit" class="btn">Buscar / Filtrar</button>
+                        <a href="permisos.php?ver_todos=1" class="btn-secondary">Ver todos</a>
+                        <?php if ($debeCargarListado): ?>
+                            <a href="permisos.php" class="btn-secondary">Limpiar</a>
+                        <?php endif; ?>
                     </div>
                 </div>
             </form>
         </div>
 
-        <?php if (count($usuarios) === 0): ?>
+        <?php if (!$debeCargarListado): ?>
+            <div class="card" style="text-align:center; padding:34px 20px;">
+                <p style="margin:0 0 14px; color:var(--muted); font-size:0.95rem;">
+                    Buscá un usuario por <strong>nombre, usuario o DNI</strong> o elegí un rol para cargar únicamente sus permisos.
+                </p>
+                <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
+                    <a href="permisos.php?rol=Directivo" class="btn-secondary">Directivos (<?php echo $conteoPorRol['Directivo']; ?>)</a>
+                    <a href="permisos.php?rol=Preceptor" class="btn-secondary">Preceptores (<?php echo $conteoPorRol['Preceptor']; ?>)</a>
+                    <a href="permisos.php?rol=Profesor" class="btn-secondary">Profesores (<?php echo $conteoPorRol['Profesor']; ?>)</a>
+                    <?php if ($usuariosConRestricciones > 0): ?>
+                        <a href="permisos.php?restringidos=1" class="btn-secondary">Con restricciones (<?php echo $usuariosConRestricciones; ?>)</a>
+                    <?php endif; ?>
+                    <a href="permisos.php?ver_todos=1" class="btn">Ver todo el personal</a>
+                </div>
+            </div>
+        <?php elseif (count($usuarios) === 0): ?>
             <div class="card" style="text-align:center; padding:32px;">
                 <p style="margin:0 0 12px;">No se encontraron cuentas de Directivos, Preceptores o Profesores con esos filtros.</p>
-                <a href="permisos.php" class="btn-secondary">Mostrar todo el personal</a>
+                <a href="permisos.php?ver_todos=1" class="btn-secondary">Mostrar todo el personal</a>
             </div>
         <?php else: ?>
             <?php foreach ($usuarios as $u):
@@ -490,6 +551,9 @@ $modificadoId = (int)($_GET['mod'] ?? 0);
                     <input type="hidden" name="ret_rol" value="<?php echo htmlspecialchars($filtroRol, ENT_QUOTES, 'UTF-8'); ?>">
                     <input type="hidden" name="ret_buscar" value="<?php echo htmlspecialchars($busqueda, ENT_QUOTES, 'UTF-8'); ?>">
                     <input type="hidden" name="ret_usuario_id" value="<?php echo $filtroUsuarioId; ?>">
+                    <input type="hidden" name="ret_ver_todos" value="<?php echo $verTodos ? '1' : '0'; ?>">
+                    <input type="hidden" name="ret_restringidos" value="<?php echo $soloRestringidos ? '1' : '0'; ?>">
+                    <input type="hidden" name="ret_page" value="<?php echo $pagina; ?>">
 
                     <div class="perm-user-head">
                         <div>
@@ -557,6 +621,29 @@ $modificadoId = (int)($_GET['mod'] ?? 0);
                     </div>
                 </form>
             <?php endforeach; ?>
+
+            <?php if ($totalPaginas > 1):
+                $basePermQs = array_filter([
+                    'buscar' => $busqueda !== '' ? $busqueda : null,
+                    'rol' => $filtroRol !== '' ? $filtroRol : null,
+                    'ver_todos' => $verTodos ? '1' : null,
+                    'restringidos' => $soloRestringidos ? '1' : null,
+                ], static fn($v) => $v !== null);
+            ?>
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:14px;">
+                    <span style="font-size:0.86rem; color:var(--muted);">
+                        Mostrando <?php echo count($usuarios); ?> de <?php echo $totalCoincidencias; ?> cuentas (página <?php echo $pagina; ?> de <?php echo $totalPaginas; ?>)
+                    </span>
+                    <div style="display:flex; gap:8px;">
+                        <?php if ($pagina > 1): ?>
+                            <a class="btn-secondary" href="?<?php echo htmlspecialchars(http_build_query($basePermQs + ['page' => $pagina - 1]), ENT_QUOTES, 'UTF-8'); ?>">← Anterior</a>
+                        <?php endif; ?>
+                        <?php if ($pagina < $totalPaginas): ?>
+                            <a class="btn-secondary" href="?<?php echo htmlspecialchars(http_build_query($basePermQs + ['page' => $pagina + 1]), ENT_QUOTES, 'UTF-8'); ?>">Siguiente →</a>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            <?php endif; ?>
         <?php endif; ?>
     </div>
 </div>

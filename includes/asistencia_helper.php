@@ -274,15 +274,12 @@ function obtenerTotalFaltasInjustificadasAnio(mysqli $conn, int $alumnoId, int $
 }
 
 /**
- * Recalcula las faltas injustificadas del año y aplica bloqueo automático (>= umbral nivel 3,
- * si el bloqueo automático está activo) o desbloqueo automático (< umbral nivel 3 si estaba
- * bloqueado por faltas tras justificar con certificado o subir el límite institucional).
+ * Recalcula las faltas injustificadas del año sin bloquear automáticamente la cuenta del alumno.
+ * Si existía una cuenta bloqueada previamente por faltas, la reactiva para que el alumno
+ * siga pudiendo acceder normalmente y recibir los avisos.
  */
 function sincronizarBloqueoPorFaltas(mysqli $conn, int $alumnoId, int $anio): float
 {
-    $cfg = obtenerConfigInstitucional($conn);
-    $limiteBloqueo = (float)$cfg['alerta_nivel_3_faltas'];
-    $bloqueoActivo = ((int)$cfg['bloqueo_automatico_activo'] === 1);
     $totalFaltas = obtenerTotalFaltasInjustificadasAnio($conn, $alumnoId, $anio);
 
     $stmtAl = mysqli_prepare(
@@ -310,24 +307,7 @@ function sincronizarBloqueoPorFaltas(mysqli $conn, int $alumnoId, int $anio): fl
     $estadoActualCuenta = (string)($rowAl['estado_cuenta'] ?? 'activo');
     $nombreCompleto = trim($rowAl['nombre'] . ' ' . $rowAl['apellido']);
 
-    if ($bloqueoActivo && $totalFaltas >= $limiteBloqueo && $estadoActualCuenta === 'activo') {
-        $stmtLock = mysqli_prepare(
-            $conn,
-            "UPDATE usuarios SET estado_cuenta = 'bloqueado', activo = 0 WHERE id = ?"
-        );
-        if ($stmtLock) {
-            mysqli_stmt_bind_param($stmtLock, "i", $uid);
-            mysqli_stmt_execute($stmtLock);
-            mysqli_stmt_close($stmtLock);
-        }
-        registrarAuditoria(
-            $conn,
-            'BLOQUEO_AUTOMATICO_FALTAS',
-            'usuarios',
-            $uid,
-            "Cuenta bloqueada automáticamente para $nombreCompleto al alcanzar " . number_format($totalFaltas, 2) . " faltas injustificadas (límite institucional: " . formatearNumeroFalta($limiteBloqueo) . ")."
-        );
-    } elseif ((!$bloqueoActivo || $totalFaltas < $limiteBloqueo) && $estadoActualCuenta === 'bloqueado') {
+    if ($estadoActualCuenta === 'bloqueado') {
         $stmtUnlock = mysqli_prepare(
             $conn,
             "UPDATE usuarios SET estado_cuenta = 'activo', activo = 1 WHERE id = ?"
@@ -339,14 +319,88 @@ function sincronizarBloqueoPorFaltas(mysqli $conn, int $alumnoId, int $anio): fl
         }
         registrarAuditoria(
             $conn,
-            'DESBLOQUEO_POR_JUSTIFICACION',
+            'DESBLOQUEO_AUTOMATICO_FALTAS',
             'usuarios',
             $uid,
-            "Cuenta desbloqueada para $nombreCompleto tras recálculo (" . number_format($totalFaltas, 2) . " faltas injustificadas; límite: " . formatearNumeroFalta($limiteBloqueo) . ")."
+            "Cuenta reactivada para $nombreCompleto (al superar el límite de inasistencias no se deshabilita al alumno)."
         );
     }
 
     return $totalFaltas;
+}
+
+/**
+ * Devuelve las materias en las que el alumno registra un porcentaje de asistencia
+ * inferior al mínimo institucional (por defecto 75%) durante el año indicado.
+ */
+function obtenerMateriasBajoPorcentajeAnio(mysqli $conn, int $alumnoId, int $anio, int $pctMinimo = 75): array
+{
+    $materias = [];
+    $stmt = @mysqli_prepare(
+        $conn,
+        "SELECT
+            m.id AS materia_id,
+            m.nombre AS materia,
+            COUNT(a.id) AS total_clases,
+            SUM(CASE WHEN a.estado IN ('Presente', 'Llegada Tarde') OR a.justificada = 1 THEN 1 ELSE 0 END) AS efectivas
+         FROM asistencias a
+         INNER JOIN curso_materia cm ON cm.id = a.curso_materia_id
+         INNER JOIN materias m ON m.id = cm.materia_id
+         WHERE a.alumno_id = ?
+           AND YEAR(a.fecha) = ?
+         GROUP BY m.id, m.nombre
+         ORDER BY m.nombre ASC"
+    );
+    if (!$stmt) {
+        return $materias;
+    }
+    mysqli_stmt_bind_param($stmt, "ii", $alumnoId, $anio);
+    mysqli_stmt_execute($stmt);
+    $res = mysqli_stmt_get_result($stmt);
+    while ($res && ($row = mysqli_fetch_assoc($res))) {
+        $total = (int)$row['total_clases'];
+        $efectivas = (int)$row['efectivas'];
+        if ($total <= 0) {
+            continue;
+        }
+        $pct = round(($efectivas / $total) * 100, 1);
+        if ($pct < $pctMinimo) {
+            $materias[] = [
+                'materia_id' => (int)$row['materia_id'],
+                'materia' => (string)$row['materia'],
+                'total_clases' => $total,
+                'efectivas' => $efectivas,
+                'porcentaje' => $pct,
+            ];
+        }
+    }
+    mysqli_stmt_close($stmt);
+    return $materias;
+}
+
+function notificarAlumno(mysqli $conn, int $alumnoId, string $tipo, string $titulo, string $mensaje, ?string $url = null): void
+{
+    $stmt = @mysqli_prepare(
+        $conn,
+        "SELECT a.usuario_id, u.email
+         FROM alumnos a
+         INNER JOIN usuarios u ON u.id = a.usuario_id AND u.activo = 1
+         WHERE a.id = ?
+         LIMIT 1"
+    );
+    if (!$stmt) {
+        return;
+    }
+    mysqli_stmt_bind_param($stmt, "i", $alumnoId);
+    mysqli_stmt_execute($stmt);
+    $res = mysqli_stmt_get_result($stmt);
+    if ($res && ($row = mysqli_fetch_assoc($res))) {
+        crearNotificacion($conn, (int)$row['usuario_id'], $tipo, $titulo, $mensaje, $url);
+        if (!empty($row['email'])) {
+            enviarCorreoNotificacion((string)$row['email'], "GEdeCon: $titulo", $mensaje);
+        }
+    }
+    mysqli_stmt_close($stmt);
 }
 
 function notificarTutoresDeAlumno(mysqli $conn, int $alumnoId, string $tipo, string $titulo, string $mensaje, ?string $url = null): void
@@ -380,7 +434,8 @@ function notificarTutoresDeAlumno(mysqli $conn, int $alumnoId, string $tipo, str
  * - Aviso por Llegada Tarde (si está activado)
  * - Nivel 1 (por defecto 10 Faltas -> Telecomunicado)
  * - Nivel 2 (por defecto 20 Faltas -> Acta formal)
- * - Nivel 3 (por defecto 28 Faltas -> Límite máximo + bloqueo preventivo opcional)
+ * - Nivel 3 (por defecto 28 Faltas -> Límite máximo: NO deshabilita al alumno; avisa a padres y alumno
+ *   que se llevó todas las materias con menos del porcentaje mínimo de asistencia, por defecto 75%)
  */
 function evaluarYGenerarAlertas(mysqli $conn, int $alumnoId, string $estadoActual, string $fecha): array
 {
@@ -388,7 +443,7 @@ function evaluarYGenerarAlertas(mysqli $conn, int $alumnoId, string $estadoActua
     $alertasCreadas = [];
     $anio = (int)date('Y', strtotime($fecha));
 
-    // 1. Recalcular faltas injustificadas y aplicar bloqueo automático según el límite institucional
+    // 1. Recalcular faltas injustificadas (sin bloquear la cuenta del alumno)
     $totalFaltas = sincronizarBloqueoPorFaltas($conn, $alumnoId, $anio);
 
     // 2. Aviso por evento de Llegada Tarde (si está habilitado en configuración)
@@ -438,28 +493,72 @@ function evaluarYGenerarAlertas(mysqli $conn, int $alumnoId, string $estadoActua
     $et1 = (string)$cfg['alerta_nivel_1_etiqueta'];
     $et2 = (string)$cfg['alerta_nivel_2_etiqueta'];
     $et3 = (string)$cfg['alerta_nivel_3_etiqueta'];
-    $bloqueoTxt = ((int)$cfg['bloqueo_automatico_activo'] === 1)
-        ? ' La cuenta del alumno fue bloqueada preventivamente.'
-        : '';
+    $pctMin = (int)($cfg['porcentaje_asistencia_minimo'] ?? 75);
+    $totalFaltasFmt = number_format($totalFaltas, 2, ',', '');
+
+    // Construir aviso detallado de materias debajo del mínimo (75%) cuando alcanza/supera Nivel 3
+    $nombreAlumno = 'el alumno';
+    $listaMateriasBajoMin = '';
+    if ($totalFaltas >= $n3) {
+        $stmtNom = @mysqli_prepare(
+            $conn,
+            "SELECT u.nombre, u.apellido FROM alumnos a INNER JOIN usuarios u ON u.id = a.usuario_id WHERE a.id = ? LIMIT 1"
+        );
+        if ($stmtNom) {
+            mysqli_stmt_bind_param($stmtNom, "i", $alumnoId);
+            mysqli_stmt_execute($stmtNom);
+            $rNom = mysqli_stmt_get_result($stmtNom);
+            if ($rNom && ($rowNom = mysqli_fetch_assoc($rNom))) {
+                $nombreAlumno = trim($rowNom['apellido'] . ', ' . $rowNom['nombre']);
+            }
+            mysqli_stmt_close($stmtNom);
+        }
+
+        $materiasBajo = obtenerMateriasBajoPorcentajeAnio($conn, $alumnoId, $anio, $pctMin);
+        if (count($materiasBajo) > 0) {
+            $partes = [];
+            foreach ($materiasBajo as $mb) {
+                $partes[] = $mb['materia'] . ' (' . number_format((float)$mb['porcentaje'], 1, ',', '') . '%)';
+            }
+            $listaMateriasBajoMin = implode(', ', $partes);
+        }
+    }
+
+    if ($listaMateriasBajoMin !== '') {
+        $msgN3Padres = "El alumno {$nombreAlumno} superó el límite de {$n3Txt} inasistencias ({$totalFaltasFmt} faltas acumuladas). Ya se llevó todas las materias con menos del {$pctMin}% de asistencia: {$listaMateriasBajoMin}.";
+        $msgN3Alumno = "Superaste el límite de {$n3Txt} inasistencias ({$totalFaltasFmt} faltas acumuladas). Ya te llevaste todas las materias en las que tenés menos del {$pctMin}% de asistencia: {$listaMateriasBajoMin}.";
+    } else {
+        $msgN3Padres = "El alumno {$nombreAlumno} superó el límite de {$n3Txt} inasistencias ({$totalFaltasFmt} faltas acumuladas). Ya se llevó todas las materias que tengan menos del {$pctMin}% de asistencia.";
+        $msgN3Alumno = "Superaste el límite de {$n3Txt} inasistencias ({$totalFaltasFmt} faltas acumuladas). Ya te llevaste todas las materias que tengan menos del {$pctMin}% de asistencia.";
+    }
 
     $umbrales = [
         [
             'limite' => $n1,
             'nivel' => etiquetaNivelFaltas($n1),
+            'es_limite_maximo' => false,
             'titulo' => "Alerta ({$et1}): {$n1Txt} inasistencias acumuladas",
-            'mensaje' => "El alumno alcanzó las {$n1Txt} inasistencias acumuladas. Corresponde instancia de {$et1} con el tutor."
+            'mensaje' => "El alumno alcanzó las {$n1Txt} inasistencias acumuladas. Corresponde instancia de {$et1} con el tutor.",
+            'titulo_alumno' => null,
+            'mensaje_alumno' => null,
         ],
         [
             'limite' => $n2,
             'nivel' => etiquetaNivelFaltas($n2),
+            'es_limite_maximo' => false,
             'titulo' => "Alerta alta ({$et2}): {$n2Txt} inasistencias acumuladas",
-            'mensaje' => "El alumno alcanzó las {$n2Txt} inasistencias acumuladas. Corresponde instancia de {$et2} con el tutor."
+            'mensaje' => "El alumno alcanzó las {$n2Txt} inasistencias acumuladas. Corresponde instancia de {$et2} con el tutor.",
+            'titulo_alumno' => null,
+            'mensaje_alumno' => null,
         ],
         [
             'limite' => $n3,
             'nivel' => etiquetaNivelFaltas($n3),
-            'titulo' => "Alerta crítica ({$et3}): límite de {$n3Txt} inasistencias",
-            'mensaje' => "El alumno alcanzó el umbral de {$et3} ({$n3Txt} inasistencias permitidas).{$bloqueoTxt}"
+            'es_limite_maximo' => true,
+            'titulo' => "Aviso ({$et3}): límite de {$n3Txt} inasistencias — materias con menos del {$pctMin}%",
+            'mensaje' => $msgN3Padres,
+            'titulo_alumno' => "Aviso ({$et3}): superaste las {$n3Txt} inasistencias — materias debajo del {$pctMin}%",
+            'mensaje_alumno' => $msgN3Alumno,
         ],
     ];
 
@@ -478,10 +577,10 @@ function evaluarYGenerarAlertas(mysqli $conn, int $alumnoId, string $estadoActua
                 mysqli_stmt_bind_param($stmtCheck, "isi", $alumnoId, $info['nivel'], $anio);
                 mysqli_stmt_execute($stmtCheck);
                 $resCheck = mysqli_stmt_get_result($stmtCheck);
-                $existe = ($resCheck && mysqli_num_rows($resCheck) > 0);
+                $filaExistente = ($resCheck && mysqli_num_rows($resCheck) > 0) ? mysqli_fetch_assoc($resCheck) : null;
                 mysqli_stmt_close($stmtCheck);
 
-                if (!$existe) {
+                if (!$filaExistente) {
                     $stmtIns = mysqli_prepare(
                         $conn,
                         "INSERT INTO alertas_asistencia (alumno_id, faltas_acumuladas, nivel_alerta, mensaje, notificado)
@@ -492,8 +591,25 @@ function evaluarYGenerarAlertas(mysqli $conn, int $alumnoId, string $estadoActua
                         if (mysqli_stmt_execute($stmtIns)) {
                             $alertasCreadas[] = $info['nivel'];
                             notificarTutoresDeAlumno($conn, $alumnoId, 'ALERTA', $info['titulo'], $info['mensaje'], '../tutor/alertas.php');
+                            if ($info['es_limite_maximo'] && !empty($info['mensaje_alumno'])) {
+                                notificarAlumno($conn, $alumnoId, 'ALERTA', (string)$info['titulo_alumno'], (string)$info['mensaje_alumno'], '../alumno/asistencias.php');
+                            }
                         }
                         mysqli_stmt_close($stmtIns);
+                    }
+                } elseif ($info['es_limite_maximo']) {
+                    // Mantener actualizado el detalle de faltas y materias < 75% en la alerta ya generada
+                    $alertaExistenteId = (int)$filaExistente['id'];
+                    $stmtUpdAl = mysqli_prepare(
+                        $conn,
+                        "UPDATE alertas_asistencia
+                         SET faltas_acumuladas = ?, mensaje = ?
+                         WHERE id = ?"
+                    );
+                    if ($stmtUpdAl) {
+                        mysqli_stmt_bind_param($stmtUpdAl, "dsi", $totalFaltas, $info['mensaje'], $alertaExistenteId);
+                        mysqli_stmt_execute($stmtUpdAl);
+                        mysqli_stmt_close($stmtUpdAl);
                     }
                 }
             }

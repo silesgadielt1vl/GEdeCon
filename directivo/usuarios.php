@@ -21,66 +21,78 @@ $cfgInst = obtenerConfigInstitucional($conn);
 $busqueda = trim($_GET["buscar"] ?? "");
 $filtroRol = trim($_GET["rol"] ?? "");
 $filtroEstado = trim($_GET["estado"] ?? "");
+$verTodos = isset($_GET["ver_todos"]) && $_GET["ver_todos"] === "1";
 $pagina = max(1, (int)($_GET["page"] ?? 1));
 $porPagina = 25;
 
-$whereSql = " WHERE 1 = 1 ";
-$parametros = [];
-$tipos = "";
+$resTotDirU = mysqli_query($conn, "SELECT COUNT(*) AS total FROM usuarios");
+$totalUsuariosSistema = $resTotDirU ? (int)(mysqli_fetch_assoc($resTotDirU)["total"] ?? 0) : 0;
 
-if ($busqueda !== "") {
-    $whereSql .= " AND (u.username LIKE ? OR u.nombre LIKE ? OR u.apellido LIKE ? OR u.dni LIKE ?) ";
-    $textoBusqueda = "%" . $busqueda . "%";
-    array_push($parametros, $textoBusqueda, $textoBusqueda, $textoBusqueda, $textoBusqueda);
-    $tipos .= "ssss";
-}
-if ($filtroRol !== "") {
-    $whereSql .= " AND r.nombre = ? ";
-    $parametros[] = $filtroRol;
-    $tipos .= "s";
-}
-if ($filtroEstado === "1") {
-    $whereSql .= " AND u.activo = 1 AND u.estado_cuenta = 'activo' ";
-} elseif ($filtroEstado === "0") {
-    $whereSql .= " AND u.activo = 0 AND u.estado_cuenta <> 'bloqueado' ";
-} elseif ($filtroEstado === "bloqueado") {
-    $whereSql .= " AND u.estado_cuenta = 'bloqueado' ";
-}
+$debeCargarUsuarios = ($busqueda !== "" || $filtroRol !== "" || $filtroEstado !== "" || $verTodos || isset($_GET["page"]) || isset($_GET["ok"]));
 
-$stmtCount = mysqli_prepare($conn, "SELECT COUNT(*) AS total FROM usuarios u INNER JOIN roles r ON u.rol_id = r.id" . $whereSql);
-if ($stmtCount && count($parametros) > 0) {
-    mysqli_stmt_bind_param($stmtCount, $tipos, ...$parametros);
-}
-mysqli_stmt_execute($stmtCount);
-$totalRegistros = (int)(mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCount))["total"] ?? 0);
-mysqli_stmt_close($stmtCount);
+$totalRegistros = 0;
+$totalPaginas = 1;
+$resultado = null;
 
-$totalPaginas = max(1, (int)ceil($totalRegistros / $porPagina));
-if ($pagina > $totalPaginas) {
-    $pagina = $totalPaginas;
-}
-$offset = ($pagina - 1) * $porPagina;
+if ($debeCargarUsuarios) {
+    $whereSql = " WHERE 1 = 1 ";
+    $parametros = [];
+    $tipos = "";
 
-$sql = "
-    SELECT
-        u.id, u.username, u.email, u.nombre, u.apellido, u.dni, u.activo, u.estado_cuenta,
-        r.nombre AS rol
-    FROM usuarios u
-    INNER JOIN roles r ON u.rol_id = r.id
-    $whereSql
-    ORDER BY u.id DESC
-    LIMIT ? OFFSET ?
-";
+    if ($busqueda !== "") {
+        $whereSql .= " AND (u.username LIKE ? OR u.nombre LIKE ? OR u.apellido LIKE ? OR u.dni LIKE ?) ";
+        $textoBusqueda = "%" . $busqueda . "%";
+        array_push($parametros, $textoBusqueda, $textoBusqueda, $textoBusqueda, $textoBusqueda);
+        $tipos .= "ssss";
+    }
+    if ($filtroRol !== "") {
+        $whereSql .= " AND r.nombre = ? ";
+        $parametros[] = $filtroRol;
+        $tipos .= "s";
+    }
+    if ($filtroEstado === "1") {
+        $whereSql .= " AND u.activo = 1 AND u.estado_cuenta = 'activo' ";
+    } elseif ($filtroEstado === "0") {
+        $whereSql .= " AND u.activo = 0 AND u.estado_cuenta <> 'bloqueado' ";
+    } elseif ($filtroEstado === "bloqueado") {
+        $whereSql .= " AND u.estado_cuenta = 'bloqueado' ";
+    }
 
-$stmt = mysqli_prepare($conn, $sql);
-if (!$stmt) {
-    die("Error al preparar la consulta.");
+    $stmtCount = mysqli_prepare($conn, "SELECT COUNT(*) AS total FROM usuarios u INNER JOIN roles r ON u.rol_id = r.id" . $whereSql);
+    if ($stmtCount && count($parametros) > 0) {
+        mysqli_stmt_bind_param($stmtCount, $tipos, ...$parametros);
+    }
+    mysqli_stmt_execute($stmtCount);
+    $totalRegistros = (int)(mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCount))["total"] ?? 0);
+    mysqli_stmt_close($stmtCount);
+
+    $totalPaginas = max(1, (int)ceil($totalRegistros / $porPagina));
+    if ($pagina > $totalPaginas) {
+        $pagina = $totalPaginas;
+    }
+    $offset = ($pagina - 1) * $porPagina;
+
+    $sql = "
+        SELECT
+            u.id, u.username, u.email, u.nombre, u.apellido, u.dni, u.activo, u.estado_cuenta,
+            r.nombre AS rol
+        FROM usuarios u
+        INNER JOIN roles r ON u.rol_id = r.id
+        $whereSql
+        ORDER BY u.id DESC
+        LIMIT ? OFFSET ?
+    ";
+
+    $stmt = mysqli_prepare($conn, $sql);
+    if (!$stmt) {
+        die("Error al preparar la consulta.");
+    }
+    $paramsPag = array_merge($parametros, [$porPagina, $offset]);
+    $tiposPag = $tipos . "ii";
+    mysqli_stmt_bind_param($stmt, $tiposPag, ...$paramsPag);
+    mysqli_stmt_execute($stmt);
+    $resultado = mysqli_stmt_get_result($stmt);
 }
-$paramsPag = array_merge($parametros, [$porPagina, $offset]);
-$tiposPag = $tipos . "ii";
-mysqli_stmt_bind_param($stmt, $tiposPag, ...$paramsPag);
-mysqli_stmt_execute($stmt);
-$resultado = mysqli_stmt_get_result($stmt);
 
 
 /*
@@ -349,11 +361,20 @@ if (isset($_GET["ok"])) {
                         </button>
 
                         <a
-                            href="usuarios.php"
+                            href="usuarios.php?ver_todos=1"
                             class="btn-secondary"
                         >
-                            Limpiar
+                            Ver todos
                         </a>
+
+                        <?php if ($debeCargarUsuarios): ?>
+                            <a
+                                href="usuarios.php"
+                                class="btn-secondary"
+                            >
+                                Limpiar
+                            </a>
+                        <?php endif; ?>
 
                     </div>
 
@@ -367,7 +388,14 @@ if (isset($_GET["ok"])) {
 
         <br>
 
-
+        <?php if (!$debeCargarUsuarios): ?>
+            <div class="card" style="text-align:center; padding:34px 20px;">
+                <p style="margin:0 0 14px; color:var(--muted); font-size:0.95rem;">
+                    Usá el buscador por <strong>usuario, nombre o DNI</strong> o elegí un rol para consultar las cuentas registradas.
+                </p>
+                <a href="usuarios.php?ver_todos=1" class="btn">Ver todos los usuarios (<?php echo $totalUsuariosSistema; ?>)</a>
+            </div>
+        <?php else: ?>
         <div class="table-wrapper">
 
             <table>
@@ -511,7 +539,13 @@ if (isset($_GET["ok"])) {
                 <span>Página <?php echo $pagina; ?> de <?php echo $totalPaginas; ?> (<?php echo $totalRegistros; ?> usuarios)</span>
                 <div class="ged-pagination-links">
                     <?php
-                    $mkUserUrl = fn($p) => '?' . http_build_query(['buscar' => $busqueda, 'rol' => $filtroRol, 'estado' => $filtroEstado, 'page' => $p]);
+                    $mkUserUrl = fn($p) => '?' . http_build_query(array_filter([
+                        'buscar' => $busqueda,
+                        'rol' => $filtroRol,
+                        'estado' => $filtroEstado,
+                        'ver_todos' => $verTodos ? '1' : null,
+                        'page' => $p,
+                    ], static fn($v) => $v !== null));
                     if ($pagina > 1): ?>
                         <a class="ged-page-btn" href="<?php echo htmlspecialchars($mkUserUrl($pagina - 1), ENT_QUOTES, 'UTF-8'); ?>">← Anterior</a>
                     <?php endif;
@@ -523,6 +557,7 @@ if (isset($_GET["ok"])) {
                     <?php endif; ?>
                 </div>
             </div>
+        <?php endif; ?>
         <?php endif; ?>
 
 

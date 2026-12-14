@@ -2,10 +2,12 @@
 require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/config_institucional_helper.php");
+require_once("../includes/asistencia_helper.php");
 
 protegerRol(["Alumno"]);
 $cfgInst = obtenerConfigInstitucional($conn);
 $pctMinAsist = (int)$cfgInst['porcentaje_asistencia_minimo'];
+$limiteNivel3 = (float)$cfgInst['alerta_nivel_3_faltas'];
 
 $usuario_id = (int)$_SESSION['usuario_id'];
 
@@ -22,17 +24,20 @@ if (!$alumno) {
 
 $alumno_id = (int)$alumno['id'];
 $filtro_materia = (int)($_GET['materia_id'] ?? 0);
+$faltasAnioActual = obtenerTotalFaltasInjustificadasAnio($conn, $alumno_id, (int)date('Y'));
+$superoLimiteFaltas = ($faltasAnioActual >= $limiteNivel3);
 
 // Resumen por materia (requisito del 75% por materia)
 $por_materia = [];
+$materiasLlevadas = [];
 $stmtPM = mysqli_prepare(
     $conn,
     "SELECT
         m.id AS materia_id,
         m.nombre AS materia,
         COUNT(a.id) AS total_clases,
-        SUM(CASE WHEN a.estado IN ('Presente', 'Llegada Tarde') THEN 1 ELSE 0 END) AS asistencias_efectivas,
-        COALESCE(SUM(a.valor_falta), 0.00) AS faltas
+        SUM(CASE WHEN a.estado IN ('Presente', 'Llegada Tarde') OR a.justificada = 1 THEN 1 ELSE 0 END) AS asistencias_efectivas,
+        COALESCE(SUM(CASE WHEN a.justificada = 0 THEN a.valor_falta ELSE 0.00 END), 0.00) AS faltas
      FROM asistencias a
      INNER JOIN curso_materia cm ON cm.id = a.curso_materia_id
      INNER JOIN materias m ON m.id = cm.materia_id
@@ -46,6 +51,11 @@ if ($stmtPM) {
     $rPM = mysqli_stmt_get_result($stmtPM);
     while ($row = mysqli_fetch_assoc($rPM)) {
         $por_materia[] = $row;
+        $tc = (int)$row['total_clases'];
+        $ef = (int)$row['asistencias_efectivas'];
+        if ($tc > 0 && round(($ef / $tc) * 100, 1) < $pctMinAsist) {
+            $materiasLlevadas[] = $row['materia'] . ' (' . number_format(round(($ef / $tc) * 100, 1), 1, ',', '') . '%)';
+        }
     }
     mysqli_stmt_close($stmtPM);
 }
@@ -101,6 +111,13 @@ if ($stmtDet) {
         <h1>Mis Asistencias</h1>
         <p style="color:#666; margin-top:4px; margin-bottom:20px;">Seguimiento de asistencia por materia (se requiere al menos <?php echo $pctMinAsist; ?>% por materia para aprobar)</p>
 
+        <?php if ($superoLimiteFaltas): ?>
+            <div class="alert-error" style="margin-bottom:20px;">
+                <strong>Límite de inasistencias superado (<?php echo number_format($faltasAnioActual, 2, ',', ''); ?> / <?php echo formatearNumeroFalta($limiteNivel3); ?>):</strong>
+                Ya te llevaste todas las materias en las que tenés menos del <?php echo $pctMinAsist; ?>% de asistencia<?php echo count($materiasLlevadas) > 0 ? ': <strong>' . htmlspecialchars(implode(', ', $materiasLlevadas), ENT_QUOTES, 'UTF-8') . '</strong>.' : '.'; ?>
+            </div>
+        <?php endif; ?>
+
         <div class="card">
             <h2 style="margin-bottom:12px;">Estado por materia</h2>
             <?php if (count($por_materia) === 0): ?>
@@ -132,7 +149,7 @@ if ($stmtDet) {
                                         <?php if ($pct >= $pctMinAsist): ?>
                                             <span class="badge-ok">En condiciones</span>
                                         <?php else: ?>
-                                            <span class="badge-risk">Debajo del <?php echo $pctMinAsist; ?>%</span>
+                                            <span class="badge-risk"><?php echo $superoLimiteFaltas ? "Se la llevó (&lt; {$pctMinAsist}%)" : "Debajo del {$pctMinAsist}%"; ?></span>
                                         <?php endif; ?>
                                     </td>
                                 </tr>

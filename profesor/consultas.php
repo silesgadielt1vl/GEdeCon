@@ -17,7 +17,7 @@ foreach ($materias as $m) {
     $materiasPorId[(int)$m['curso_materia_id']] = $m;
 }
 
-$cm_id = (int)($_GET['curso_materia_id'] ?? (count($materias) > 0 ? $materias[0]['curso_materia_id'] : 0));
+$cm_id = (int)($_GET['curso_materia_id'] ?? 0);
 if ($cm_id > 0 && !isset($materiasPorId[$cm_id])) {
     $cm_id = 0;
 }
@@ -96,6 +96,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv' && $cm_id > 0 && isset($
                 <div>
                     <label for="curso_materia_id">Curso y Materia</label>
                     <select id="curso_materia_id" name="curso_materia_id" onchange="this.form.submit()">
+                        <option value="0">— Seleccioná un curso y materia —</option>
                         <?php foreach ($materias as $m): ?>
                             <option value="<?php echo (int)$m['curso_materia_id']; ?>" <?php echo (int)$m['curso_materia_id'] === $cm_id ? 'selected' : ''; ?>>
                                 <?php echo (int)$m['anio'] . '° ' . (int)$m['division'] . 'ª (' . htmlspecialchars($m['especialidad'], ENT_QUOTES, 'UTF-8') . ') — ' . htmlspecialchars($m['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?>
@@ -106,6 +107,13 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv' && $cm_id > 0 && isset($
             </form>
         </div>
 
+        <?php if ($cm_id <= 0): ?>
+            <div class="card" style="text-align:center; padding:34px 20px;">
+                <p style="margin:0; color:var(--muted); font-size:0.95rem;">
+                    Seleccioná un <strong>Curso y Materia</strong> arriba para consultar el resumen de asistencias.
+                </p>
+            </div>
+        <?php else: ?>
         <div class="card">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
                 <div>
@@ -162,6 +170,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv' && $cm_id > 0 && isset($
                 </div>
             <?php endif; ?>
         </div>
+        <?php endif; ?>
     </div>
 </div>
 </body>

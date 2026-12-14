@@ -487,7 +487,7 @@ INSERT INTO `configuracion_institucional` (`clave`, `valor`) VALUES
 ('alerta_nivel_3_faltas', '28'),
 ('alerta_nivel_3_etiqueta', 'Límite máximo'),
 ('alerta_llegada_tarde_activa', '1'),
-('bloqueo_automatico_activo', '1'),
+('bloqueo_automatico_activo', '0'),
 ('minutos_tolerancia_tarde', '15'),
 ('porcentaje_asistencia_minimo', '75'),
 ('valor_falta_tarde', '0.25'),

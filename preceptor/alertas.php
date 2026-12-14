@@ -140,11 +140,95 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['notificar_alerta'])) 
     }
 }
 
-// Obtener alertas de alertas_asistencia para los cursos a cargo del preceptor
-$alertas = [];
+// Filtros y carga bajo demanda (evita consultar todo el historial de alertas al entrar)
+$busqueda = trim($_GET['buscar'] ?? '');
+$filtro_curso_id = (int)($_GET['curso_id'] ?? 0);
+if ($filtro_curso_id > 0 && !in_array($filtro_curso_id, $curso_ids, true)) {
+    $filtro_curso_id = 0;
+}
+$filtro_estado = trim($_GET['estado'] ?? '');
+if (!in_array($filtro_estado, ['', 'pendiente', 'notificada', 'todas'], true)) {
+    $filtro_estado = '';
+}
+$ver_todos = isset($_GET['ver_todos']) && $_GET['ver_todos'] === '1';
+$pagina = max(1, (int)($_GET['page'] ?? 1));
+$porPagina = 25;
+
+// Contadores rápidos livianos
+$totalAlertasCurso = 0;
+$totalPendientesCurso = 0;
 if (count($curso_ids) > 0) {
-    $placeholders = implode(',', array_fill(0, count($curso_ids), '?'));
-    $types = str_repeat('i', count($curso_ids));
+    $placeholdersCnt = implode(',', array_fill(0, count($curso_ids), '?'));
+    $typesCnt = str_repeat('i', count($curso_ids));
+    $stmtResAl = mysqli_prepare(
+        $conn,
+        "SELECT
+            COUNT(*) AS total,
+            SUM(CASE WHEN aa.notificado = 0 THEN 1 ELSE 0 END) AS pendientes
+         FROM alertas_asistencia aa
+         INNER JOIN alumnos al ON aa.alumno_id = al.id
+         INNER JOIN alumno_curso ac ON ac.alumno_id = al.id AND ac.es_actual = 1
+         WHERE ac.curso_id IN ($placeholdersCnt)"
+    );
+    if ($stmtResAl) {
+        mysqli_stmt_bind_param($stmtResAl, $typesCnt, ...$curso_ids);
+        mysqli_stmt_execute($stmtResAl);
+        $rResAl = mysqli_stmt_get_result($stmtResAl);
+        if ($rResAl && ($rowResAl = mysqli_fetch_assoc($rResAl))) {
+            $totalAlertasCurso = (int)($rowResAl['total'] ?? 0);
+            $totalPendientesCurso = (int)($rowResAl['pendientes'] ?? 0);
+        }
+        mysqli_stmt_close($stmtResAl);
+    }
+}
+
+$debeCargarAlertas = ($busqueda !== '' || $filtro_curso_id > 0 || $filtro_estado !== '' || $ver_todos || $_SERVER['REQUEST_METHOD'] === 'POST');
+
+$alertas = [];
+$totalCoincidencias = 0;
+$totalPaginas = 1;
+
+if ($debeCargarAlertas && count($curso_ids) > 0) {
+    $cursosConsulta = $filtro_curso_id > 0 ? [$filtro_curso_id] : $curso_ids;
+    $placeholders = implode(',', array_fill(0, count($cursosConsulta), '?'));
+    $types = str_repeat('i', count($cursosConsulta));
+    $params = $cursosConsulta;
+
+    $whereExtra = "";
+    if ($filtro_estado === 'pendiente') {
+        $whereExtra .= " AND aa.notificado = 0 ";
+    } elseif ($filtro_estado === 'notificada') {
+        $whereExtra .= " AND aa.notificado = 1 ";
+    }
+    if ($busqueda !== '') {
+        $whereExtra .= " AND (u.nombre LIKE ? OR u.apellido LIKE ? OR u.dni LIKE ? OR aa.nivel_alerta LIKE ?) ";
+        $like = '%' . $busqueda . '%';
+        array_push($params, $like, $like, $like, $like);
+        $types .= 'ssss';
+    }
+
+    $stmtCountAl = mysqli_prepare(
+        $conn,
+        "SELECT COUNT(*) AS total
+         FROM alertas_asistencia aa
+         INNER JOIN alumnos al ON aa.alumno_id = al.id
+         INNER JOIN usuarios u ON al.usuario_id = u.id
+         INNER JOIN alumno_curso ac ON ac.alumno_id = al.id AND ac.es_actual = 1
+         WHERE ac.curso_id IN ($placeholders)
+           $whereExtra"
+    );
+    if ($stmtCountAl) {
+        mysqli_stmt_bind_param($stmtCountAl, $types, ...$params);
+        mysqli_stmt_execute($stmtCountAl);
+        $totalCoincidencias = (int)(mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCountAl))['total'] ?? 0);
+        mysqli_stmt_close($stmtCountAl);
+    }
+
+    $totalPaginas = max(1, (int)ceil($totalCoincidencias / $porPagina));
+    if ($pagina > $totalPaginas) {
+        $pagina = $totalPaginas;
+    }
+    $offset = ($pagina - 1) * $porPagina;
 
     $sqlAlertas = "
         SELECT
@@ -174,15 +258,19 @@ if (count($curso_ids) > 0) {
         LEFT JOIN tutores t ON aa.notificado_tutor_id = t.id
         LEFT JOIN usuarios tu_u ON t.usuario_id = tu_u.id
         WHERE ac.curso_id IN ($placeholders)
+          $whereExtra
         ORDER BY
             aa.notificado ASC,
             aa.faltas_acumuladas DESC,
             aa.fecha_generacion DESC
+        LIMIT ? OFFSET ?
     ";
 
     $stmtAl = mysqli_prepare($conn, $sqlAlertas);
     if ($stmtAl) {
-        mysqli_stmt_bind_param($stmtAl, $types, ...$curso_ids);
+        $paramsPag = array_merge($params, [$porPagina, $offset]);
+        $typesPag = $types . 'ii';
+        mysqli_stmt_bind_param($stmtAl, $typesPag, ...$paramsPag);
         mysqli_stmt_execute($stmtAl);
         $resAl = mysqli_stmt_get_result($stmtAl);
         while ($row = mysqli_fetch_assoc($resAl)) {
@@ -199,7 +287,7 @@ if (count($curso_ids) > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Alertas de Telecomunicados</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261213d">
+    <link rel="stylesheet" href="../css/style.css?v=20261214h">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_alertas.css">
 </head>
@@ -210,7 +298,7 @@ if (count($curso_ids) > 0) {
         <div class="main">
             <div class="page-header">
                 <h1>Alertas de Telecomunicados</h1>
-                <p>Monitorea llegadas tarde y alertas automáticas por acumulación de faltas (<?php echo htmlspecialchars("{$n1Txt}, {$n2Txt} y {$n3Txt}", ENT_QUOTES, 'UTF-8'); ?>) en tus cursos</p>
+                <p>Monitorea llegadas tarde y alertas automáticas por acumulación de faltas (<?php echo htmlspecialchars("{$n1Txt}, {$n2Txt} y {$n3Txt}", ENT_QUOTES, 'UTF-8'); ?>) en tus cursos (<strong><?php echo $totalPendientesCurso; ?></strong> pendientes de <?php echo $totalAlertasCurso; ?> registradas).</p>
             </div>
 
             <?php if (!empty($mensaje_resultado)): ?>
@@ -219,8 +307,57 @@ if (count($curso_ids) > 0) {
                 </div>
             <?php endif; ?>
 
+            <div class="filter-box" style="margin-bottom:18px;">
+                <form method="GET">
+                    <div class="filter-grid">
+                        <div>
+                            <label for="buscarAlerta">Buscar alumno o nivel</label>
+                            <input type="text" id="buscarAlerta" name="buscar" placeholder="Apellido, nombre, DNI o nivel..." value="<?php echo htmlspecialchars($busqueda, ENT_QUOTES, 'UTF-8'); ?>">
+                        </div>
+                        <div>
+                            <label for="cursoAlerta">Curso</label>
+                            <select id="cursoAlerta" name="curso_id">
+                                <option value="0">Todos mis cursos</option>
+                                <?php foreach ($cursos as $cOpt): ?>
+                                    <option value="<?php echo (int)$cOpt['id']; ?>" <?php echo $filtro_curso_id === (int)$cOpt['id'] ? 'selected' : ''; ?>>
+                                        <?php echo (int)$cOpt['anio'] . '° ' . (int)$cOpt['division'] . 'ª - ' . htmlspecialchars($cOpt['especialidad'], ENT_QUOTES, 'UTF-8'); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="estadoAlerta">Estado</label>
+                            <select id="estadoAlerta" name="estado">
+                                <option value="">Seleccionar estado...</option>
+                                <option value="pendiente" <?php echo $filtro_estado === 'pendiente' ? 'selected' : ''; ?>>Pendientes de notificar</option>
+                                <option value="notificada" <?php echo $filtro_estado === 'notificada' ? 'selected' : ''; ?>>Notificadas</option>
+                                <option value="todas" <?php echo $filtro_estado === 'todas' ? 'selected' : ''; ?>>Todas</option>
+                            </select>
+                        </div>
+                        <div class="filter-buttons">
+                            <button type="submit" class="btn">Buscar / Filtrar</button>
+                            <a href="alertas.php?estado=pendiente" class="btn-secondary">Pendientes (<?php echo $totalPendientesCurso; ?>)</a>
+                            <?php if ($debeCargarAlertas): ?>
+                                <a href="alertas.php" class="btn-secondary">Limpiar</a>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <?php if (!$debeCargarAlertas): ?>
+                <div class="card" style="text-align:center; padding:34px 20px;">
+                    <p style="margin:0 0 14px; color:var(--muted); font-size:0.95rem;">
+                        Usá el buscador por <strong>alumno, DNI o curso</strong>, o elegí un filtro rápido para cargar solo las alertas que necesitás revisar.
+                    </p>
+                    <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
+                        <a href="alertas.php?estado=pendiente" class="btn">Ver alertas pendientes (<?php echo $totalPendientesCurso; ?>)</a>
+                        <a href="alertas.php?ver_todos=1" class="btn-secondary">Ver todas las alertas (<?php echo $totalAlertasCurso; ?>)</a>
+                    </div>
+                </div>
+            <?php else: ?>
             <div class="card alerts-panel-card">
-                <h2>Listado de Alertas Registradas</h2>
+                <h2>Listado de Alertas Registradas (<?php echo $totalCoincidencias; ?>)</h2>
 
                 <div class="table-container">
                     <table class="alertas-table">
@@ -270,7 +407,7 @@ if (count($curso_ids) > 0) {
                                                 </div>
                                             <?php else: ?>
                                                 <form method="POST" style="display:inline;">
-    <?php echo csrfField(); ?>
+                                                    <?php echo csrfField(); ?>
                                                     <input type="hidden" name="alerta_id" value="<?php echo (int)$row['id']; ?>">
                                                     <button type="submit" name="notificar_alerta" class="btn" style="padding:6px 12px; font-size:12px;">
                                                         Notificar a Tutor
@@ -282,13 +419,37 @@ if (count($curso_ids) > 0) {
                                 <?php endforeach; ?>
                             <?php else: ?>
                                 <tr>
-                                    <td colspan="6" class="empty-table">No se registran alertas de telecomunicados para tus cursos.</td>
+                                    <td colspan="6" class="empty-table">No se encontraron alertas de telecomunicados con los filtros aplicados.</td>
                                 </tr>
                             <?php endif; ?>
                         </tbody>
                     </table>
                 </div>
+
+                <?php if ($totalPaginas > 1):
+                    $baseAlQs = array_filter([
+                        'buscar' => $busqueda !== '' ? $busqueda : null,
+                        'curso_id' => $filtro_curso_id > 0 ? $filtro_curso_id : null,
+                        'estado' => $filtro_estado !== '' ? $filtro_estado : null,
+                        'ver_todos' => $ver_todos ? '1' : null,
+                    ], static fn($v) => $v !== null);
+                ?>
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:14px;">
+                        <span style="font-size:0.86rem; color:var(--muted);">
+                            Página <?php echo $pagina; ?> de <?php echo $totalPaginas; ?> (<?php echo $totalCoincidencias; ?> alertas)
+                        </span>
+                        <div style="display:flex; gap:8px;">
+                            <?php if ($pagina > 1): ?>
+                                <a class="btn-secondary" href="?<?php echo htmlspecialchars(http_build_query($baseAlQs + ['page' => $pagina - 1]), ENT_QUOTES, 'UTF-8'); ?>">← Anterior</a>
+                            <?php endif; ?>
+                            <?php if ($pagina < $totalPaginas): ?>
+                                <a class="btn-secondary" href="?<?php echo htmlspecialchars(http_build_query($baseAlQs + ['page' => $pagina + 1]), ENT_QUOTES, 'UTF-8'); ?>">Siguiente →</a>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
             </div>
+            <?php endif; ?>
         </div>
     </div>
 </body>

@@ -16,76 +16,88 @@ $rolActual = $_SESSION["rol"];
 $usuarioFiltro = (int)($_GET["usuario_id"] ?? 0);
 $tablaFiltro = trim($_GET["tabla"] ?? "");
 $accionFiltro = trim($_GET["accion"] ?? "");
+$verTodos = isset($_GET["ver_todos"]) && $_GET["ver_todos"] === "1";
 $pagina = max(1, (int)($_GET["page"] ?? 1));
 $porPagina = 25;
 
-$whereSql = " WHERE 1 = 1 ";
-$parametros = [];
-$tipos = "";
+$resTotAud = mysqli_query($conn, "SELECT COUNT(*) AS total FROM logs_auditoria");
+$totalEventosSistema = $resTotAud ? (int)(mysqli_fetch_assoc($resTotAud)['total'] ?? 0) : 0;
 
-if ($usuarioFiltro > 0) {
-    $whereSql .= " AND l.usuario_id = ? ";
-    $parametros[] = $usuarioFiltro;
-    $tipos .= "i";
-}
-if ($tablaFiltro !== "") {
-    $whereSql .= " AND l.tabla_afectada = ? ";
-    $parametros[] = $tablaFiltro;
-    $tipos .= "s";
-}
-if ($accionFiltro !== "") {
-    $whereSql .= " AND l.accion LIKE ? ";
-    $parametros[] = "%" . $accionFiltro . "%";
-    $tipos .= "s";
-}
+$debeCargarAuditoria = ($usuarioFiltro > 0 || $tablaFiltro !== "" || $accionFiltro !== "" || $verTodos || isset($_GET["page"]));
 
-$stmtCount = mysqli_prepare($conn, "SELECT COUNT(*) AS total FROM logs_auditoria l" . $whereSql);
-if ($stmtCount && count($parametros) > 0) {
-    mysqli_stmt_bind_param($stmtCount, $tipos, ...$parametros);
-}
-mysqli_stmt_execute($stmtCount);
-$totalRegistros = (int)(mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCount))['total'] ?? 0);
-mysqli_stmt_close($stmtCount);
+$totalRegistros = 0;
+$totalPaginas = 1;
+$resultado = null;
 
-$totalPaginas = max(1, (int)ceil($totalRegistros / $porPagina));
-if ($pagina > $totalPaginas) {
-    $pagina = $totalPaginas;
-}
-$offset = ($pagina - 1) * $porPagina;
+if ($debeCargarAuditoria) {
+    $whereSql = " WHERE 1 = 1 ";
+    $parametros = [];
+    $tipos = "";
 
-$sql = "
-    SELECT
-        l.id,
-        l.usuario_id,
-        l.accion,
-        l.tabla_afectada,
-        l.registro_id,
-        l.valor_anterior,
-        l.valor_nuevo,
-        l.detalles,
-        l.fecha_hora,
-        l.ip_address,
-        u.username,
-        u.nombre,
-        u.apellido,
-        r.nombre AS rol
-    FROM logs_auditoria l
-    LEFT JOIN usuarios u ON u.id = l.usuario_id
-    LEFT JOIN roles r ON r.id = u.rol_id
-    $whereSql
-    ORDER BY l.fecha_hora DESC
-    LIMIT ? OFFSET ?
-";
+    if ($usuarioFiltro > 0) {
+        $whereSql .= " AND l.usuario_id = ? ";
+        $parametros[] = $usuarioFiltro;
+        $tipos .= "i";
+    }
+    if ($tablaFiltro !== "") {
+        $whereSql .= " AND l.tabla_afectada = ? ";
+        $parametros[] = $tablaFiltro;
+        $tipos .= "s";
+    }
+    if ($accionFiltro !== "") {
+        $whereSql .= " AND l.accion LIKE ? ";
+        $parametros[] = "%" . $accionFiltro . "%";
+        $tipos .= "s";
+    }
 
-$stmt = mysqli_prepare($conn, $sql);
-if (!$stmt) {
-    die("Error al preparar la consulta de auditoría.");
+    $stmtCount = mysqli_prepare($conn, "SELECT COUNT(*) AS total FROM logs_auditoria l" . $whereSql);
+    if ($stmtCount && count($parametros) > 0) {
+        mysqli_stmt_bind_param($stmtCount, $tipos, ...$parametros);
+    }
+    mysqli_stmt_execute($stmtCount);
+    $totalRegistros = (int)(mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCount))['total'] ?? 0);
+    mysqli_stmt_close($stmtCount);
+
+    $totalPaginas = max(1, (int)ceil($totalRegistros / $porPagina));
+    if ($pagina > $totalPaginas) {
+        $pagina = $totalPaginas;
+    }
+    $offset = ($pagina - 1) * $porPagina;
+
+    $sql = "
+        SELECT
+            l.id,
+            l.usuario_id,
+            l.accion,
+            l.tabla_afectada,
+            l.registro_id,
+            l.valor_anterior,
+            l.valor_nuevo,
+            l.detalles,
+            l.fecha_hora,
+            l.ip_address,
+            u.username,
+            u.nombre,
+            u.apellido,
+            r.nombre AS rol
+        FROM logs_auditoria l
+        LEFT JOIN usuarios u ON u.id = l.usuario_id
+        LEFT JOIN roles r ON r.id = u.rol_id
+        $whereSql
+        ORDER BY l.fecha_hora DESC
+        LIMIT ? OFFSET ?
+    ";
+
+    $stmt = mysqli_prepare($conn, $sql);
+    if (!$stmt) {
+        die("Error al preparar la consulta de auditoría.");
+    }
+    $paramsPag = array_merge($parametros, [$porPagina, $offset]);
+    $tiposPag = $tipos . "ii";
+    mysqli_stmt_bind_param($stmt, $tiposPag, ...$paramsPag);
+    mysqli_stmt_execute($stmt);
+    $resultado = mysqli_stmt_get_result($stmt);
 }
-$paramsPag = array_merge($parametros, [$porPagina, $offset]);
-$tiposPag = $tipos . "ii";
-mysqli_stmt_bind_param($stmt, $tiposPag, ...$paramsPag);
-mysqli_stmt_execute($stmt);
-$resultado = mysqli_stmt_get_result($stmt);
 
 
 /*
@@ -317,11 +329,20 @@ $tablas = mysqli_query(
                         </button>
 
                         <a
-                            href="auditoria.php"
+                            href="auditoria.php?ver_todos=1"
                             class="btn-secondary"
                         >
-                            Limpiar
+                            Ver recientes
                         </a>
+
+                        <?php if ($debeCargarAuditoria): ?>
+                            <a
+                                href="auditoria.php"
+                                class="btn-secondary"
+                            >
+                                Limpiar
+                            </a>
+                        <?php endif; ?>
 
                     </div>
 
@@ -334,7 +355,14 @@ $tablas = mysqli_query(
 
         <br>
 
-
+        <?php if (!$debeCargarAuditoria): ?>
+            <div class="card" style="text-align:center; padding:34px 20px;">
+                <p style="margin:0 0 14px; color:var(--muted); font-size:0.95rem;">
+                    Filtrá por <strong>usuario, tabla o acción</strong> para consultar el historial de auditoría sin cargar todos los registros de una vez.
+                </p>
+                <a href="auditoria.php?ver_todos=1" class="btn">Ver eventos recientes (<?php echo $totalEventosSistema; ?> registrados)</a>
+            </div>
+        <?php else: ?>
         <!-- TABLA DE AUDITORÍA -->
 
         <div class="table-wrapper">
@@ -560,7 +588,13 @@ $tablas = mysqli_query(
                 <span>Página <?php echo $pagina; ?> de <?php echo $totalPaginas; ?> (<?php echo $totalRegistros; ?> eventos)</span>
                 <div class="ged-pagination-links">
                     <?php
-                    $mkAudUrl = fn($p) => '?' . http_build_query(['usuario_id' => $usuarioFiltro, 'tabla' => $tablaFiltro, 'accion' => $accionFiltro, 'page' => $p]);
+                    $mkAudUrl = fn($p) => '?' . http_build_query(array_filter([
+                        'usuario_id' => $usuarioFiltro,
+                        'tabla' => $tablaFiltro,
+                        'accion' => $accionFiltro,
+                        'ver_todos' => $verTodos ? '1' : null,
+                        'page' => $p,
+                    ], static fn($v) => $v !== null));
                     if ($pagina > 1): ?>
                         <a class="ged-page-btn" href="<?php echo htmlspecialchars($mkAudUrl($pagina - 1), ENT_QUOTES, 'UTF-8'); ?>">← Anterior</a>
                     <?php endif;
@@ -572,6 +606,7 @@ $tablas = mysqli_query(
                     <?php endif; ?>
                 </div>
             </div>
+        <?php endif; ?>
         <?php endif; ?>
 
 

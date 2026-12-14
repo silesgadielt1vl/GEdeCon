@@ -47,7 +47,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["guardar_config"])) {
     $et3 = trim($_POST["alerta_nivel_3_etiqueta"] ?? "");
 
     $alertaTardeAct = isset($_POST["alerta_llegada_tarde_activa"]) ? 1 : 0;
-    $bloqueoAutoAct = isset($_POST["bloqueo_automatico_activo"]) ? 1 : 0;
+    $bloqueoAutoAct = 0;
 
     $minTol = (int)($_POST["minutos_tolerancia_tarde"] ?? 15);
     $pctMin = (int)($_POST["porcentaje_asistencia_minimo"] ?? 75);
@@ -370,10 +370,9 @@ $sidebar = ($rolActual === "Administrador")
                             <input type="checkbox" name="alerta_llegada_tarde_activa" value="1" <?php echo (int)$cfg['alerta_llegada_tarde_activa'] === 1 ? 'checked' : ''; ?>>
                             <span><strong>Generar alerta automática por Llegada Tarde:</strong> crea un aviso diario en Preceptoría cada vez que un alumno llega tarde.</span>
                         </label>
-                        <label class="switch-item">
-                            <input type="checkbox" name="bloqueo_automatico_activo" value="1" <?php echo (int)$cfg['bloqueo_automatico_activo'] === 1 ? 'checked' : ''; ?>>
-                            <span><strong>Bloqueo automático al alcanzar el Nivel 3:</strong> suspende preventivamente la cuenta del alumno cuando supera el límite máximo (y la desbloquea si luego justifica faltas con certificado).</span>
-                        </label>
+                        <div class="switch-item" style="cursor:default; padding:10px 12px; border-radius:8px; background:var(--surface, rgba(15,23,42,0.12)); border:1px solid var(--border);">
+                            <span><strong>Al superar el Nivel 3 (sin bloqueo de cuenta):</strong> el alumno <strong>no</strong> se deshabilita; el sistema envía automáticamente un aviso al alumno y a sus padres/tutores informando que se llevó todas las materias con menos del <strong><?php echo (int)$cfg['porcentaje_asistencia_minimo']; ?>%</strong> de asistencia.</span>
+                        </div>
                     </div>
                 </div>
 
@@ -413,7 +412,7 @@ $sidebar = ($rolActual === "Administrador")
 
                     <label class="switch-item" style="margin-top:6px;">
                         <input type="checkbox" name="recalcular_ahora" value="1" checked>
-                        <span><strong>Aplicar los nuevos umbrales a los alumnos activos del ciclo actual</strong> (genera alertas faltantes y actualiza bloqueos según el nuevo límite).</span>
+                        <span><strong>Aplicar los nuevos umbrales a los alumnos activos del ciclo actual</strong> (genera alertas faltantes y envía los avisos según el nuevo límite).</span>
                     </label>
                 </div>
 
@@ -464,7 +463,7 @@ $sidebar = ($rolActual === "Administrador")
                 '• <strong>' + esc(n1) + ' faltas</strong> → ' + esc(e1) +
                 ' &nbsp;|&nbsp; <strong>' + esc(n2) + ' faltas</strong> → ' + esc(e2) +
                 ' &nbsp;|&nbsp; <strong>' + esc(n3) + ' faltas</strong> → ' + esc(e3) + '<br>' +
-                '• Llegada Tarde hasta <strong>' + esc(tol) + ' min</strong> · Asistencia mínima por materia: <strong>' + esc(pct) + '%</strong>.';
+                '• Llegada Tarde hasta <strong>' + esc(tol) + ' min</strong> · Asistencia mínima por materia: <strong>' + esc(pct) + '%</strong> (al superar Nivel 3 se avisa al alumno y a sus padres sin deshabilitar la cuenta).';
         }
     }
 

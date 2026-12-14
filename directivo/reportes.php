@@ -23,16 +23,48 @@ if (!in_array($tipo, $tiposPermitidosDir, true)) {
 $curso_id = (int)($_GET["curso_id"] ?? 0);
 $alumno_id = (int)($_GET["alumno_id"] ?? 0);
 
-$defaultDesde = date('Y-01-01');
-$defaultHasta = date('Y-m-d');
-$fecha_desde = normalizarFechaHastaHoy($_GET['fecha_desde'] ?? null, $defaultDesde);
-$fecha_hasta = normalizarFechaHastaHoy($_GET['fecha_hasta'] ?? null, $defaultHasta);
-if ($fecha_desde > $fecha_hasta) {
-    [$fecha_desde, $fecha_hasta] = [$fecha_hasta, $fecha_desde];
-}
+$minFechaReporte = date('Y-01-01');
+$maxFechaReporte = date('Y-m-d');
+$defaultDesde = $minFechaReporte;
+$defaultHasta = $maxFechaReporte;
+
+$fechaDesdeRaw = trim((string)($_GET['fecha_desde'] ?? ''));
+$fechaHastaRaw = trim((string)($_GET['fecha_hasta'] ?? ''));
+$fecha_desde = $fechaDesdeRaw !== '' ? $fechaDesdeRaw : $defaultDesde;
+$fecha_hasta = $fechaHastaRaw !== '' ? $fechaHastaRaw : $defaultHasta;
 
 $mensaje = "";
 $tipo_mensaje = "";
+$fechasValidas = true;
+
+$consultarReporte = isset($_GET["generar"])
+    || (isset($_GET["export"]) && $_GET["export"] === "csv")
+    || ($tipo === "alumno_individual" && $alumno_id > 0);
+
+if ($consultarReporte && ($fechaDesdeRaw !== '' || $fechaHastaRaw !== '')) {
+    if (!esFechaValida($fecha_desde) || !esFechaValida($fecha_hasta)) {
+        $fechasValidas = false;
+        $mensaje = "Ingresá fechas válidas en formato AAAA-MM-DD.";
+        $tipo_mensaje = "error";
+    } elseif ($fecha_desde < $minFechaReporte || $fecha_hasta < $minFechaReporte) {
+        $fechasValidas = false;
+        $mensaje = "No se pueden generar reportes de años pasados. Solo se permiten fechas del ciclo lectivo actual (desde el 01/01/" . date('Y') . " hasta hoy).";
+        $tipo_mensaje = "error";
+    } elseif ($fecha_desde > $maxFechaReporte || $fecha_hasta > $maxFechaReporte) {
+        $fechasValidas = false;
+        $mensaje = "No se pueden generar reportes con fechas futuras.";
+        $tipo_mensaje = "error";
+    } elseif ($fecha_desde > $fecha_hasta) {
+        $fechasValidas = false;
+        $mensaje = "Rango de fechas inválido: la fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.";
+        $tipo_mensaje = "error";
+    }
+}
+if (!$fechasValidas) {
+    $fecha_desde = esFechaValida($fecha_desde) ? $fecha_desde : $defaultDesde;
+    $fecha_hasta = esFechaValida($fecha_hasta) ? $fecha_hasta : $defaultHasta;
+}
+
 $listaAlumnosReporte = obtenerListaAlumnosParaReporte($conn);
 $reporteIndividual = null;
 
@@ -61,12 +93,12 @@ $resultado = null;
 
 
 /*
- * REPORTE DE ALUMNOS
+ * REPORTE DE ALUMNOS (solo bajo demanda al pulsar Generar Reporte / Exportar)
  *
  * Utilizamos la vista:
  * vw_resumen_asistencia_alumno
  */
-if ($tipo === "alumnos") {
+if ($consultarReporte && $fechasValidas && $tipo === "alumnos") {
 
     $sql = "
         SELECT
@@ -128,7 +160,7 @@ if ($tipo === "alumnos") {
 /*
  * REPORTE DE INASISTENCIAS
  */
-elseif ($tipo === "inasistencias") {
+elseif ($consultarReporte && $fechasValidas && $tipo === "inasistencias") {
 
     $sql = "
         SELECT
@@ -185,7 +217,7 @@ elseif ($tipo === "inasistencias") {
 /*
  * REPORTE DE LLEGADAS TARDE
  */
-elseif ($tipo === "tardanzas") {
+elseif ($consultarReporte && $fechasValidas && $tipo === "tardanzas") {
 
     $sql = "
         SELECT
@@ -235,7 +267,7 @@ elseif ($tipo === "tardanzas") {
 
         $resultado = mysqli_query($conn, $sql);
     }
-} elseif ($tipo === "alumno_individual") {
+} elseif ($consultarReporte && $fechasValidas && $tipo === "alumno_individual") {
     if ($alumno_id > 0) {
         $reporteIndividual = obtenerReporteIndividualAlumno($conn, $alumno_id, $fecha_desde, $fecha_hasta, null);
         if (!$reporteIndividual) {
@@ -261,7 +293,7 @@ if ($_SERVER["REQUEST_METHOD"] === "GET" && isset($_GET["generar"]) && $tipo_men
         $tipoBD = "Inasistencias";
     } elseif ($tipo === "tardanzas") {
         $tipoBD = "Llegadas Tarde";
-    } elseif ($tipo === "alumno_individual") {
+    } elseif ($consultarReporte && $fechasValidas && $tipo === "alumno_individual") {
         $tipoBD = "Reporte Individual";
     }
 
@@ -563,12 +595,12 @@ if ($rolActual === "Administrador") {
 
                     <div class="form-grid" style="margin-bottom:0;">
                         <div class="form-group" style="margin-bottom:0;">
-                            <label for="fechaDesdeDir">Desde</label>
-                            <input type="date" id="fechaDesdeDir" name="fecha_desde" value="<?php echo htmlspecialchars($fecha_desde, ENT_QUOTES, 'UTF-8'); ?>" min="<?php echo htmlspecialchars(fechaMinEscolar(), ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars(fechaHoy(), ENT_QUOTES, 'UTF-8'); ?>">
+                            <label for="fechaDesdeDir">Desde (año <?php echo date('Y'); ?>)</label>
+                            <input type="date" id="fechaDesdeDir" name="fecha_desde" value="<?php echo htmlspecialchars($fecha_desde, ENT_QUOTES, 'UTF-8'); ?>" min="<?php echo htmlspecialchars($minFechaReporte, ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars($maxFechaReporte, ENT_QUOTES, 'UTF-8'); ?>">
                         </div>
                         <div class="form-group" style="margin-bottom:0;">
-                            <label for="fechaHastaDir">Hasta</label>
-                            <input type="date" id="fechaHastaDir" name="fecha_hasta" value="<?php echo htmlspecialchars($fecha_hasta, ENT_QUOTES, 'UTF-8'); ?>" min="<?php echo htmlspecialchars(fechaMinEscolar(), ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars(fechaHoy(), ENT_QUOTES, 'UTF-8'); ?>">
+                            <label for="fechaHastaDir">Hasta (máx. hoy)</label>
+                            <input type="date" id="fechaHastaDir" name="fecha_hasta" value="<?php echo htmlspecialchars($fecha_hasta, ENT_QUOTES, 'UTF-8'); ?>" min="<?php echo htmlspecialchars($minFechaReporte, ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars($maxFechaReporte, ENT_QUOTES, 'UTF-8'); ?>">
                         </div>
                     </div>
                 </div>
@@ -576,17 +608,19 @@ if ($rolActual === "Administrador") {
 
                 <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:6px;">
                     <button type="submit" name="generar" value="1" class="btn">Generar Reporte</button>
-                    <?php
-                    $csvQueryDir = http_build_query(array_filter([
-                        'tipo' => $tipo,
-                        'curso_id' => $curso_id,
-                        'alumno_id' => $tipo === 'alumno_individual' ? $alumno_id : null,
-                        'fecha_desde' => $tipo === 'alumno_individual' ? $fecha_desde : null,
-                        'fecha_hasta' => $tipo === 'alumno_individual' ? $fecha_hasta : null,
-                        'export' => 'csv',
-                    ], static fn($v) => $v !== null));
-                    ?>
-                    <a href="?<?php echo htmlspecialchars($csvQueryDir, ENT_QUOTES, 'UTF-8'); ?>" class="btn-secondary">Exportar CSV</a>
+                    <?php if ($consultarReporte && $fechasValidas && ($reporteIndividual || $resultado)): ?>
+                        <?php
+                        $csvQueryDir = http_build_query(array_filter([
+                            'tipo' => $tipo,
+                            'curso_id' => $curso_id,
+                            'alumno_id' => $tipo === 'alumno_individual' ? $alumno_id : null,
+                            'fecha_desde' => $tipo === 'alumno_individual' ? $fecha_desde : null,
+                            'fecha_hasta' => $tipo === 'alumno_individual' ? $fecha_hasta : null,
+                            'export' => 'csv',
+                        ], static fn($v) => $v !== null));
+                        ?>
+                        <a href="?<?php echo htmlspecialchars($csvQueryDir, ENT_QUOTES, 'UTF-8'); ?>" class="btn-secondary">Exportar CSV</a>
+                    <?php endif; ?>
                 </div>
 
             </form>
@@ -594,7 +628,13 @@ if ($rolActual === "Administrador") {
         </div>
 
 
-        <?php if ($tipo === "alumno_individual" && $reporteIndividual):
+        <?php if (!$consultarReporte): ?>
+            <div class="card" style="text-align:center; padding:32px 20px;">
+                <p style="margin:0; color:var(--muted); font-size:0.95rem;">
+                    Elegí el tipo de reporte, el curso o alumno y hacé clic en <strong>«Generar Reporte»</strong> para cargar los resultados.
+                </p>
+            </div>
+        <?php elseif ($tipo === "alumno_individual" && $reporteIndividual):
             $csvIndUrl = '?' . http_build_query([
                 'tipo' => 'alumno_individual',
                 'alumno_id' => $alumno_id,
@@ -971,10 +1011,48 @@ if ($rolActual === "Administrador") {
             renderListaDir(true);
         });
     }
+    var inpDesdeDir = document.getElementById('fechaDesdeDir');
+    var inpHastaDir = document.getElementById('fechaHastaDir');
+    var minAnioDir = '<?php echo $minFechaReporte; ?>';
+    var maxHoyDir = '<?php echo $maxFechaReporte; ?>';
+
+    function syncRangoFechasDir() {
+        if (!inpDesdeDir || !inpHastaDir) return;
+        inpDesdeDir.setCustomValidity('');
+        inpHastaDir.setCustomValidity('');
+        inpHastaDir.min = (inpDesdeDir.value && inpDesdeDir.value >= minAnioDir) ? inpDesdeDir.value : minAnioDir;
+        inpDesdeDir.max = (inpHastaDir.value && inpHastaDir.value <= maxHoyDir) ? inpHastaDir.value : maxHoyDir;
+    }
+    if (inpDesdeDir) inpDesdeDir.addEventListener('change', syncRangoFechasDir);
+    if (inpHastaDir) inpHastaDir.addEventListener('change', syncRangoFechasDir);
+    syncRangoFechasDir();
+
     if (formDir) {
         formDir.addEventListener('submit', function (ev) {
             var esInd = selTipo && selTipo.value === 'alumno_individual';
             if (!esInd) return;
+            if (inpDesdeDir && inpHastaDir) {
+                var d1 = inpDesdeDir.value || '';
+                var d2 = inpHastaDir.value || '';
+                if (d1 < minAnioDir || d2 < minAnioDir) {
+                    ev.preventDefault();
+                    inpDesdeDir.setCustomValidity('Solo se permiten fechas del año actual (no años pasados).');
+                    inpDesdeDir.reportValidity();
+                    return;
+                }
+                if (d1 > maxHoyDir || d2 > maxHoyDir) {
+                    ev.preventDefault();
+                    inpHastaDir.setCustomValidity('No se permiten fechas futuras.');
+                    inpHastaDir.reportValidity();
+                    return;
+                }
+                if (d1 > d2) {
+                    ev.preventDefault();
+                    inpHastaDir.setCustomValidity('La fecha Hasta no puede ser anterior a la fecha Desde.');
+                    inpHastaDir.reportValidity();
+                    return;
+                }
+            }
             var selId = hidAlumno ? parseInt(hidAlumno.value, 10) || 0 : 0;
             if (selId <= 0 && inpBuscar) {
                 var q = inpBuscar.value.trim().toLowerCase();

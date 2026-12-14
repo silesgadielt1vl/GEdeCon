@@ -35,118 +35,102 @@ $fecha = normalizarFecha($_GET['fecha'] ?? null, date('Y-m-d'));
 $placeholders = implode(',', array_fill(0, count($curso_ids_autorizados), '?'));
 $typesCursos = str_repeat('i', count($curso_ids_autorizados));
 
-// Si no vino curso_materia_id, resolver por materia_id legacy o tomar la primera materia disponible
-if ($curso_materia_id <= 0) {
-    if ($materia_id_legacy > 0) {
-        $stmtRes = mysqli_prepare(
-            $conn,
-            "SELECT id FROM curso_materia WHERE materia_id = ? AND curso_id IN ($placeholders) AND activo = 1 LIMIT 1"
-        );
-        if ($stmtRes) {
-            $params = array_merge([$materia_id_legacy], $curso_ids_autorizados);
-            mysqli_stmt_bind_param($stmtRes, 'i' . $typesCursos, ...$params);
-            mysqli_stmt_execute($stmtRes);
-            $r = mysqli_stmt_get_result($stmtRes);
-            if ($row = mysqli_fetch_assoc($r)) {
-                $curso_materia_id = (int) $row['id'];
-            }
-            mysqli_stmt_close($stmtRes);
-        }
-    }
-    if ($curso_materia_id <= 0) {
-        $stmtFirst = mysqli_prepare(
-            $conn,
-            "SELECT id FROM curso_materia WHERE curso_id IN ($placeholders) AND activo = 1 ORDER BY id ASC LIMIT 1"
-        );
-        if ($stmtFirst) {
-            mysqli_stmt_bind_param($stmtFirst, $typesCursos, ...$curso_ids_autorizados);
-            mysqli_stmt_execute($stmtFirst);
-            $r = mysqli_stmt_get_result($stmtFirst);
-            if ($row = mysqli_fetch_assoc($r)) {
-                $curso_materia_id = (int) $row['id'];
-            }
-            mysqli_stmt_close($stmtFirst);
-        }
-    }
-}
-
-if ($curso_materia_id <= 0) {
-    header("Location: cursos.php");
-    exit;
-}
-
-// Obtener información de la materia y validar que pertenezca a un curso autorizado del preceptor
-$stmtInfo = mysqli_prepare(
+// Cargar listado liviano de materias disponibles en los cursos del preceptor (sin cargar alumnos todavía)
+$materias_disponibles = [];
+$stmtAllM = mysqli_prepare(
     $conn,
-    "SELECT
-        cm.id AS curso_materia_id,
-        cm.curso_id,
-        cm.aula,
-        m.id AS materia_id,
-        m.nombre AS materia_nombre,
-        c.anio,
-        c.division,
-        c.especialidad,
-        c.turno
+    "SELECT cm.id AS curso_materia_id, cm.curso_id, m.nombre AS materia_nombre,
+            c.anio, c.division, c.especialidad
      FROM curso_materia cm
      INNER JOIN materias m ON m.id = cm.materia_id
      INNER JOIN cursos c ON c.id = cm.curso_id
-     WHERE cm.id = ?
-       AND cm.curso_id IN ($placeholders)
-       AND cm.activo = 1
-     LIMIT 1"
-);
-$materia_info = null;
-if ($stmtInfo) {
-    $paramsInfo = array_merge([$curso_materia_id], $curso_ids_autorizados);
-    mysqli_stmt_bind_param($stmtInfo, 'i' . $typesCursos, ...$paramsInfo);
-    mysqli_stmt_execute($stmtInfo);
-    $resInfo = mysqli_stmt_get_result($stmtInfo);
-    $materia_info = mysqli_fetch_assoc($resInfo);
-    mysqli_stmt_close($stmtInfo);
-}
-
-if (!$materia_info) {
-    header("Location: cursos.php");
-    exit;
-}
-
-$curso_id = (int) $materia_info['curso_id'];
-$reemplazo_id = obtenerReemplazoActivoParaCurso($conn, $preceptor_id, $curso_id);
-
-// Determinar bloque horario de esta materia para la fecha seleccionada (hora_inicio para guardar en BD)
-$horarios_materia = obtenerHorariosCursoMateria($conn, $curso_materia_id, $materia_info['aula'] ?? 'Aula 101');
-$dia_semana = (int) date('N', strtotime($fecha));
-$bloque_actual = $horarios_materia[0];
-foreach ($horarios_materia as $h) {
-    if ($h['dia'] === $dia_semana) {
-        $bloque_actual = $h;
-        break;
-    }
-}
-$hora_catedra_inicio = (int) $bloque_actual['hora_inicio'];
-$rango_horario_texto = obtenerRangoBloque($bloque_actual['hora_inicio'], $bloque_actual['hora_fin']);
-
-// Materias del mismo curso para cambiar fácilmente al cambiar de asignatura (en vez de cambiar por hora)
-$materias_del_curso = [];
-$stmtMC = mysqli_prepare(
-    $conn,
-    "SELECT cm.id AS curso_materia_id, m.nombre AS materia_nombre
-     FROM curso_materia cm
-     INNER JOIN materias m ON m.id = cm.materia_id
-     WHERE cm.curso_id = ?
+     WHERE cm.curso_id IN ($placeholders)
        AND cm.activo = 1
        AND m.activo = 1
-     ORDER BY m.nombre ASC"
+     ORDER BY c.anio ASC, c.division ASC, m.nombre ASC"
 );
-if ($stmtMC) {
-    mysqli_stmt_bind_param($stmtMC, "i", $curso_id);
-    mysqli_stmt_execute($stmtMC);
-    $resMC = mysqli_stmt_get_result($stmtMC);
-    while ($rmc = mysqli_fetch_assoc($resMC)) {
-        $materias_del_curso[] = $rmc;
+if ($stmtAllM) {
+    mysqli_stmt_bind_param($stmtAllM, $typesCursos, ...$curso_ids_autorizados);
+    mysqli_stmt_execute($stmtAllM);
+    $rAllM = mysqli_stmt_get_result($stmtAllM);
+    while ($rAllM && ($rowM = mysqli_fetch_assoc($rAllM))) {
+        $materias_disponibles[] = $rowM;
     }
-    mysqli_stmt_close($stmtMC);
+    mysqli_stmt_close($stmtAllM);
+}
+
+// Resolver legacy solo si se pasó explícitamente materia_id; si no se eligió ninguna materia, NO cargar alumnos de una
+if ($curso_materia_id <= 0 && $materia_id_legacy > 0) {
+    $stmtRes = mysqli_prepare(
+        $conn,
+        "SELECT id FROM curso_materia WHERE materia_id = ? AND curso_id IN ($placeholders) AND activo = 1 LIMIT 1"
+    );
+    if ($stmtRes) {
+        $params = array_merge([$materia_id_legacy], $curso_ids_autorizados);
+        mysqli_stmt_bind_param($stmtRes, 'i' . $typesCursos, ...$params);
+        mysqli_stmt_execute($stmtRes);
+        $r = mysqli_stmt_get_result($stmtRes);
+        if ($row = mysqli_fetch_assoc($r)) {
+            $curso_materia_id = (int) $row['id'];
+        }
+        mysqli_stmt_close($stmtRes);
+    }
+}
+
+$materia_info = null;
+if ($curso_materia_id > 0) {
+    // Obtener información de la materia y validar que pertenezca a un curso autorizado del preceptor
+    $stmtInfo = mysqli_prepare(
+        $conn,
+        "SELECT
+            cm.id AS curso_materia_id,
+            cm.curso_id,
+            cm.aula,
+            m.id AS materia_id,
+            m.nombre AS materia_nombre,
+            c.anio,
+            c.division,
+            c.especialidad,
+            c.turno
+         FROM curso_materia cm
+         INNER JOIN materias m ON m.id = cm.materia_id
+         INNER JOIN cursos c ON c.id = cm.curso_id
+         WHERE cm.id = ?
+           AND cm.curso_id IN ($placeholders)
+           AND cm.activo = 1
+         LIMIT 1"
+    );
+    if ($stmtInfo) {
+        $paramsInfo = array_merge([$curso_materia_id], $curso_ids_autorizados);
+        mysqli_stmt_bind_param($stmtInfo, 'i' . $typesCursos, ...$paramsInfo);
+        mysqli_stmt_execute($stmtInfo);
+        $resInfo = mysqli_stmt_get_result($stmtInfo);
+        $materia_info = mysqli_fetch_assoc($resInfo);
+        mysqli_stmt_close($stmtInfo);
+    }
+    if (!$materia_info) {
+        $curso_materia_id = 0;
+    }
+}
+
+$curso_id = $materia_info ? (int) $materia_info['curso_id'] : 0;
+$reemplazo_id = $curso_id > 0 ? obtenerReemplazoActivoParaCurso($conn, $preceptor_id, $curso_id) : null;
+
+$hora_catedra_inicio = 1;
+$rango_horario_texto = '';
+if ($materia_info) {
+    // Determinar bloque horario de esta materia para la fecha seleccionada (hora_inicio para guardar en BD)
+    $horarios_materia = obtenerHorariosCursoMateria($conn, $curso_materia_id, $materia_info['aula'] ?? 'Aula 101');
+    $dia_semana = (int) date('N', strtotime($fecha));
+    $bloque_actual = $horarios_materia[0];
+    foreach ($horarios_materia as $h) {
+        if ($h['dia'] === $dia_semana) {
+            $bloque_actual = $h;
+            break;
+        }
+    }
+    $hora_catedra_inicio = (int) $bloque_actual['hora_inicio'];
+    $rango_horario_texto = obtenerRangoBloque($bloque_actual['hora_inicio'], $bloque_actual['hora_fin']);
 }
 
 // Regla institucional: solo se puede editar el mes en curso y nunca fechas futuras
@@ -158,7 +142,7 @@ $mensaje_resultado = "";
 $tipo_resultado = "";
 $alertas_generadas_total = [];
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_asistencia'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_asistencia']) && $materia_info) {
     if (!verificarCsrf()) {
         $mensaje_resultado = "Token de seguridad inválido. Volvé a intentarlo.";
         $tipo_resultado = "error";
@@ -298,49 +282,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_asistencia'])
     }
 }
 
-// Listado de alumnos activos del curso actual (via alumno_curso)
+// Listado de alumnos activos y asistencias cargadas: SOLO cuando se eligió una materia
 $alumnos = [];
-$stmtAl = mysqli_prepare(
-    $conn,
-    "SELECT al.id AS alumno_id, al.legajo, u.nombre, u.apellido
-     FROM alumno_curso ac
-     INNER JOIN alumnos al ON al.id = ac.alumno_id
-     INNER JOIN usuarios u ON u.id = al.usuario_id
-     WHERE ac.curso_id = ?
-       AND ac.es_actual = 1
-       AND al.estado = 'Activo'
-       AND u.activo = 1
-     ORDER BY u.apellido ASC, u.nombre ASC"
-);
-if ($stmtAl) {
-    mysqli_stmt_bind_param($stmtAl, "i", $curso_id);
-    mysqli_stmt_execute($stmtAl);
-    $resAl = mysqli_stmt_get_result($stmtAl);
-    while ($row = mysqli_fetch_assoc($resAl)) {
-        $alumnos[] = $row;
-    }
-    mysqli_stmt_close($stmtAl);
-}
-
-// Asistencias cargadas previamente para esta materia y fecha
 $asistencias_cargadas = [];
 $minutos_cargados = [];
-$stmtCar = mysqli_prepare(
-    $conn,
-    "SELECT alumno_id, estado, minutos_tarde
-     FROM asistencias
-     WHERE curso_materia_id = ?
-       AND fecha = ?"
-);
-if ($stmtCar) {
-    mysqli_stmt_bind_param($stmtCar, "is", $curso_materia_id, $fecha);
-    mysqli_stmt_execute($stmtCar);
-    $resCar = mysqli_stmt_get_result($stmtCar);
-    while ($row = mysqli_fetch_assoc($resCar)) {
-        $asistencias_cargadas[(int) $row['alumno_id']] = $row['estado'];
-        $minutos_cargados[(int) $row['alumno_id']] = $row['minutos_tarde'];
+
+if ($materia_info && $curso_id > 0) {
+    $stmtAl = mysqli_prepare(
+        $conn,
+        "SELECT al.id AS alumno_id, al.legajo, u.nombre, u.apellido
+         FROM alumno_curso ac
+         INNER JOIN alumnos al ON al.id = ac.alumno_id
+         INNER JOIN usuarios u ON u.id = al.usuario_id
+         WHERE ac.curso_id = ?
+           AND ac.es_actual = 1
+           AND al.estado = 'Activo'
+           AND u.activo = 1
+         ORDER BY u.apellido ASC, u.nombre ASC"
+    );
+    if ($stmtAl) {
+        mysqli_stmt_bind_param($stmtAl, "i", $curso_id);
+        mysqli_stmt_execute($stmtAl);
+        $resAl = mysqli_stmt_get_result($stmtAl);
+        while ($row = mysqli_fetch_assoc($resAl)) {
+            $alumnos[] = $row;
+        }
+        mysqli_stmt_close($stmtAl);
     }
-    mysqli_stmt_close($stmtCar);
+
+    $stmtCar = mysqli_prepare(
+        $conn,
+        "SELECT alumno_id, estado, minutos_tarde
+         FROM asistencias
+         WHERE curso_materia_id = ?
+           AND fecha = ?"
+    );
+    if ($stmtCar) {
+        mysqli_stmt_bind_param($stmtCar, "is", $curso_materia_id, $fecha);
+        mysqli_stmt_execute($stmtCar);
+        $resCar = mysqli_stmt_get_result($stmtCar);
+        while ($row = mysqli_fetch_assoc($resCar)) {
+            $asistencias_cargadas[(int) $row['alumno_id']] = $row['estado'];
+            $minutos_cargados[(int) $row['alumno_id']] = $row['minutos_tarde'];
+        }
+        mysqli_stmt_close($stmtCar);
+    }
 }
 ?>
 <!DOCTYPE html>
@@ -387,6 +373,7 @@ if ($stmtCar) {
         <?php include("../includes/sidebar_preceptor.php"); ?>
 
         <div class="main">
+            <?php if ($materia_info): ?>
             <div class="materia-header-card">
                 <div class="materia-info-primary">
                     <h1><?php echo htmlspecialchars($materia_info['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?></h1>
@@ -403,6 +390,12 @@ if ($stmtCar) {
                     <span class="materia-time">Bloque de materia: <?php echo htmlspecialchars($rango_horario_texto, ENT_QUOTES, 'UTF-8'); ?></span>
                 </div>
             </div>
+            <?php else: ?>
+            <div class="page-header">
+                <h1>Tomar Asistencia por Materia</h1>
+                <p>Elegí un curso y materia para cargar la nómina de alumnos y registrar la asistencia.</p>
+            </div>
+            <?php endif; ?>
 
             <div class="regla-banner">
                 <strong>Regla de asistencia por materia (<?php echo $tolMin; ?> minutos):</strong>
@@ -439,25 +432,36 @@ if ($stmtCar) {
             <div class="card panel-controles">
                 <div class="controles-asistencia">
                     <div class="control-select">
-                        <label for="select-materia">Cambiar Materia del Curso:</label>
+                        <label for="select-materia">Curso y Materia:</label>
                         <select id="select-materia" onchange="cambiarParametros()">
-                            <?php foreach ($materias_del_curso as $mc): ?>
+                            <option value="0">— Seleccioná un curso y materia —</option>
+                            <?php foreach ($materias_disponibles as $mc): ?>
                                     <option value="<?php echo (int) $mc['curso_materia_id']; ?>" <?php echo (int) $mc['curso_materia_id'] === $curso_materia_id ? 'selected' : ''; ?>>
-                                        <?php echo htmlspecialchars($mc['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?>
+                                        <?php echo (int) $mc['anio'] . '° ' . (int) $mc['division'] . 'ª (' . htmlspecialchars($mc['especialidad'], ENT_QUOTES, 'UTF-8') . ') — ' . htmlspecialchars($mc['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?>
                                     </option>
                             <?php endforeach; ?>
                         </select>
                     </div>
                     <div class="control-date">
-                        <label for="input-fecha">Cambiar Fecha:</label>
+                        <label for="input-fecha">Fecha:</label>
                         <input type="date" id="input-fecha" value="<?php echo htmlspecialchars($fecha, ENT_QUOTES, 'UTF-8'); ?>" min="<?php echo htmlspecialchars(fechaMinEscolar(), ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars(fechaHoy(), ENT_QUOTES, 'UTF-8'); ?>" onchange="cambiarParametros()">
                     </div>
+                    <?php if ($materia_info): ?>
                     <div class="control-search">
                         <label for="alumno-search">Buscar Alumno:</label>
                         <input type="text" id="alumno-search" placeholder="Buscar por apellido o nombre..." autocomplete="off">
                     </div>
+                    <?php endif; ?>
                 </div>
             </div>
+
+            <?php if (!$materia_info): ?>
+                <div class="card" style="text-align:center; padding:34px 20px;">
+                    <p style="margin:0; color:var(--muted); font-size:0.95rem;">
+                        Seleccioná un <strong>Curso y Materia</strong> arriba (o elegí uno desde <a href="cursos.php">Cursos</a>) para cargar la lista de alumnos.
+                    </p>
+                </div>
+            <?php else: ?>
 
             <!-- Resumen en tiempo real -->
             <div class="resumen-grid">
@@ -557,9 +561,11 @@ if ($stmtCar) {
                         </div>
                 <?php endif; ?>
             </form>
+            <?php endif; ?>
         </div>
     </div>
 
+    <?php if ($materia_info): ?>
     <div class="modal-overlay" id="confirmModal">
         <div class="modal-card">
             <h3>¿Confirmar registro de asistencia?</h3>
@@ -578,11 +584,16 @@ if ($stmtCar) {
             </div>
         </div>
     </div>
+    <?php endif; ?>
 
     <script>
     function cambiarParametros() {
         const selectMateria = document.getElementById('select-materia');
         const inputFecha = document.getElementById('input-fecha');
+        if (!selectMateria || !selectMateria.value || selectMateria.value === '0') {
+            window.location.href = `tomar_asistencia.php?fecha=${inputFecha.value}`;
+            return;
+        }
         if (!inputFecha.value || !/^\d{4}-\d{2}-\d{2}$/.test(inputFecha.value)) {
             return;
         }
@@ -720,10 +731,14 @@ if ($stmtCar) {
             else if (val === 'Ausente con Presente') ap++;
             else if (val === 'Ausente') a++;
         });
-        document.getElementById('count-presente').textContent = p;
-        document.getElementById('count-tarde').textContent = t;
-        document.getElementById('count-ausente-p').textContent = ap;
-        document.getElementById('count-ausente').textContent = a;
+        const elP = document.getElementById('count-presente');
+        const elT = document.getElementById('count-tarde');
+        const elAp = document.getElementById('count-ausente-p');
+        const elA = document.getElementById('count-ausente');
+        if (elP) elP.textContent = p;
+        if (elT) elT.textContent = t;
+        if (elAp) elAp.textContent = ap;
+        if (elA) elA.textContent = a;
     }
     </script>
 </body>
