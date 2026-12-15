@@ -212,7 +212,7 @@ usort($materias_manana, fn($a, $b) => $a['hora_inicio'] <=> $b['hora_inicio']);
                                             <?php endif; ?>
                                         </div>
                                         <div class="course-info">
-                                            <h3><?php echo (int)$m['anio']; ?>° <?php echo (int)$m['division']; ?>ª - <?php echo htmlspecialchars($m['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?></h3>
+                                            <h3><?php echo formatearCursoHtml($m['anio'], $m['division']); ?> - <?php echo htmlspecialchars($m['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?></h3>
                                             <p class="course-spec"><?php echo htmlspecialchars($m['especialidad'], ENT_QUOTES, 'UTF-8'); ?></p>
                                             <p class="course-room">Aula: <?php echo htmlspecialchars($m['aula'], ENT_QUOTES, 'UTF-8'); ?></p>
                                             <?php if ($m['tipo_cobertura'] === 'Reemplazo' && !empty($m['titular_ausente'])): ?>
@@ -257,7 +257,7 @@ usort($materias_manana, fn($a, $b) => $a['hora_inicio'] <=> $b['hora_inicio']);
                                             <?php endif; ?>
                                         </div>
                                         <div class="course-info">
-                                            <h3><?php echo (int)$m['anio']; ?>° <?php echo (int)$m['division']; ?>ª - <?php echo htmlspecialchars($m['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?></h3>
+                                            <h3><?php echo formatearCursoHtml($m['anio'], $m['division']); ?> - <?php echo htmlspecialchars($m['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?></h3>
                                             <p class="course-spec"><?php echo htmlspecialchars($m['especialidad'], ENT_QUOTES, 'UTF-8'); ?></p>
                                             <p class="course-room">Aula: <?php echo htmlspecialchars($m['aula'], ENT_QUOTES, 'UTF-8'); ?></p>
                                         </div>
@@ -294,7 +294,7 @@ usort($materias_manana, fn($a, $b) => $a['hora_inicio'] <=> $b['hora_inicio']);
                                                     <span class="badge-taken">Cargada el <?php echo date('d/m', strtotime($fecha_filtro)); ?></span>
                                                 <?php endif; ?>
                                             </div>
-                                            <h3><?php echo (int)$m['anio']; ?>° <?php echo (int)$m['division']; ?>ª - <?php echo htmlspecialchars($m['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?></h3>
+                                            <h3><?php echo formatearCursoHtml($m['anio'], $m['division']); ?> - <?php echo htmlspecialchars($m['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?></h3>
                                             <p class="course-spec"><?php echo htmlspecialchars($m['especialidad'], ENT_QUOTES, 'UTF-8'); ?></p>
 
                                             <div class="schedules-list">

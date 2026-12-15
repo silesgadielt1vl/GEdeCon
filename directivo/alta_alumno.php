@@ -1006,9 +1006,7 @@ $resultado_cursos = mysqli_query(
 
                                 <?php
                                 echo htmlspecialchars(
-                                    $curso["anio"] .
-                                    "° " .
-                                    $curso["division"] .
+                                    formatearCurso($curso["anio"], $curso["division"]) .
                                     " - " .
                                     $curso["especialidad"] .
                                     " (" .

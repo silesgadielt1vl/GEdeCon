@@ -418,7 +418,7 @@ if (!function_exists('exportarCsvReporteIndividualAlumno')) {
         $out = fopen('php://output', 'w');
 
         $cursoTxt = $al['anio'] !== null
-            ? ((int)$al['anio'] . '° ' . (int)$al['division'] . 'ª - ' . ($al['especialidad'] ?? ''))
+            ? (formatearCurso($al['anio'], $al['division']) . ' - ' . ($al['especialidad'] ?? ''))
             : 'Sin curso actual';
 
         fputcsv($out, ['REPORTE INDIVIDUAL DE ALUMNO - GEdeCon'], ';');
@@ -493,7 +493,7 @@ if (!function_exists('renderizarReporteIndividualAlumno')) {
         $n3 = (float)($cfgInst['alerta_nivel_3_faltas'] ?? 28);
 
         $cursoTxt = $al['anio'] !== null
-            ? ((int)$al['anio'] . '° ' . (int)$al['division'] . 'ª — ' . ($al['especialidad'] ?? '') . ' (' . ($al['turno'] ?? '') . ')')
+            ? (formatearCurso($al['anio'], $al['division']) . ' — ' . ($al['especialidad'] ?? '') . ' (' . ($al['turno'] ?? '') . ')')
             : 'Sin curso actual asignado';
 
         $faltasCiclo = (float)$res['faltas_ciclo'];

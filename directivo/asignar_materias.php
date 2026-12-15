@@ -266,7 +266,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["guardar_horarios_mate
                     if ($confProf) {
                         $rangoConfP = obtenerRangoBloque((int)$confProf['hora_inicio'], (int)$confProf['hora_fin']);
                         throw new Exception(
-                            "Superposición docente el " . obtenerNombreDia($d) . ": el profesor ya dicta \"" . $confProf['materia_conflicto'] . "\" en " . (int)$confProf['anio'] . "° " . (int)$confProf['division'] . "ª ({$rangoConfP})."
+                            "Superposición docente el " . obtenerNombreDia($d) . ": el profesor ya dicta \"" . $confProf['materia_conflicto'] . "\" en " . formatearCurso($confProf['anio'], $confProf['division']) . " ({$rangoConfP})."
                         );
                     }
                 }
@@ -298,7 +298,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["guardar_horarios_mate
                 if ($confAula) {
                     $rangoConfA = obtenerRangoBloque((int)$confAula['hora_inicio'], (int)$confAula['hora_fin']);
                     throw new Exception(
-                        "Superposición de aula el " . obtenerNombreDia($d) . ": \"{$aula_defecto}\" ya está ocupada por \"" . $confAula['materia_conflicto'] . "\" de " . (int)$confAula['anio'] . "° " . (int)$confAula['division'] . "ª ({$rangoConfA})."
+                        "Superposición de aula el " . obtenerNombreDia($d) . ": \"{$aula_defecto}\" ya está ocupada por \"" . $confAula['materia_conflicto'] . "\" de " . formatearCurso($confAula['anio'], $confAula['division']) . " ({$rangoConfA})."
                     );
                 }
             }
@@ -449,7 +449,7 @@ if ($editarCmId > 0) {
                     'profesor_id' => (int)($row['profesor_id'] ?? 0),
                     'aula_defecto' => (string)($row['cm_aula'] ?: 'Aula 101'),
                     'anio' => (int)$row['anio'],
-                    'division' => (int)$row['division'],
+                    'division' => (string)$row['division'],
                     'especialidad' => (string)$row['especialidad'],
                     'ciclo_lectivo' => (int)$row['ciclo_lectivo'],
                     'curso_turno' => (string)$row['curso_turno'],
@@ -530,7 +530,7 @@ if ($debeCargarCrono) {
                     'profesor_id' => (int)($row['profesor_id'] ?? 0),
                     'aula_defecto' => (string)($row['cm_aula'] ?: 'Aula 101'),
                     'anio' => (int)$row['anio'],
-                    'division' => (int)$row['division'],
+                    'division' => (string)$row['division'],
                     'especialidad' => (string)$row['especialidad'],
                     'ciclo_lectivo' => (int)$row['ciclo_lectivo'],
                     'curso_turno' => (string)$row['curso_turno'],
@@ -807,7 +807,7 @@ $sidebar = ($rolActual === "Administrador")
         <div class="card" id="bloque-form">
             <h2 style="margin-bottom:12px;">
                 <?php if ($cmEditando): ?>
-                    2. Editar Horarios: <?php echo htmlspecialchars($cmEditando['materia'], ENT_QUOTES, 'UTF-8'); ?> — <?php echo (int)$cmEditando['anio'] . '° ' . (int)$cmEditando['division'] . 'ª'; ?>
+                    2. Editar Horarios: <?php echo htmlspecialchars($cmEditando['materia'], ENT_QUOTES, 'UTF-8'); ?> — <?php echo formatearCursoHtml($cmEditando['anio'], $cmEditando['division']); ?>
                 <?php else: ?>
                     2. Asignar Materia y Horarios a un Curso
                 <?php endif; ?>
@@ -816,7 +816,7 @@ $sidebar = ($rolActual === "Administrador")
             <?php if ($cmEditando): ?>
                 <div class="edit-mode-banner">
                     <div>
-                        <strong>Modo edición:</strong> modificá los días, turnos, horarios, aula o profesor de <strong><?php echo htmlspecialchars($cmEditando['materia'], ENT_QUOTES, 'UTF-8'); ?></strong> en <strong><?php echo (int)$cmEditando['anio'] . '° ' . (int)$cmEditando['division'] . 'ª (' . htmlspecialchars($cmEditando['especialidad'], ENT_QUOTES, 'UTF-8') . ')'; ?></strong>. Los datos y asistencias de los alumnos no se borran.
+                        <strong>Modo edición:</strong> modificá los días, turnos, horarios, aula o profesor de <strong><?php echo htmlspecialchars($cmEditando['materia'], ENT_QUOTES, 'UTF-8'); ?></strong> en <strong><?php echo formatearCursoHtml($cmEditando['anio'], $cmEditando['division']) . ' (' . htmlspecialchars($cmEditando['especialidad'], ENT_QUOTES, 'UTF-8') . ')'; ?></strong>. Los datos y asistencias de los alumnos no se borran.
                     </div>
                     <a href="asignar_materias.php" class="btn-secondary" style="padding:7px 14px; font-size:0.85rem;">Cancelar edición</a>
                 </div>
@@ -846,7 +846,7 @@ $sidebar = ($rolActual === "Administrador")
                                         data-turno="<?php echo htmlspecialchars($c['turno'], ENT_QUOTES, 'UTF-8'); ?>"
                                         <?php echo $cursoFormDef === (int)$c['id'] ? 'selected' : ''; ?>
                                     >
-                                        <?php echo (int)$c['anio']; ?>° <?php echo (int)$c['division']; ?>ª - <?php echo htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8'); ?> (<?php echo (int)$c['ciclo_lectivo']; ?> · <?php echo htmlspecialchars($c['turno'], ENT_QUOTES, 'UTF-8'); ?>)
+                                        <?php echo formatearCursoHtml($c['anio'], $c['division']); ?> - <?php echo htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8'); ?> (<?php echo (int)$c['ciclo_lectivo']; ?> · <?php echo htmlspecialchars($c['turno'], ENT_QUOTES, 'UTF-8'); ?>)
                                     </option>
                                 <?php endforeach; ?>
                             </select>
@@ -928,7 +928,7 @@ $sidebar = ($rolActual === "Administrador")
                         <option value="0">Seleccionar curso...</option>
                         <?php foreach ($cursosArr as $c): ?>
                             <option value="<?php echo (int)$c['id']; ?>" <?php echo $filtroCursoGet === (int)$c['id'] ? 'selected' : ''; ?>>
-                                <?php echo (int)$c['anio'] . '° ' . (int)$c['division'] . 'ª - ' . htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8') . ' (' . (int)$c['ciclo_lectivo'] . ' · ' . htmlspecialchars($c['turno'], ENT_QUOTES, 'UTF-8') . ')'; ?>
+                                <?php echo formatearCursoHtml($c['anio'], $c['division']) . ' - ' . htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8') . ' (' . (int)$c['ciclo_lectivo'] . ' · ' . htmlspecialchars($c['turno'], ENT_QUOTES, 'UTF-8') . ')'; ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -966,7 +966,7 @@ $sidebar = ($rolActual === "Administrador")
                             <?php foreach ($asignacionesAgrupadas as $asig):
                                 $aulasTxt = implode(' ', array_unique(array_map(fn($b) => $b['aula'], $asig['bloques'])));
                                 $searchCrono = mb_strtolower(
-                                    $asig['anio'] . '° ' . $asig['division'] . 'ª ' . $asig['especialidad'] . ' ' .
+                                    formatearCurso($asig['anio'], $asig['division']) . ' ' . $asig['anio'] . '° ' . $asig['division'] . ' ' . $asig['especialidad'] . ' ' .
                                     $asig['materia'] . ' ' . $asig['materia_abrev'] . ' ' .
                                     $asig['profesor_nombre'] . ' ' . $aulasTxt,
                                     'UTF-8'
@@ -974,7 +974,7 @@ $sidebar = ($rolActual === "Administrador")
                             ?>
                                 <tr class="crono-row" data-curso-id="<?php echo (int)$asig['curso_id']; ?>" data-search="<?php echo htmlspecialchars($searchCrono, ENT_QUOTES, 'UTF-8'); ?>">
                                     <td>
-                                        <strong><?php echo (int)$asig['anio'] . '° ' . (int)$asig['division'] . 'ª'; ?></strong><br>
+                                        <strong><?php echo formatearCursoHtml($asig['anio'], $asig['division']); ?></strong><br>
                                         <span style="font-size:12px; color:#64748b;">
                                             <?php echo htmlspecialchars($asig['especialidad'] . ' (' . $asig['ciclo_lectivo'] . ')', ENT_QUOTES, 'UTF-8'); ?>
                                         </span>

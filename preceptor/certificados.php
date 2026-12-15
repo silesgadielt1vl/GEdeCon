@@ -376,7 +376,7 @@ if ($debeCargarCert && count($curso_ids) > 0) {
                                 <tr>
                                     <td>
                                         <strong><?php echo htmlspecialchars($c['alumno_apellido'] . ', ' . $c['alumno_nombre'], ENT_QUOTES, 'UTF-8'); ?></strong><br>
-                                        <span class="cell-subtext"><?php echo (int)$c['anio'] . '° ' . (int)$c['division'] . 'ª'; ?></span>
+                                        <span class="cell-subtext"><?php echo formatearCursoHtml($c['anio'], $c['division']); ?></span>
                                     </td>
                                     <td>
                                         <?php echo date('d/m/Y', strtotime($c['fecha_falta'])); ?><br>

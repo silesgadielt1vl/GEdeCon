@@ -250,7 +250,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["crear_reemplazo"])) {
                                 "Curso #$curso_id: preceptor #$reemplazante_id cubre a #$ausente_id"
                             );
                             // Notificar automáticamente al preceptor reemplazante (Sec_05 / Flujo_06)
-                            $cursoLabelNotif = (int)$cursoRow['anio'] . '° ' . (int)$cursoRow['division'] . 'ª - ' . $cursoRow['especialidad'];
+                            $cursoLabelNotif = formatearCurso($cursoRow['anio'], $cursoRow['division']) . ' - ' . $cursoRow['especialidad'];
                             crearNotificacion(
                                 $conn,
                                 $reemplazante_id,
@@ -447,7 +447,7 @@ $sidebar = ($rolActual === "Administrador")
                                     data-titular-id="<?php echo (int)($c['titular_id'] ?? 0); ?>"
                                     data-titular-nombre="<?php echo htmlspecialchars($titNombre, ENT_QUOTES, 'UTF-8'); ?>"
                                 >
-                                    <?php echo (int)$c['anio']; ?>° <?php echo (int)$c['division']; ?>ª - <?php echo htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8'); ?> (<?php echo (int)$c['ciclo_lectivo']; ?>)
+                                    <?php echo formatearCursoHtml($c['anio'], $c['division']); ?> - <?php echo htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8'); ?> (<?php echo (int)$c['ciclo_lectivo']; ?>)
                                 </option>
                             <?php endforeach; ?>
                         </select>
@@ -531,7 +531,7 @@ $sidebar = ($rolActual === "Administrador")
                         <?php else: ?>
                             <?php foreach ($reemplazos as $r): ?>
                                 <tr>
-                                    <td><strong><?php echo (int)$r['anio']; ?>° <?php echo (int)$r['division']; ?>ª</strong> (<?php echo htmlspecialchars($r['especialidad'], ENT_QUOTES, 'UTF-8'); ?>)</td>
+                                    <td><strong><?php echo formatearCursoHtml($r['anio'], $r['division']); ?></strong> (<?php echo htmlspecialchars($r['especialidad'], ENT_QUOTES, 'UTF-8'); ?>)</td>
                                     <td><?php echo htmlspecialchars($r['aus_apellido'] . ', ' . $r['aus_nombre'], ENT_QUOTES, 'UTF-8'); ?></td>
                                     <td><strong><?php echo htmlspecialchars($r['ree_apellido'] . ', ' . $r['ree_nombre'], ENT_QUOTES, 'UTF-8'); ?></strong></td>
                                     <td><?php echo date('d/m/Y H:i', strtotime($r['fecha_inicio'])); ?></td>

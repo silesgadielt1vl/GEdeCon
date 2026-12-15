@@ -320,7 +320,7 @@ if ($debeCargarAlertas && count($curso_ids) > 0) {
                                 <option value="0">Todos mis cursos</option>
                                 <?php foreach ($cursos as $cOpt): ?>
                                     <option value="<?php echo (int)$cOpt['id']; ?>" <?php echo $filtro_curso_id === (int)$cOpt['id'] ? 'selected' : ''; ?>>
-                                        <?php echo (int)$cOpt['anio'] . '° ' . (int)$cOpt['division'] . 'ª - ' . htmlspecialchars($cOpt['especialidad'], ENT_QUOTES, 'UTF-8'); ?>
+                                        <?php echo formatearCursoHtml($cOpt['anio'], $cOpt['division']) . ' - ' . htmlspecialchars($cOpt['especialidad'], ENT_QUOTES, 'UTF-8'); ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
@@ -391,7 +391,7 @@ if ($debeCargarAlertas && count($curso_ids) > 0) {
                                             <div class="cell-subtext">DNI: <?php echo htmlspecialchars($row['alumno_dni'], ENT_QUOTES, 'UTF-8'); ?></div>
                                         </td>
                                         <td>
-                                            <?php echo (int)$row['anio']; ?>° <?php echo (int)$row['division']; ?>ª
+                                            <?php echo formatearCursoHtml($row['anio'], $row['division']); ?>
                                             <div class="cell-subtext"><?php echo htmlspecialchars($row['especialidad'], ENT_QUOTES, 'UTF-8'); ?></div>
                                         </td>
                                         <td class="cell-center text-bold"><?php echo number_format((float)$row['faltas_acumuladas'], 2); ?></td>

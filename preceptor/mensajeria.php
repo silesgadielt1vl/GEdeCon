@@ -131,7 +131,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['enviar_mensaje'])) {
             $cursoLabel = '';
             foreach ($mis_cursos as $mc) {
                 if ((int)$mc['id'] === $cur_id) {
-                    $cursoLabel = $mc['anio'] . '° ' . $mc['division'] . 'ª ' . $mc['especialidad'];
+                    $cursoLabel = formatearCurso($mc['anio'], $mc['division']) . ' ' . $mc['especialidad'];
                     break;
                 }
             }
@@ -356,7 +356,7 @@ $usuarios = obtenerDestinatariosMensajeria($conn, $preceptor_id);
                             $esGrupo = ($c['curso_id'] !== null);
                             $noLeidos = (int)($c['no_leidos'] ?? 0);
                             $nombreMostrado = $esGrupo
-                                ? ((int)$c['anio'] . '° ' . (int)$c['division'] . 'ª — ' . ($c['especialidad'] ?? ''))
+                                ? (formatearCurso($c['anio'], $c['division']) . ' — ' . ($c['especialidad'] ?? ''))
                                 : (string)($c['otro_participante'] ?? 'Usuario');
                             $asuntoC = (string)($c['asunto'] ?: ($esGrupo ? 'Aviso general' : 'Sin asunto'));
                             $ultimo = (string)($c['ultimo_mensaje'] ?? 'Sin mensajes aún.');
@@ -449,7 +449,7 @@ $usuarios = obtenerDestinatariosMensajeria($conn, $preceptor_id);
                                 <option value="">Selecciona curso...</option>
                                 <?php foreach ($mis_cursos as $c): ?>
                                     <option value="<?php echo (int)$c['id']; ?>">
-                                        <?php echo (int)$c['anio']; ?>° <?php echo (int)$c['division']; ?>ª - <?php echo htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8'); ?>
+                                        <?php echo formatearCursoHtml($c['anio'], $c['division']); ?> - <?php echo htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8'); ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>

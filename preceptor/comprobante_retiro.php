@@ -121,7 +121,7 @@ if ($_SESSION['rol'] === 'Preceptor') {
             </div>
             <div class="receipt-item">
                 <span>Curso y Especialidad</span>
-                <strong><?php echo $retiro['anio'] !== null ? ((int)$retiro['anio'] . '° ' . (int)$retiro['division'] . 'ª — ' . htmlspecialchars($retiro['especialidad'], ENT_QUOTES, 'UTF-8')) : 'Sin curso asignado'; ?></strong>
+                <strong><?php echo $retiro['anio'] !== null ? (formatearCursoHtml($retiro['anio'], $retiro['division']) . ' — ' . htmlspecialchars($retiro['especialidad'], ENT_QUOTES, 'UTF-8')) : 'Sin curso asignado'; ?></strong>
             </div>
             <div class="receipt-item">
                 <span>Registrado por Preceptoría</span>

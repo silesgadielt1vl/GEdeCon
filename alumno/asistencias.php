@@ -206,7 +206,7 @@ if ($verDetalle) {
                                 <tr>
                                     <td><?php echo date('d/m/Y', strtotime($r['fecha'])); ?></td>
                                     <td><?php echo htmlspecialchars($r['materia'] ?? 'Sin materia', ENT_QUOTES, 'UTF-8'); ?></td>
-                                    <td><?php echo (int)$r['anio'] . '° ' . (int)$r['division'] . 'ª'; ?></td>
+                                    <td><?php echo formatearCursoHtml($r['anio'], $r['division']); ?></td>
                                     <td><strong><?php echo htmlspecialchars($r['estado'], ENT_QUOTES, 'UTF-8'); ?></strong></td>
                                     <td><?php echo $r['minutos_tarde'] !== null ? ((int)$r['minutos_tarde'] . ' min') : '—'; ?></td>
                                     <td><?php echo number_format((float)$r['valor_falta'], 2); ?></td>

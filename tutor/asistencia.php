@@ -781,12 +781,7 @@ foreach ($alumnos as $alumno) {
 
                                         <td>
 
-                                            <?php
-
-                                            echo (int)$registro["anio"];
-                                            ?>° <?php
-                                            echo (int)$registro["division"];
-                                            ?>ª
+                                            <?php echo formatearCursoHtml($registro["anio"], $registro["division"]); ?>
 
                                         </td>
 

@@ -11,6 +11,7 @@ require_once("../includes/permisos_helper.php");
 protegerRol(["Administrador", "Directivo"]);
 requerirPermiso($conn, 'gestion_cursos');
 asegurarColumnaTurnoCursos($conn);
+asegurarColumnaDivisionCursos($conn);
 
 $rolActual = $_SESSION['rol'];
 $usuario_id = (int)$_SESSION['usuario_id'];
@@ -48,7 +49,7 @@ function obtenerPreceptorActivo(mysqli $conn, int $preceptorId): ?array
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_curso'])) {
     $curso_id = (int)($_POST['curso_id'] ?? 0);
     $anio = (int)($_POST['anio'] ?? 0);
-    $division = (int)($_POST['division'] ?? 0);
+    $division = normalizarDivision($_POST['division'] ?? '');
     $especialidad = trim($_POST['especialidad'] ?? '');
     $turno = trim($_POST['turno'] ?? 'Mañana');
     $ciclo_lectivo = (int)($_POST['ciclo_lectivo'] ?? 0);
@@ -56,11 +57,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_curso'])) {
 
     if (
         $anio < 1 || $anio > 7 ||
-        $division < 1 || $division > 12 ||
+        !esDivisionValida($division) ||
         !esTextoConLetrasValido($especialidad, 100) ||
         !in_array($turno, $turnosValidos, true)
     ) {
-        $mensaje = "Completá correctamente año (1° a 7°), división (1ª a 12ª), especialidad (texto válido con letras) y turno.";
+        $mensaje = "Completá correctamente año (1° a 7°), división (ej. 1, 2, A, B, C o Única, máx. 20 caracteres), especialidad (texto válido con letras) y turno.";
         $tipo_mensaje = "error";
     } elseif ($curso_id === 0 && !esCicloLectivoCreacionValido($ciclo_lectivo)) {
         $mensaje = "Para crear un curso nuevo, el ciclo lectivo debe estar entre " . cicloLectivoCreacionMin() . " y " . cicloLectivoCreacionMax() . " (año actual hasta 4 años adelante).";
@@ -107,14 +108,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_curso'])) {
                  WHERE anio = ? AND division = ? AND especialidad = ? AND ciclo_lectivo = ? AND id <> ?
                  LIMIT 1"
             );
-            mysqli_stmt_bind_param($stmtDup, "iisii", $anio, $division, $especialidad, $ciclo_lectivo, $curso_id);
+            mysqli_stmt_bind_param($stmtDup, "issii", $anio, $division, $especialidad, $ciclo_lectivo, $curso_id);
             mysqli_stmt_execute($stmtDup);
             $rDup = mysqli_stmt_get_result($stmtDup);
             $duplicado = ($rDup && mysqli_num_rows($rDup) > 0);
             mysqli_stmt_close($stmtDup);
 
+            $cursoEtiqueta = formatearCurso($anio, $division);
             if ($duplicado) {
-                $mensaje = "Ya existe un curso {$anio}° {$division}ª ({$especialidad}) para el ciclo lectivo {$ciclo_lectivo}.";
+                $mensaje = "Ya existe un curso {$cursoEtiqueta} ({$especialidad}) para el ciclo lectivo {$ciclo_lectivo}.";
                 $tipo_mensaje = "error";
             } else {
                 mysqli_begin_transaction($conn);
@@ -126,7 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_curso'])) {
                              SET anio = ?, division = ?, especialidad = ?, ciclo_lectivo = ?, turno = ?
                              WHERE id = ?"
                         );
-                        mysqli_stmt_bind_param($stmtUpd, "iisisi", $anio, $division, $especialidad, $ciclo_lectivo, $turno, $curso_id);
+                        mysqli_stmt_bind_param($stmtUpd, "issisi", $anio, $division, $especialidad, $ciclo_lectivo, $turno, $curso_id);
                         if (!mysqli_stmt_execute($stmtUpd)) {
                             throw new Exception("No se pudo actualizar el curso.");
                         }
@@ -170,18 +172,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_curso'])) {
                                     $preceptor_id,
                                     'SISTEMA',
                                     'Asignación de curso titular',
-                                    "Se te asignó la preceptoría titular de {$anio}° {$division}ª ({$especialidad} {$ciclo_lectivo}).",
+                                    "Se te asignó la preceptoría titular de {$cursoEtiqueta} ({$especialidad} {$ciclo_lectivo}).",
                                     '../preceptor/cursos.php'
                                 );
                             }
                         }
 
+                        $cursoPrevEtiqueta = formatearCurso($cursoPrev['anio'], $cursoPrev['division']);
                         registrarAuditoria(
                             $conn,
                             'EDITAR_CURSO',
                             'cursos',
                             $curso_id,
-                            "Editado de {$cursoPrev['anio']}° {$cursoPrev['division']}ª {$cursoPrev['especialidad']} ({$cursoPrev['ciclo_lectivo']}, {$cursoPrev['turno']}) a {$anio}° {$division}ª {$especialidad} ({$ciclo_lectivo}, {$turno})"
+                            "Editado de {$cursoPrevEtiqueta} {$cursoPrev['especialidad']} ({$cursoPrev['ciclo_lectivo']}, {$cursoPrev['turno']}) a {$cursoEtiqueta} {$especialidad} ({$ciclo_lectivo}, {$turno})"
                         );
                         mysqli_commit($conn);
                         header("Location: gestion_cursos.php?ok=editado");
@@ -192,7 +195,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_curso'])) {
                             "INSERT INTO cursos (anio, division, especialidad, ciclo_lectivo, turno, activo)
                              VALUES (?, ?, ?, ?, ?, 1)"
                         );
-                        mysqli_stmt_bind_param($stmtIns, "iisis", $anio, $division, $especialidad, $ciclo_lectivo, $turno);
+                        mysqli_stmt_bind_param($stmtIns, "issis", $anio, $division, $especialidad, $ciclo_lectivo, $turno);
                         if (!mysqli_stmt_execute($stmtIns)) {
                             throw new Exception("No se pudo crear el curso.");
                         }
@@ -213,7 +216,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_curso'])) {
                             'CREAR_CURSO',
                             'cursos',
                             $nuevo_curso_id,
-                            "Curso {$anio}° {$division}ª {$especialidad} ({$ciclo_lectivo}, {$turno}) asignado a preceptor #{$preceptor_id}"
+                            "Curso {$cursoEtiqueta} {$especialidad} ({$ciclo_lectivo}, {$turno}) asignado a preceptor #{$preceptor_id}"
                         );
                         mysqli_commit($conn);
                         header("Location: gestion_cursos.php?ok=creado");
@@ -251,12 +254,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cambiar_estado_curso'
             mysqli_stmt_bind_param($stmtUp, "i", $cid);
             mysqli_stmt_execute($stmtUp);
             mysqli_stmt_close($stmtUp);
+            $cursoObjEtiqueta = formatearCurso($cursoObj['anio'], $cursoObj['division']);
             registrarAuditoria(
                 $conn,
                 'SUSPENDER_CURSO',
                 'cursos',
                 $cid,
-                "Curso #{$cid} ({$cursoObj['anio']}° {$cursoObj['division']}ª {$cursoObj['especialidad']}) suspendido sin eliminar datos de alumnos"
+                "Curso #{$cid} ({$cursoObjEtiqueta} {$cursoObj['especialidad']}) suspendido sin eliminar datos de alumnos"
             );
             header("Location: gestion_cursos.php?ok=suspendido");
             exit;
@@ -265,12 +269,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cambiar_estado_curso'
             mysqli_stmt_bind_param($stmtUp, "i", $cid);
             mysqli_stmt_execute($stmtUp);
             mysqli_stmt_close($stmtUp);
+            $cursoObjEtiqueta = formatearCurso($cursoObj['anio'], $cursoObj['division']);
             registrarAuditoria(
                 $conn,
                 'REACTIVAR_CURSO',
                 'cursos',
                 $cid,
-                "Curso #{$cid} ({$cursoObj['anio']}° {$cursoObj['division']}ª {$cursoObj['especialidad']}) reactivado"
+                "Curso #{$cid} ({$cursoObjEtiqueta} {$cursoObj['especialidad']}) reactivado"
             );
             header("Location: gestion_cursos.php?ok=reactivado");
             exit;
@@ -409,12 +414,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aplicar_pase_anio']))
                         $nProm = count($promoverIds);
                         $nEgr = count($egresarIds);
 
+                        $origEtiqueta = formatearCurso($anioOrigen, $origObj['division']);
+                        $destEtiqueta = $nProm > 0 ? formatearCurso($destObj['anio'], $destObj['division']) : '';
                         registrarAuditoria(
                             $conn,
                             'PASE_DE_ANIO',
                             'alumno_curso',
                             $nProm > 0 ? $curso_destino : $curso_origen,
-                            "Pase de año desde curso #{$curso_origen} ({$anioOrigen}° {$origObj['division']}ª): {$nProm} promovido(s)" . ($nProm > 0 ? " a curso #{$curso_destino} ({$destObj['anio']}° {$destObj['division']}ª)" : "") . ", {$nEgr} egresado(s)"
+                            "Pase de año desde curso #{$curso_origen} ({$origEtiqueta}): {$nProm} promovido(s)" . ($nProm > 0 ? " a curso #{$curso_destino} ({$destEtiqueta})" : "") . ", {$nEgr} egresado(s)"
                         );
 
                         mysqli_commit($conn);
@@ -510,7 +517,7 @@ while ($rPrec && ($row = mysqli_fetch_assoc($rPrec))) {
 // Filtros bajo demanda para el listado de cursos
 $buscarCurso = trim($_GET['buscar_curso'] ?? '');
 $filtroEstadoCurso = trim($_GET['estado_curso'] ?? '');
-if (!in_array($filtroEstadoCurso, ['', 'activo', 'inactivo', 'todos'], true)) {
+if (!in_array($filtroEstadoCurso, ['', 'activo', 'inactivo'], true)) {
     $filtroEstadoCurso = '';
 }
 $debeCargarListadoCursos = ($buscarCurso !== '' || $filtroEstadoCurso !== '');
@@ -522,7 +529,8 @@ if ($debeCargarListadoCursos) {
         if ($filtroEstadoCurso === 'inactivo' && (int)$cItem['activo'] !== 0) continue;
         if ($qCur !== '') {
             $haystack = mb_strtolower(
-                $cItem['anio'] . '° ' . $cItem['division'] . 'ª ' .
+                formatearCurso($cItem['anio'], $cItem['division']) . ' ' .
+                $cItem['anio'] . '° ' . $cItem['division'] . ' ' .
                 ($cItem['especialidad'] ?? '') . ' ' .
                 ($cItem['turno'] ?? '') . ' ' .
                 ($cItem['ciclo_lectivo'] ?? '') . ' ' .
@@ -579,7 +587,7 @@ if ($cursoOrigenInfo) {
 }
 
 $anioFormDef = $cursoEditando ? (int)$cursoEditando['anio'] : (int)($_POST['anio'] ?? 0);
-$divFormDef = $cursoEditando ? (int)$cursoEditando['division'] : (int)($_POST['division'] ?? 0);
+$divFormDef = $cursoEditando ? (string)$cursoEditando['division'] : normalizarDivision($_POST['division'] ?? '');
 $espFormDef = $cursoEditando ? (string)$cursoEditando['especialidad'] : trim($_POST['especialidad'] ?? '');
 $turnoFormDef = $cursoEditando ? (string)$cursoEditando['turno'] : trim($_POST['turno'] ?? 'Mañana');
 $cicloFormDef = $cursoEditando ? (int)$cursoEditando['ciclo_lectivo'] : (int)($_POST['ciclo_lectivo'] ?? (int)date('Y'));
@@ -608,7 +616,7 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
     <div class="main">
         <div class="page-header">
             <h1>Gestión de Cursos, Divisiones y Pase de Año</h1>
-            <p>Creá, editá o suspendé cursos y divisiones (ej. 7° 2ª), asigná preceptores titulares y gestioná el pase de año alumno por alumno. Los cursos no se eliminan para resguardar los datos e historial de los alumnos.</p>
+            <p>Creá, editá o suspendé cursos y divisiones (ej. 5° A o 7° 2ª), asigná preceptores titulares y gestioná el pase de año alumno por alumno. Los cursos no se eliminan para resguardar los datos e historial de los alumnos.</p>
         </div>
 
         <?php if ($mensaje !== ""): ?>
@@ -622,7 +630,7 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
                 <h2 style="margin:0;">
                     <?php if ($cursoEditando): ?>
-                        Editar Curso: <?php echo (int)$cursoEditando['anio'] . '° ' . (int)$cursoEditando['division'] . 'ª — ' . htmlspecialchars($cursoEditando['especialidad'], ENT_QUOTES, 'UTF-8'); ?>
+                        Editar Curso: <?php echo formatearCursoHtml($cursoEditando['anio'], $cursoEditando['division']) . ' — ' . htmlspecialchars($cursoEditando['especialidad'], ENT_QUOTES, 'UTF-8'); ?>
                     <?php else: ?>
                         Crear Nuevo Curso y División
                     <?php endif; ?>
@@ -651,14 +659,15 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
 
                     <div class="form-group">
                         <label for="division">División *</label>
-                        <select id="division" name="division" required>
-                            <option value="">Seleccionar...</option>
-                            <?php for ($i = 1; $i <= 12; $i++): ?>
-                                <option value="<?php echo $i; ?>" <?php echo $divFormDef === $i ? 'selected' : ''; ?>>
-                                    <?php echo $i; ?>ª
-                                </option>
-                            <?php endfor; ?>
-                        </select>
+                        <input
+                            type="text"
+                            id="division"
+                            name="division"
+                            maxlength="20"
+                            placeholder="Ej: 1, 2, A, B, C, Única..."
+                            value="<?php echo htmlspecialchars($divFormDef, ENT_QUOTES, 'UTF-8'); ?>"
+                            required
+                        >
                     </div>
 
                     <div class="form-group">
@@ -746,8 +755,7 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                     <select id="estadoCurso" name="estado_curso" style="margin-bottom:0;">
                         <option value="">Seleccionar estado...</option>
                         <option value="activo" <?php echo $filtroEstadoCurso === 'activo' ? 'selected' : ''; ?>>Activos</option>
-                        <option value="inactivo" <?php echo $filtroEstadoCurso === 'inactivo' ? 'selected' : ''; ?>>Inactivos</option>
-                        <option value="todos" <?php echo $filtroEstadoCurso === 'todos' ? 'selected' : ''; ?>>Todos</option>
+                        <option value="inactivo" <?php echo $filtroEstadoCurso === 'inactivo' ? 'selected' : ''; ?>>Suspendidos / Inactivos</option>
                     </select>
                 </div>
                 <div class="filter-buttons">
@@ -783,7 +791,7 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                         <?php else: ?>
                             <?php foreach ($cursosFiltrados as $c): ?>
                                 <tr>
-                                    <td><strong><?php echo (int)$c['anio'] . '° ' . (int)$c['division'] . 'ª'; ?></strong></td>
+                                    <td><strong><?php echo formatearCursoHtml($c['anio'], $c['division']); ?></strong></td>
                                     <td><?php echo htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8'); ?></td>
                                     <td><?php echo (int)$c['ciclo_lectivo']; ?></td>
                                     <td><?php echo htmlspecialchars($c['turno'], ENT_QUOTES, 'UTF-8'); ?></td>
@@ -802,7 +810,7 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                                         <div class="acciones-inline">
                                             <a href="gestion_cursos.php?editar_curso=<?php echo (int)$c['id']; ?>#editar-curso" class="btn-small">Editar</a>
                                             <?php if ((int)$c['activo'] === 1): ?>
-                                                <form method="POST" style="display:inline;" onsubmit="return confirm('¿Suspender el curso <?php echo (int)$c['anio']; ?>° <?php echo (int)$c['division']; ?>ª? No se eliminará ningún dato ni historial de los alumnos y podrás reactivarlo cuando quieras.');">
+                                                <form method="POST" style="display:inline;" onsubmit="return confirm(<?php echo htmlspecialchars(json_encode('¿Suspender el curso ' . formatearCurso($c['anio'], $c['division']) . '? No se eliminará ningún dato ni historial de los alumnos y podrás reactivarlo cuando quieras.', JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'); ?>);">
                                                     <?php echo csrfField(); ?>
                                                     <input type="hidden" name="curso_id" value="<?php echo (int)$c['id']; ?>">
                                                     <input type="hidden" name="nuevo_estado" value="0">
@@ -838,7 +846,7 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                         <option value="">Seleccionar curso origen...</option>
                         <?php foreach ($cursosActivos as $c): ?>
                             <option value="<?php echo (int)$c['id']; ?>" <?php echo $cursoOrigenSel === (int)$c['id'] ? 'selected' : ''; ?>>
-                                <?php echo (int)$c['anio'] . '° ' . (int)$c['division'] . 'ª ' . htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8') . ' (' . (int)$c['ciclo_lectivo'] . ') — ' . (int)$c['cant_alumnos'] . ' alumno(s)'; ?>
+                                <?php echo formatearCursoHtml($c['anio'], $c['division']) . ' ' . htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8') . ' (' . (int)$c['ciclo_lectivo'] . ') — ' . (int)$c['cant_alumnos'] . ' alumno(s)'; ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -848,7 +856,7 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
             <?php if ($cursoOrigenInfo): ?>
                 <?php if (count($alumnosOrigen) === 0): ?>
                     <p style="margin-bottom:0; color:#64748b;">
-                        El curso <strong><?php echo (int)$cursoOrigenInfo['anio'] . '° ' . (int)$cursoOrigenInfo['division'] . 'ª'; ?></strong> no tiene alumnos activos actualmente para procesar.
+                        El curso <strong><?php echo formatearCursoHtml($cursoOrigenInfo['anio'], $cursoOrigenInfo['division']); ?></strong> no tiene alumnos activos actualmente para procesar.
                     </p>
                 <?php else: ?>
                     <?php
@@ -880,7 +888,7 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                                     <option value="0">Seleccionar curso de <?php echo $anioSiguienteUI; ?>° año...</option>
                                     <?php foreach ($cursosDestinoConsecutivos as $c): ?>
                                         <option value="<?php echo (int)$c['id']; ?>">
-                                            <?php echo (int)$c['anio'] . '° ' . (int)$c['division'] . 'ª ' . htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8') . ' (' . (int)$c['ciclo_lectivo'] . ' · ' . htmlspecialchars($c['turno'], ENT_QUOTES, 'UTF-8') . ')'; ?>
+                                            <?php echo formatearCursoHtml($c['anio'], $c['division']) . ' ' . htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8') . ' (' . (int)$c['ciclo_lectivo'] . ' · ' . htmlspecialchars($c['turno'], ENT_QUOTES, 'UTF-8') . ')'; ?>
                                         </option>
                                     <?php endforeach; ?>
                                 </select>

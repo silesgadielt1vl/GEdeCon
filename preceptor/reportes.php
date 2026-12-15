@@ -336,7 +336,8 @@ if ($fechasValidas && isset($_GET['export']) && $_GET['export'] === 'csv') {
     if ($tipo_reporte === 'alumno_individual' && $reporte_individual) {
         exportarCsvReporteIndividualAlumno($reporte_individual);
     } elseif ($curso_seleccionado_id > 0 && $curso_detalle) {
-        $filename = 'reporte_asistencias_' . (int)$curso_detalle['anio'] . 'ro_' . (int)$curso_detalle['division'] . '_' . date('Ymd') . '.csv';
+        $divSlug = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$curso_detalle['division']);
+        $filename = 'reporte_asistencias_' . (int)$curso_detalle['anio'] . 'ro_' . $divSlug . '_' . date('Ymd') . '.csv';
         header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename="' . $filename . '"');
         echo "\xEF\xBB\xBF";
@@ -446,7 +447,7 @@ if ($verHistorial) {
                             <option value="">Seleccionar curso...</option>
                             <?php foreach ($cursos as $c): ?>
                                 <option value="<?php echo (int)$c['id']; ?>" <?php echo $curso_seleccionado_id === (int)$c['id'] ? 'selected' : ''; ?>>
-                                    <?php echo (int)$c['anio']; ?>° <?php echo (int)$c['division']; ?>ª - <?php echo htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8'); ?>
+                                    <?php echo formatearCursoHtml($c['anio'], $c['division']); ?> - <?php echo htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8'); ?>
                                     <?php echo $c['tipo_cobertura'] === 'Reemplazo' ? ' (Reemplazo)' : ''; ?>
                                 </option>
                             <?php endforeach; ?>
@@ -495,7 +496,7 @@ if ($verHistorial) {
                     $alumnoPrecLabelInicial = '';
                     $alumnosPrecJson = [];
                     foreach ($lista_alumnos_preceptor as $alP) {
-                        $cLblP = $alP['anio'] !== null ? ((int)$alP['anio'] . '° ' . (int)$alP['division'] . 'ª') : 'Sin curso';
+                        $cLblP = $alP['anio'] !== null ? formatearCurso($alP['anio'], $alP['division']) : 'Sin curso';
                         $txtP = $alP['apellido'] . ', ' . $alP['nombre'] . ' — DNI ' . $alP['dni'] . ' (' . $cLblP . ')';
                         $sP = mb_strtolower($alP['apellido'] . ' ' . $alP['nombre'] . ' ' . $alP['dni'] . ' ' . $cLblP, 'UTF-8');
                         if ($alumno_seleccionado_id === (int)$alP['alumno_id']) {
@@ -557,7 +558,7 @@ if ($verHistorial) {
                     <div class="report-header">
                         <div class="report-meta-info">
                             <span class="report-title-print">GEdeCon - <?php echo htmlspecialchars($tiposValidos[$tipo_reporte], ENT_QUOTES, 'UTF-8'); ?></span>
-                            <h2>Curso: <?php echo (int)$curso_detalle['anio']; ?>° <?php echo (int)$curso_detalle['division']; ?>ª — <?php echo htmlspecialchars($tiposValidos[$tipo_reporte], ENT_QUOTES, 'UTF-8'); ?></h2>
+                            <h2>Curso: <?php echo formatearCursoHtml($curso_detalle['anio'], $curso_detalle['division']); ?> — <?php echo htmlspecialchars($tiposValidos[$tipo_reporte], ENT_QUOTES, 'UTF-8'); ?></h2>
                             <p class="report-subtitle"><?php echo htmlspecialchars($curso_detalle['especialidad'], ENT_QUOTES, 'UTF-8'); ?></p>
                             <p class="report-range">Período: <strong><?php echo date('d/m/Y', strtotime($fecha_desde)); ?></strong> al <strong><?php echo date('d/m/Y', strtotime($fecha_hasta)); ?></strong></p>
                         </div>
@@ -729,10 +730,10 @@ if ($verHistorial) {
                                             <?php if ($pAlNom !== ''): ?>
                                                 <strong><?php echo htmlspecialchars($pAlNom, ENT_QUOTES, 'UTF-8'); ?></strong>
                                                 <?php if ($hr['anio'] !== null): ?>
-                                                    <small>(<?php echo (int)$hr['anio'] . '° ' . (int)$hr['division'] . 'ª'; ?>)</small>
+                                                    <small>(<?php echo formatearCursoHtml($hr['anio'], $hr['division']); ?>)</small>
                                                 <?php endif; ?>
                                             <?php elseif ($hr['anio'] !== null): ?>
-                                                <?php echo (int)$hr['anio'] . '° ' . (int)$hr['division'] . 'ª — ' . htmlspecialchars($hr['especialidad'] ?? '', ENT_QUOTES, 'UTF-8'); ?>
+                                                <?php echo formatearCursoHtml($hr['anio'], $hr['division']) . ' — ' . htmlspecialchars($hr['especialidad'] ?? '', ENT_QUOTES, 'UTF-8'); ?>
                                             <?php else: ?>
                                                 Todos los cursos
                                             <?php endif; ?>

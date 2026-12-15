@@ -559,8 +559,7 @@ if ($rolActual === "Administrador") {
                                     value="<?php echo (int)$curso["id"]; ?>"
                                     <?php echo $curso_id === (int)$curso["id"] ? "selected" : ""; ?>
                                 >
-                                    <?php echo (int)$curso["anio"]; ?>°
-                                    <?php echo (int)$curso["division"]; ?>ª -
+                                    <?php echo formatearCursoHtml($curso["anio"], $curso["division"]); ?> -
                                     <?php echo htmlspecialchars($curso["especialidad"] ?? "", ENT_QUOTES, "UTF-8"); ?> -
                                     <?php echo (int)$curso["ciclo_lectivo"]; ?>
                                 </option>
@@ -579,7 +578,7 @@ if ($rolActual === "Administrador") {
                 $alumnosDirJson = [];
                 foreach ($listaAlumnosReporte as $alOpt) {
                     $cursoLabelOpt = $alOpt['anio'] !== null
-                        ? ((int)$alOpt['anio'] . '° ' . (int)$alOpt['division'] . 'ª')
+                        ? formatearCurso($alOpt['anio'], $alOpt['division'])
                         : 'Sin curso';
                     $labelOpt = $alOpt['apellido'] . ', ' . $alOpt['nombre'] . ' — DNI ' . $alOpt['dni'] . ' (' . $cursoLabelOpt . ')';
                     $searchOpt = mb_strtolower($alOpt['apellido'] . ' ' . $alOpt['nombre'] . ' ' . $alOpt['dni'] . ' ' . $cursoLabelOpt, 'UTF-8');
@@ -914,10 +913,10 @@ if ($rolActual === "Administrador") {
                                         <?php if ($pAlNom !== ''): ?>
                                             <strong><?php echo htmlspecialchars($pAlNom, ENT_QUOTES, "UTF-8"); ?></strong>
                                             <?php if ($hr["anio"] !== null): ?>
-                                                <small>(<?php echo (int)$hr["anio"] . "° " . (int)$hr["division"] . "ª"; ?>)</small>
+                                                <small>(<?php echo formatearCursoHtml($hr["anio"], $hr["division"]); ?>)</small>
                                             <?php endif; ?>
                                         <?php elseif ($hr["anio"] !== null): ?>
-                                            <?php echo (int)$hr["anio"] . "° " . (int)$hr["division"] . "ª — " . htmlspecialchars($hr["especialidad"] ?? "", ENT_QUOTES, "UTF-8"); ?>
+                                            <?php echo formatearCursoHtml($hr["anio"], $hr["division"]) . " — " . htmlspecialchars($hr["especialidad"] ?? "", ENT_QUOTES, "UTF-8"); ?>
                                         <?php else: ?>
                                             Todos los cursos
                                         <?php endif; ?>

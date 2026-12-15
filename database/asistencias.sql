@@ -114,7 +114,7 @@ INSERT INTO `usuarios` (`id`, `username`, `password_hash`, `email`, `nombre`, `a
 CREATE TABLE `cursos` (
     `id` INT NOT NULL AUTO_INCREMENT,
     `anio` TINYINT NOT NULL,
-    `division` TINYINT NOT NULL,
+    `division` VARCHAR(20) NOT NULL,
     `especialidad` VARCHAR(100) NOT NULL,
     `ciclo_lectivo` SMALLINT NOT NULL,
     `turno` VARCHAR(40) NOT NULL DEFAULT 'Mañana',
@@ -123,12 +123,12 @@ CREATE TABLE `cursos` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_curso_ciclo` (`anio`, `division`, `especialidad`, `ciclo_lectivo`),
     CONSTRAINT `chk_curso_anio` CHECK (`anio` BETWEEN 1 AND 7),
-    CONSTRAINT `chk_curso_division` CHECK (`division` >= 1)
+    CONSTRAINT `chk_curso_division` CHECK (CHAR_LENGTH(TRIM(`division`)) >= 1)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO `cursos` (`id`, `anio`, `division`, `especialidad`, `ciclo_lectivo`, `turno`, `activo`) VALUES
-(1, 5, 1, 'Electrónica',  2026, 'Mañana', 1),
-(2, 7, 2, 'Programación', 2026, 'Mañana y Tarde', 1);
+(1, 5, '1', 'Electrónica',  2026, 'Mañana', 1),
+(2, 7, '2', 'Programación', 2026, 'Mañana y Tarde', 1);
 
 -- ----------------------------------------------------------------------------
 -- 4. ASIGNACIONES DE PRECEPTORES (Titular / Suplente por curso)

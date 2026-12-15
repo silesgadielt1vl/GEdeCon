@@ -22,3 +22,5 @@ if (!$conn) {
  * Permite trabajar correctamente con á, é, í, ó, ú, ñ, etc.
  */
 mysqli_set_charset($conn, "utf8mb4");
+
+require_once __DIR__ . '/includes/curso_helper.php';

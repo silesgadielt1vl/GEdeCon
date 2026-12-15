@@ -238,7 +238,7 @@ if ($cm_id > 0) {
                         <option value="0">— Seleccioná un curso y materia —</option>
                         <?php foreach ($materias as $m): ?>
                             <option value="<?php echo (int)$m['curso_materia_id']; ?>" <?php echo (int)$m['curso_materia_id'] === $cm_id ? 'selected' : ''; ?>>
-                                <?php echo (int)$m['anio'] . '° ' . (int)$m['division'] . 'ª (' . htmlspecialchars($m['especialidad'], ENT_QUOTES, 'UTF-8') . ') — ' . htmlspecialchars($m['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?>
+                                <?php echo formatearCursoHtml($m['anio'], $m['division']) . ' (' . htmlspecialchars($m['especialidad'], ENT_QUOTES, 'UTF-8') . ') — ' . htmlspecialchars($m['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -266,7 +266,7 @@ if ($cm_id > 0) {
             <div class="card">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
                     <div>
-                        <h2 style="margin:0;"><?php echo htmlspecialchars($materiaActual['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?> — <?php echo (int)$materiaActual['anio'] . '° ' . (int)$materiaActual['division'] . 'ª'; ?></h2>
+                        <h2 style="margin:0;"><?php echo htmlspecialchars($materiaActual['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?> — <?php echo formatearCursoHtml($materiaActual['anio'], $materiaActual['division']); ?></h2>
                         <div style="font-size:13px; color:#64748b; margin-top:4px;">
                             <strong>Aula:</strong> <?php echo htmlspecialchars($materiaActual['aula'] ?: 'Sin asignar', ENT_QUOTES, 'UTF-8'); ?>
                             &nbsp;|&nbsp;

@@ -236,7 +236,7 @@ foreach ($alumnos as $al) {
     $alumnos_retiro_js[] = [
         'id' => $aid,
         'curso_id' => (int)$al['curso_id'],
-        'label' => $al['apellido'] . ', ' . $al['nombre'] . ' (' . (int)$al['anio'] . '°' . (int)$al['division'] . 'ª · ' . ($al['turno'] ?? 'Mañana') . ' - ' . ($al['es_mayor'] ? 'Mayor de edad' : 'Menor de edad') . ')',
+        'label' => $al['apellido'] . ', ' . $al['nombre'] . ' (' . formatearCurso($al['anio'], $al['division'], false) . ' · ' . ($al['turno'] ?? 'Mañana') . ' - ' . ($al['es_mayor'] ? 'Mayor de edad' : 'Menor de edad') . ')',
     ];
 }
 
@@ -356,7 +356,7 @@ if ($debeCargarRetiros) {
                                 <?php endif; ?>
                                 <?php foreach ($cursos_preceptor as $cp): ?>
                                     <option value="<?php echo (int)$cp['id']; ?>">
-                                        <?php echo (int)$cp['anio'] . '° ' . (int)$cp['division'] . 'ª - ' . htmlspecialchars($cp['especialidad'], ENT_QUOTES, 'UTF-8') . ' (' . htmlspecialchars($cp['turno'] ?? 'Mañana', ENT_QUOTES, 'UTF-8') . ')'; ?>
+                                        <?php echo formatearCursoHtml($cp['anio'], $cp['division']) . ' - ' . htmlspecialchars($cp['especialidad'], ENT_QUOTES, 'UTF-8') . ' (' . htmlspecialchars($cp['turno'] ?? 'Mañana', ENT_QUOTES, 'UTF-8') . ')'; ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
@@ -369,7 +369,7 @@ if ($debeCargarRetiros) {
                                 <?php foreach ($alumnos as $al): ?>
                                     <option value="<?php echo (int)$al['alumno_id']; ?>" data-curso-id="<?php echo (int)$al['curso_id']; ?>">
                                         <?php echo htmlspecialchars($al['apellido'] . ', ' . $al['nombre'], ENT_QUOTES, 'UTF-8'); ?>
-                                        (<?php echo (int)$al['anio']; ?>°<?php echo (int)$al['division']; ?>ª · <?php echo htmlspecialchars($al['turno'] ?? 'Mañana', ENT_QUOTES, 'UTF-8'); ?> - <?php echo $al['es_mayor'] ? 'Mayor de edad' : 'Menor de edad'; ?>)
+                                        (<?php echo formatearCursoHtml($al['anio'], $al['division'], false); ?> · <?php echo htmlspecialchars($al['turno'] ?? 'Mañana', ENT_QUOTES, 'UTF-8'); ?> - <?php echo $al['es_mayor'] ? 'Mayor de edad' : 'Menor de edad'; ?>)
                                     </option>
                                 <?php endforeach; ?>
                             </select>
@@ -450,7 +450,7 @@ if ($debeCargarRetiros) {
                                             <td>
                                                 <strong><?php echo htmlspecialchars($row['alumno_apellido'] . ', ' . $row['alumno_nombre'], ENT_QUOTES, 'UTF-8'); ?></strong>
                                                 <div class="cell-subtext">
-                                                    <?php echo $row['anio'] !== null ? ((int)$row['anio'] . '° ' . (int)$row['division'] . 'ª') : 'Sin curso'; ?>
+                                                    <?php echo $row['anio'] !== null ? formatearCursoHtml($row['anio'], $row['division']) : 'Sin curso'; ?>
                                                 </div>
                                             </td>
                                             <td>

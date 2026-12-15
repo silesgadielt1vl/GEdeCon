@@ -415,11 +415,7 @@ mysqli_stmt_close($stmt);
 
                                     <?php if ($alumno["anio"] !== null): ?>
 
-                                        <?php
-                                        echo (int)$alumno["anio"];
-                                        ?>° <?php
-                                        echo (int)$alumno["division"];
-                                        ?>ª
+                                        <?php echo formatearCursoHtml($alumno["anio"], $alumno["division"]); ?>
 
                                     <?php else: ?>
 

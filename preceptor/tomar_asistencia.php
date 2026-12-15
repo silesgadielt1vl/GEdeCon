@@ -255,10 +255,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_asistencia'])
             mysqli_stmt_close($stmtUpsert);
 
             $detalleLog = sprintf(
-                "Asistencia registrada por materia: %s (%d° %dª) - Fecha %s - %d alumno(s)%s",
+                "Asistencia registrada por materia: %s (%s) - Fecha %s - %d alumno(s)%s",
                 $materia_info['materia_nombre'],
-                (int) $materia_info['anio'],
-                (int) $materia_info['division'],
+                formatearCurso($materia_info['anio'], $materia_info['division']),
                 $fecha,
                 $total_guardados,
                 $reemplazo_id ? " [Reemplazo #$reemplazo_id]" : ""
@@ -380,7 +379,7 @@ if ($materia_info && $curso_id > 0) {
                 <div class="materia-info-primary">
                     <h1><?php echo htmlspecialchars($materia_info['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?></h1>
                     <p class="materia-curso">
-                        <?php echo (int) $materia_info['anio']; ?>° <?php echo (int) $materia_info['division']; ?>ª -
+                        <?php echo formatearCursoHtml($materia_info['anio'], $materia_info['division']); ?> -
                         <?php echo htmlspecialchars($materia_info['especialidad'], ENT_QUOTES, 'UTF-8'); ?>
                         <?php if ($reemplazo_id): ?>
                                 · <strong style="color:#b45309;">En cobertura de reemplazo</strong>
@@ -429,7 +428,7 @@ if ($materia_info && $curso_id > 0) {
                             <option value="0">— Seleccioná un curso y materia —</option>
                             <?php foreach ($materias_disponibles as $mc): ?>
                                     <option value="<?php echo (int) $mc['curso_materia_id']; ?>" <?php echo (int) $mc['curso_materia_id'] === $curso_materia_id ? 'selected' : ''; ?>>
-                                        <?php echo (int) $mc['anio'] . '° ' . (int) $mc['division'] . 'ª (' . htmlspecialchars($mc['especialidad'], ENT_QUOTES, 'UTF-8') . ') — ' . htmlspecialchars($mc['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?>
+                                        <?php echo formatearCursoHtml($mc['anio'], $mc['division']) . ' (' . htmlspecialchars($mc['especialidad'], ENT_QUOTES, 'UTF-8') . ') — ' . htmlspecialchars($mc['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?>
                                     </option>
                             <?php endforeach; ?>
                         </select>

@@ -155,7 +155,7 @@ foreach ($cursos_preceptor as $cp) {
             <?php endif; ?>
             <?php foreach ($materias_lista as $c): ?>
                 <li class="course-item">
-                    <span class="course-division"><?php echo (int)$c['anio'] . '°' . (int)$c['division'] . 'ª'; ?></span>
+                    <span class="course-division"><?php echo formatearCursoHtml($c['anio'], $c['division'], false); ?></span>
                     <span class="course-name">
                         <?php if ($puedeCursosAsist): ?>
                             <a href="tomar_asistencia.php?curso_materia_id=<?php echo (int)$c['curso_materia_id']; ?>&fecha=<?php echo date('Y-m-d'); ?>" style="color:var(--text); text-decoration:none; font-weight:600;">

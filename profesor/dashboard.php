@@ -89,7 +89,7 @@ if ($stmtH) {
                                 $detTurno = obtenerDetalleTurno($m['turno'] ?? null);
                             ?>
                                 <tr>
-                                    <td><strong><?php echo (int)$m['anio'] . '° ' . (int)$m['division'] . 'ª'; ?></strong></td>
+                                    <td><strong><?php echo formatearCursoHtml($m['anio'], $m['division']); ?></strong></td>
                                     <td><?php echo htmlspecialchars($m['especialidad'], ENT_QUOTES, 'UTF-8'); ?></td>
                                     <td><?php echo htmlspecialchars($m['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?></td>
                                     <td><?php echo htmlspecialchars($m['aula'] ?: 'Sin asignar', ENT_QUOTES, 'UTF-8'); ?></td>

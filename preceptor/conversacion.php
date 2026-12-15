@@ -149,7 +149,7 @@ mysqli_stmt_close($stmtMsgs);
     $esGrupoConv = ($conversacion['curso_id'] !== null);
     $tituloConv = $conversacion['asunto'] ?: ($esGrupoConv ? 'Aviso general' : 'Sin asunto');
     $subtituloConv = $esGrupoConv
-        ? ('Canal General · ' . (int)$conversacion['anio'] . '° ' . (int)$conversacion['division'] . 'ª ' . ($conversacion['especialidad'] ?? ''))
+        ? ('Canal General · ' . formatearCurso($conversacion['anio'], $conversacion['division']) . ' ' . ($conversacion['especialidad'] ?? ''))
         : ('Conversación privada · Creada el ' . date('d/m/Y H:i', strtotime($conversacion['creada_at'])));
     ?>
 

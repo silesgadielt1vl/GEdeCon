@@ -369,10 +369,7 @@ $ultimasAlertas = mysqli_query(
                                         $alerta["division"] !== null
                                     ) {
 
-                                        echo (int)$alerta["anio"];
-                                        echo "° ";
-                                        echo (int)$alerta["division"];
-                                        echo "ª";
+                                        echo formatearCursoHtml($alerta["anio"], $alerta["division"]);
 
                                     } else {
 

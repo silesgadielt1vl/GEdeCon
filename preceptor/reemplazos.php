@@ -145,7 +145,7 @@ if ($debeCargarReemp) {
                                     ?>
                                     <tr>
                                         <td>
-                                            <strong><?php echo (int)$row['anio']; ?>° <?php echo (int)$row['division']; ?>ª</strong>
+                                            <strong><?php echo formatearCursoHtml($row['anio'], $row['division']); ?></strong>
                                             <div class="cell-subtext"><?php echo htmlspecialchars($row['especialidad'], ENT_QUOTES, 'UTF-8'); ?></div>
                                         </td>
                                         <td>

@@ -539,11 +539,7 @@ if ($totalAlumnos > 0) {
 
                                 <?php if ($alumno["curso_id"] !== null): ?>
 
-                                    <?php
-                                    echo (int)$alumno["anio"];
-                                    ?>° <?php
-                                    echo (int)$alumno["division"];
-                                    ?>ª
+                                    <?php echo formatearCursoHtml($alumno["anio"], $alumno["division"]); ?>
 
                                     <?php if (!empty($alumno["especialidad"])): ?>
 

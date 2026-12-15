@@ -156,7 +156,7 @@ if ($stmtUlt) {
                     <span>Curso actual</span>
                     <strong>
                         <?php if ($alumno['curso_id'] !== null): ?>
-                            <?php echo (int)$alumno['anio']; ?>° <?php echo (int)$alumno['division']; ?>ª — <?php echo htmlspecialchars($alumno['especialidad'], ENT_QUOTES, 'UTF-8'); ?> (<?php echo (int)$alumno['ciclo_lectivo']; ?>)
+                            <?php echo formatearCursoHtml($alumno['anio'], $alumno['division']); ?> — <?php echo htmlspecialchars($alumno['especialidad'], ENT_QUOTES, 'UTF-8'); ?> (<?php echo (int)$alumno['ciclo_lectivo']; ?>)
                         <?php else: ?>
                             Sin curso asignado
                         <?php endif; ?>

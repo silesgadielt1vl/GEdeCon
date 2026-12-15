@@ -525,7 +525,7 @@ $cursoSeleccionadoInicial = (isset($_POST["curso_filtro"]) && $_POST["curso_filt
 while ($alumnosRes && ($row = mysqli_fetch_assoc($alumnosRes))) {
     $cid = (int)$row['curso_id'];
     $cursoLabel = $cid > 0
-        ? ((int)$row['anio'] . '° ' . (int)$row['division'] . 'ª - ' . $row['especialidad'] . ' (' . (int)$row['ciclo_lectivo'] . ')')
+        ? (formatearCurso($row['anio'], $row['division']) . ' - ' . $row['especialidad'] . ' (' . (int)$row['ciclo_lectivo'] . ')')
         : 'Sin curso asignado';
 
     if (!isset($cursosFiltroTutor[$cid])) {
