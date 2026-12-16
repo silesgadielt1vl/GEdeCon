@@ -5,6 +5,7 @@ require_once("../includes/asistencia_helper.php");
 require_once("../includes/auditoria_helper.php");
 require_once("../includes/permisos_helper.php");
 require_once("../includes/reporte_alumno_helper.php");
+require_once("../includes/excel_helper.php");
 
 protegerRol(["Preceptor"]);
 requerirPermiso($conn, 'reportes');
@@ -47,9 +48,9 @@ $reporte_individual = null;
 $aviso = "";
 $tipo_aviso = "";
 
-$minFechaReporte = date('Y-01-01');
-$maxFechaReporte = date('Y-m-d');
-$defaultDesde = $minFechaReporte;
+$minFechaReporte = fechaInicioCicloLectivoReporte();
+$maxFechaReporte = fechaHoy();
+$defaultDesde = fechaDefaultDesdeReporte();
 $defaultHasta = $maxFechaReporte;
 
 $fechaDesdeRaw = trim((string)($_GET['fecha_desde'] ?? ''));
@@ -57,29 +58,20 @@ $fechaHastaRaw = trim((string)($_GET['fecha_hasta'] ?? ''));
 $fecha_desde = $fechaDesdeRaw !== '' ? $fechaDesdeRaw : $defaultDesde;
 $fecha_hasta = $fechaHastaRaw !== '' ? $fechaHastaRaw : $defaultHasta;
 
+$exportFmtPrec = strtolower(trim((string)($_GET['export'] ?? '')));
+$esExportPrec = in_array($exportFmtPrec, ['xlsx', 'csv'], true);
+$esVerGuardadoPrec = ((isset($_GET['ver']) && $_GET['ver'] === '1') || isset($_GET['guardado'])) && !isset($_GET['generar']);
 $consultarReporte = isset($_GET['generar'])
-    || isset($_GET['guardado'])
-    || (isset($_GET['ver']) && $_GET['ver'] === '1')
-    || (isset($_GET['export']) && $_GET['export'] === 'csv')
+    || $esVerGuardadoPrec
+    || $esExportPrec
     || ($tipo_reporte === 'alumno_individual' && $alumno_seleccionado_id > 0);
 
 $fechasValidas = true;
-if ($consultarReporte && ($fechaDesdeRaw !== '' || $fechaHastaRaw !== '')) {
-    if (!esFechaValida($fecha_desde) || !esFechaValida($fecha_hasta)) {
+if ($consultarReporte) {
+    $errFechasPrec = validarRangoFechasReporte($fecha_desde, $fecha_hasta, $esVerGuardadoPrec);
+    if ($errFechasPrec !== null) {
         $fechasValidas = false;
-        $aviso = "Ingresá fechas válidas en formato AAAA-MM-DD.";
-        $tipo_aviso = "error";
-    } elseif ($fecha_desde < $minFechaReporte || $fecha_hasta < $minFechaReporte) {
-        $fechasValidas = false;
-        $aviso = "No se pueden generar reportes de años pasados. Solo se permiten fechas del ciclo lectivo actual (desde el 01/01/" . date('Y') . " hasta hoy).";
-        $tipo_aviso = "error";
-    } elseif ($fecha_desde > $maxFechaReporte || $fecha_hasta > $maxFechaReporte) {
-        $fechasValidas = false;
-        $aviso = "No se pueden generar reportes con fechas futuras.";
-        $tipo_aviso = "error";
-    } elseif ($fecha_desde > $fecha_hasta) {
-        $fechasValidas = false;
-        $aviso = "Rango de fechas inválido: la fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.";
+        $aviso = $errFechasPrec;
         $tipo_aviso = "error";
     }
 }
@@ -331,44 +323,90 @@ if (isset($_GET['guardado']) && $_GET['guardado'] === '1' && $aviso === '') {
     $tipo_aviso = "success";
 }
 
-// Exportación CSV compatible con Excel (UTF-8 con BOM)
-if ($fechasValidas && isset($_GET['export']) && $_GET['export'] === 'csv') {
+// Exportación Excel (.xlsx nativo) o CSV (fallback)
+if ($fechasValidas && $esExportPrec) {
     if ($tipo_reporte === 'alumno_individual' && $reporte_individual) {
-        exportarCsvReporteIndividualAlumno($reporte_individual);
+        if ($exportFmtPrec === 'xlsx') {
+            exportarExcelReporteIndividualAlumno($reporte_individual, $cfgInst);
+        } else {
+            exportarCsvReporteIndividualAlumno($reporte_individual);
+        }
     } elseif ($curso_seleccionado_id > 0 && $curso_detalle) {
         $divSlug = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)$curso_detalle['division']);
-        $filename = 'reporte_asistencias_' . (int)$curso_detalle['anio'] . 'ro_' . $divSlug . '_' . date('Ymd') . '.csv';
-        header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="' . $filename . '"');
-        echo "\xEF\xBB\xBF";
-        $out = fopen('php://output', 'w');
-        fputcsv($out, ['Alumno', 'Situación en Curso', 'Asistencia %', 'Llegadas Tarde', 'Faltas Período', 'Faltas Totales Ciclo', 'Estado'], ';');
-        foreach ($reporte_alumnos as $al) {
-            $totC = (int)$al['total_clases_periodo'];
-            $pct = $totC > 0 ? round(((int)$al['asistencias_efectivas'] / $totC) * 100, 1) : 100.0;
-            $ft = (float)$al['faltas_totales'];
-            $est = $ft >= $n3Lim
-                ? ($cfgInst['alerta_nivel_3_etiqueta'] . " ({$n3Txt} faltas)")
-                : ($ft >= $n2Lim
-                    ? ($cfgInst['alerta_nivel_2_etiqueta'] . " ({$n2Txt} faltas)")
-                    : ($ft >= $n1Lim
-                        ? ($cfgInst['alerta_nivel_1_etiqueta'] . " ({$n1Txt} faltas)")
-                        : 'Normal'));
-            $sit = ((int)$al['cursa_actualmente'] === 1)
-                ? 'Cursando'
-                : (($al['estado_alumno'] === 'Egresado') ? 'Egresado' : 'Promovido / Histórico');
-            fputcsv($out, [
-                $al['apellido'] . ', ' . $al['nombre'],
-                $sit,
-                number_format($pct, 1, ',', '') . '%',
-                (int)$al['llegadas_tarde_periodo'],
-                number_format((float)$al['faltas_periodo'], 2, ',', ''),
-                number_format($ft, 2, ',', ''),
-                $est
-            ], ';');
+        $cursoTit = formatearCurso($curso_detalle['anio'], $curso_detalle['division']) . ' — ' . ($curso_detalle['especialidad'] ?? '');
+        $periodoTit = date('d/m/Y', strtotime($fecha_desde)) . ' al ' . date('d/m/Y', strtotime($fecha_hasta));
+
+        if ($exportFmtPrec === 'xlsx') {
+            $rowsX = [];
+            foreach ($reporte_alumnos as $al) {
+                $totC = (int)$al['total_clases_periodo'];
+                $pct = $totC > 0 ? round(((int)$al['asistencias_efectivas'] / $totC) * 100, 1) : 100.0;
+                $ft = (float)$al['faltas_totales'];
+                if ($ft >= $n3Lim) {
+                    $estCell = ['v' => $cfgInst['alerta_nivel_3_etiqueta'] . " ({$n3Txt} faltas)", 't' => 'badge_risk'];
+                } elseif ($ft >= $n2Lim) {
+                    $estCell = ['v' => $cfgInst['alerta_nivel_2_etiqueta'] . " ({$n2Txt} faltas)", 't' => 'badge_risk'];
+                } elseif ($ft >= $n1Lim) {
+                    $estCell = ['v' => $cfgInst['alerta_nivel_1_etiqueta'] . " ({$n1Txt} faltas)", 't' => 'badge_warn'];
+                } else {
+                    $estCell = ['v' => 'Normal', 't' => 'badge_ok'];
+                }
+                $sit = ((int)$al['cursa_actualmente'] === 1)
+                    ? 'Cursando'
+                    : (($al['estado_alumno'] === 'Egresado') ? 'Egresado' : 'Promovido / Histórico');
+                $rowsX[] = [
+                    $al['apellido'] . ', ' . $al['nombre'],
+                    ['v' => $sit, 't' => 'center'],
+                    ['v' => number_format($pct, 1, ',', '') . '%', 't' => ($pct >= $pctMinAsist ? 'badge_ok' : 'badge_risk')],
+                    ['v' => (int)$al['llegadas_tarde_periodo'], 't' => 'int'],
+                    ['v' => (float)$al['faltas_periodo'], 't' => 'dec'],
+                    ['v' => $ft, 't' => 'dec'],
+                    $estCell,
+                ];
+            }
+            $filename = 'reporte_asistencias_' . (int)$curso_detalle['anio'] . 'ro_' . $divSlug . '_' . date('Ymd') . '.xlsx';
+            gedeconDescargarXlsx($filename, [[
+                'name' => 'Reporte Asistencias',
+                'title' => (string)($cfgInst['nombre_escuela'] ?? 'GEdeCon') . ' — ' . $tiposValidos[$tipo_reporte],
+                'subtitle' => 'Curso: ' . $cursoTit . ' · Período: ' . $periodoTit . ' · Generado el ' . date('d/m/Y H:i'),
+                'headers' => ['Alumno', 'Situación en Curso', '% Asistencia', 'Llegadas Tarde', 'Faltas Período', 'Faltas Totales Ciclo', 'Estado'],
+                'rows' => $rowsX,
+                'empty_message' => 'No hay alumnos para el filtro y período seleccionados.',
+            ]]);
+        } else {
+            $filename = 'reporte_asistencias_' . (int)$curso_detalle['anio'] . 'ro_' . $divSlug . '_' . date('Ymd') . '.csv';
+            header('Content-Type: text/csv; charset=utf-8');
+            header('Content-Disposition: attachment; filename="' . $filename . '"');
+            echo "\xEF\xBB\xBF";
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Alumno', 'Situación en Curso', 'Asistencia %', 'Llegadas Tarde', 'Faltas Período', 'Faltas Totales Ciclo', 'Estado'], ';');
+            foreach ($reporte_alumnos as $al) {
+                $totC = (int)$al['total_clases_periodo'];
+                $pct = $totC > 0 ? round(((int)$al['asistencias_efectivas'] / $totC) * 100, 1) : 100.0;
+                $ft = (float)$al['faltas_totales'];
+                $est = $ft >= $n3Lim
+                    ? ($cfgInst['alerta_nivel_3_etiqueta'] . " ({$n3Txt} faltas)")
+                    : ($ft >= $n2Lim
+                        ? ($cfgInst['alerta_nivel_2_etiqueta'] . " ({$n2Txt} faltas)")
+                        : ($ft >= $n1Lim
+                            ? ($cfgInst['alerta_nivel_1_etiqueta'] . " ({$n1Txt} faltas)")
+                            : 'Normal'));
+                $sit = ((int)$al['cursa_actualmente'] === 1)
+                    ? 'Cursando'
+                    : (($al['estado_alumno'] === 'Egresado') ? 'Egresado' : 'Promovido / Histórico');
+                fputcsv($out, [
+                    $al['apellido'] . ', ' . $al['nombre'],
+                    $sit,
+                    number_format($pct, 1, ',', '') . '%',
+                    (int)$al['llegadas_tarde_periodo'],
+                    number_format((float)$al['faltas_periodo'], 2, ',', ''),
+                    number_format($ft, 2, ',', ''),
+                    $est
+                ], ';');
+            }
+            fclose($out);
+            exit;
         }
-        fclose($out);
-        exit;
     }
 }
 
@@ -414,7 +452,7 @@ if ($verHistorial) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Reportes de Asistencias</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261214i">
+    <link rel="stylesheet" href="../css/style.css?v=20261216a">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_reportes.css">
     <style>
@@ -466,7 +504,7 @@ if ($verHistorial) {
                     </div>
 
                     <div class="filter-group">
-                        <label for="fecha_desde">Desde (año <?php echo date('Y'); ?>):</label>
+                        <label for="fecha_desde">Desde (ciclo <?php echo date('Y'); ?>):</label>
                         <input
                             type="date"
                             name="fecha_desde"
@@ -489,6 +527,13 @@ if ($verHistorial) {
                             max="<?php echo htmlspecialchars($maxFechaReporte, ENT_QUOTES, 'UTF-8'); ?>"
                             required
                         >
+                    </div>
+
+                    <div style="grid-column: 1 / -1; display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="button" class="btn-small btn-secondary" data-preset-rango-prec="7d">Últimos 7 días</button>
+                        <button type="button" class="btn-small btn-secondary" data-preset-rango-prec="30d">Últimos 30 días</button>
+                        <button type="button" class="btn-small btn-secondary" data-preset-rango-prec="mes">Este mes</button>
+                        <button type="button" class="btn-small btn-secondary" data-preset-rango-prec="ciclo">Todo el ciclo <?php echo date('Y'); ?></button>
                     </div>
 
                     <!-- Buscador unificado de alumno individual (visible cuando tipo = alumno_individual) -->
@@ -544,15 +589,15 @@ if ($verHistorial) {
             <?php elseif (!$fechasValidas): ?>
                 <!-- Error ya mostrado arriba -->
             <?php elseif ($tipo_reporte === 'alumno_individual' && $reporte_individual):
-                $csvPrecInd = '?' . http_build_query([
+                $xlsxPrecInd = '?' . http_build_query([
                     'curso_id' => $curso_seleccionado_id,
                     'tipo' => 'alumno_individual',
                     'alumno_id' => $alumno_seleccionado_id,
                     'fecha_desde' => $fecha_desde,
                     'fecha_hasta' => $fecha_hasta,
-                    'export' => 'csv',
+                    'export' => 'xlsx',
                 ]);
-                renderizarReporteIndividualAlumno($reporte_individual, $cfgInst, $csvPrecInd);
+                renderizarReporteIndividualAlumno($reporte_individual, $cfgInst, $xlsxPrecInd);
             elseif ($curso_seleccionado_id > 0 && $curso_detalle): ?>
                 <div class="card report-card">
                     <div class="report-header">
@@ -563,8 +608,8 @@ if ($verHistorial) {
                             <p class="report-range">Período: <strong><?php echo date('d/m/Y', strtotime($fecha_desde)); ?></strong> al <strong><?php echo date('d/m/Y', strtotime($fecha_hasta)); ?></strong></p>
                         </div>
                         <div class="report-actions hide-on-print" style="display:flex; gap:10px; flex-wrap:wrap;">
-                            <a href="?curso_id=<?php echo $curso_seleccionado_id; ?>&tipo=<?php echo urlencode($tipo_reporte); ?>&fecha_desde=<?php echo urlencode($fecha_desde); ?>&fecha_hasta=<?php echo urlencode($fecha_hasta); ?>&export=csv" class="btn-secondary">
-                                Exportar CSV
+                            <a href="?curso_id=<?php echo $curso_seleccionado_id; ?>&tipo=<?php echo urlencode($tipo_reporte); ?>&fecha_desde=<?php echo urlencode($fecha_desde); ?>&fecha_hasta=<?php echo urlencode($fecha_hasta); ?>&export=xlsx" class="btn-secondary">
+                                Exportar Excel (.xlsx)
                             </a>
                             <button type="button" onclick="window.print()" class="btn-print">
                                 Imprimir Reporte
@@ -743,7 +788,7 @@ if ($verHistorial) {
                                         <td>
                                             <?php if ($puedeAbrir): ?>
                                                 <a href="?<?php echo htmlspecialchars($qs, ENT_QUOTES, 'UTF-8'); ?>" class="btn-small">Ver reporte</a>
-                                                <a href="?<?php echo htmlspecialchars($qs, ENT_QUOTES, 'UTF-8'); ?>&export=csv" class="btn-small btn-secondary">CSV</a>
+                                                <a href="?<?php echo htmlspecialchars($qs, ENT_QUOTES, 'UTF-8'); ?>&export=xlsx" class="btn-small btn-secondary">Excel</a>
                                             <?php else: ?>
                                                 <span style="color:#64748b; font-size:12px;">Curso no asignado</span>
                                             <?php endif; ?>
@@ -884,6 +929,28 @@ if ($verHistorial) {
         if (inpHastaP) inpHastaP.addEventListener('change', syncRangoFechasPrec);
         syncRangoFechasPrec();
 
+        document.querySelectorAll('[data-preset-rango-prec]').forEach(function (btnP) {
+            btnP.addEventListener('click', function () {
+                if (!inpDesdeP || !inpHastaP) return;
+                var modo = btnP.getAttribute('data-preset-rango-prec');
+                var hoy = new Date(maxHoyP + 'T12:00:00');
+                var dDesde = minAnioP;
+                if (modo === '7d') {
+                    var f7 = new Date(hoy.getTime() - 6 * 86400000);
+                    dDesde = f7.toISOString().slice(0, 10);
+                } else if (modo === '30d') {
+                    var f30 = new Date(hoy.getTime() - 29 * 86400000);
+                    dDesde = f30.toISOString().slice(0, 10);
+                } else if (modo === 'mes') {
+                    dDesde = maxHoyP.slice(0, 8) + '01';
+                }
+                if (dDesde < minAnioP) dDesde = minAnioP;
+                inpDesdeP.value = dDesde;
+                inpHastaP.value = maxHoyP;
+                syncRangoFechasPrec();
+            });
+        });
+
         if (formPrec) {
             formPrec.addEventListener('submit', function (ev) {
                 if (inpDesdeP && inpHastaP) {
@@ -891,7 +958,7 @@ if ($verHistorial) {
                     var d2 = inpHastaP.value || '';
                     if (d1 < minAnioP || d2 < minAnioP) {
                         ev.preventDefault();
-                        inpDesdeP.setCustomValidity('Solo se permiten fechas del año actual (no años pasados).');
+                        inpDesdeP.setCustomValidity('Solo se permiten fechas dentro del ciclo lectivo actual (desde el ' + minAnioP.split('-').reverse().join('/') + ').');
                         inpDesdeP.reportValidity();
                         return;
                     }

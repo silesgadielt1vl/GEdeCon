@@ -256,3 +256,106 @@ function esCicloLectivoValido(int $anio): bool
 {
     return $anio >= anioEscolarMin() && $anio <= anioEscolarMax();
 }
+
+/**
+ * Inicio válido del ciclo lectivo actual para generación de reportes.
+ * Evita rangos fuera de cursada como el 01/01 (Año Nuevo / receso de verano).
+ */
+function fechaInicioCicloLectivoReporte(?int $anio = null): string
+{
+    $y = $anio ?? (int)date('Y');
+    $anioActual = (int)date('Y');
+    if ($y === $anioActual) {
+        $mesActual = (int)date('n');
+        if ($mesActual >= 3) {
+            return $y . '-03-01';
+        }
+        if ($mesActual === 2) {
+            return $y . '-02-01';
+        }
+        return $y . '-01-02';
+    }
+    return $y . '-03-01';
+}
+
+/**
+ * Fecha "Desde" sugerida por defecto al abrir Reportes: primer día del mes en curso
+ * (ajustado para no quedar antes del inicio del ciclo lectivo).
+ */
+function fechaDefaultDesdeReporte(): string
+{
+    $inicioCiclo = fechaInicioCicloLectivoReporte();
+    $inicioMes = date('Y-m-01');
+    $hoy = fechaHoy();
+    if ($inicioMes < $inicioCiclo) {
+        $inicioMes = $inicioCiclo;
+    }
+    return $inicioMes > $hoy ? $hoy : $inicioMes;
+}
+
+/**
+ * Feriados nacionales fijos de Argentina sin dictado de clases.
+ */
+function esFeriadoNacionalFijo(string $fecha): bool
+{
+    $mmdd = substr(trim($fecha), 5, 5);
+    return in_array($mmdd, [
+        '01-01', // Año Nuevo
+        '03-24', // Día de la Memoria
+        '04-02', // Veteranos y Caídos en Malvinas
+        '05-01', // Día del Trabajador
+        '05-25', // Revolución de Mayo
+        '06-20', // Paso a la Inmortalidad de Belgrano
+        '07-09', // Día de la Independencia
+        '12-08', // Inmaculada Concepción
+        '12-25', // Navidad
+    ], true);
+}
+
+/**
+ * Verifica que el rango [desde, hasta] incluya al menos un día hábil de cursada
+ * (lunes a viernes que no sea feriado nacional fijo).
+ */
+function rangoTieneDiasHabilesEscolares(string $desde, string $hasta): bool
+{
+    $tsInicio = strtotime($desde);
+    $tsFin = strtotime($hasta);
+    if ($tsInicio === false || $tsFin === false || $tsInicio > $tsFin) {
+        return false;
+    }
+    // Como máximo iteramos hasta encontrar el primer día hábil (en la práctica 1 a 4 días)
+    for ($t = $tsInicio; $t <= $tsFin; $t += 86400) {
+        $diaSem = (int)date('N', $t);
+        if ($diaSem <= 5 && !esFeriadoNacionalFijo(date('Y-m-d', $t))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Valida un rango de fechas para reportes de Directivo / Preceptor.
+ * Devuelve null si es válido o un mensaje de error claro en español.
+ */
+function validarRangoFechasReporte(string $desde, string $hasta, bool $esVerGuardado = false): ?string
+{
+    $minFecha = fechaInicioCicloLectivoReporte();
+    $hoy = fechaHoy();
+
+    if (!esFechaValida($desde) || !esFechaValida($hasta)) {
+        return "Ingresá fechas válidas en formato AAAA-MM-DD.";
+    }
+    if (!$esVerGuardado && ($desde < $minFecha || $hasta < $minFecha)) {
+        return "Solo se permiten fechas del ciclo lectivo actual (desde el " . date('d/m/Y', strtotime($minFecha)) . " hasta hoy). No se pueden generar reportes de años pasados ni del receso de verano.";
+    }
+    if ($desde > $hoy || $hasta > $hoy) {
+        return "No se pueden generar reportes con fechas futuras.";
+    }
+    if ($desde > $hasta) {
+        return "Rango de fechas inválido: la fecha 'Desde' no puede ser posterior a la fecha 'Hasta'.";
+    }
+    if (!$esVerGuardado && !rangoTieneDiasHabilesEscolares($desde, $hasta)) {
+        return "El rango seleccionado no incluye días hábiles de cursada (solo fin de semana o feriado). Elegí un período con días de clase.";
+    }
+    return null;
+}

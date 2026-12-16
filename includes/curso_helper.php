@@ -113,3 +113,141 @@ function asegurarColumnaDivisionCursos(mysqli $conn): void
         }
     }
 }
+
+/**
+ * Normaliza un texto para comparación insensible a mayúsculas y tildes.
+ */
+function normalizarClaveTexto(string $texto): string
+{
+    $t = mb_strtolower(trim($texto), 'UTF-8');
+    return strtr($t, [
+        'á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u',
+        'ü' => 'u', 'ñ' => 'n', 'à' => 'a', 'è' => 'e', 'ì' => 'i',
+        'ò' => 'o', 'ù' => 'u',
+    ]);
+}
+
+/**
+ * Determina si un curso pertenece a Ciclo Básico (1° a 3° o especialidad Ciclo Básico).
+ */
+function esCursoCicloBasico(array $curso): bool
+{
+    $anio = (int)($curso['anio'] ?? 0);
+    $espNorm = normalizarClaveTexto((string)($curso['especialidad'] ?? ''));
+    if (strpos($espNorm, 'ciclo basico') !== false) {
+        return true;
+    }
+    return $anio > 0 && $anio <= 3;
+}
+
+/**
+ * Verifica si una materia es compatible con un curso según ciclo (Básico / Superior / Todos)
+ * y especialidad objetivo (si fue definida).
+ */
+function esMateriaCompatibleConCurso(array $materia, array $curso, ?string &$motivoError = null): bool
+{
+    $esBasico = esCursoCicloBasico($curso);
+    $cicloMat = trim((string)($materia['ciclo'] ?? 'Todos'));
+    $espMat = trim((string)($materia['especialidad_objetivo'] ?? ''));
+    $espCurso = trim((string)($curso['especialidad'] ?? ''));
+    $nombreMat = trim((string)($materia['nombre'] ?? 'La materia'));
+    $cursoLabel = formatearCurso($curso['anio'] ?? 0, $curso['division'] ?? '');
+
+    if ($cicloMat === 'Ciclo Superior' && $esBasico) {
+        $motivoError = "La materia \"{$nombreMat}\" corresponde a Ciclo Superior (4° a 7°) y no puede asignarse a {$cursoLabel} ({$espCurso}).";
+        return false;
+    }
+
+    if ($cicloMat === 'Ciclo Básico' && !$esBasico) {
+        $motivoError = "La materia \"{$nombreMat}\" corresponde a Ciclo Básico (1° a 3°) y no puede asignarse a {$cursoLabel} ({$espCurso}).";
+        return false;
+    }
+
+    if ($espMat !== '') {
+        $espCursoNorm = normalizarClaveTexto($espCurso);
+        $permitidas = array_filter(array_map('trim', explode(',', $espMat)), static fn($v) => $v !== '');
+        $coincide = false;
+        foreach ($permitidas as $p) {
+            if (normalizarClaveTexto($p) === $espCursoNorm) {
+                $coincide = true;
+                break;
+            }
+        }
+        if (!$coincide) {
+            $motivoError = "La materia \"{$nombreMat}\" corresponde a la especialidad \"{$espMat}\" y no puede asignarse a {$cursoLabel} ({$espCurso}).";
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Asegura que la tabla `materias` tenga las columnas `ciclo` y `especialidad_objetivo`
+ * y clasifica las materias técnicas conocidas (ej. Inglés Técnico => Ciclo Superior).
+ */
+function asegurarEsquemaMaterias(mysqli $conn): void
+{
+    static $verificado = false;
+    if ($verificado) {
+        return;
+    }
+    $verificado = true;
+
+    $cols = [];
+    $res = @mysqli_query($conn, "SHOW COLUMNS FROM materias");
+    if (!$res) {
+        return;
+    }
+    while ($row = mysqli_fetch_assoc($res)) {
+        $cols[(string)$row['Field']] = true;
+    }
+
+    $reciente = false;
+    if (!isset($cols['ciclo'])) {
+        @mysqli_query($conn, "ALTER TABLE materias ADD COLUMN ciclo VARCHAR(30) NOT NULL DEFAULT 'Todos' AFTER codigo");
+        $reciente = true;
+    }
+    if (!isset($cols['especialidad_objetivo'])) {
+        @mysqli_query($conn, "ALTER TABLE materias ADD COLUMN especialidad_objetivo VARCHAR(120) DEFAULT NULL AFTER ciclo");
+        $reciente = true;
+    }
+
+    // Asegurar clasificación correcta en instalaciones previas (idempotente)
+    $clasificacion = [
+        'Inglés Técnico'             => ['Ciclo Superior', null],
+        'Análisis Matemático'        => ['Ciclo Superior', null],
+        'Seguridad e Higiene'        => ['Ciclo Superior', null],
+        'Proyecto Tecnológico'       => ['Ciclo Superior', null],
+        'Electrónica Digital'        => ['Ciclo Superior', 'Electrónica'],
+        'Programación Móvil'         => ['Ciclo Superior', 'Programación'],
+        'Bases de Datos'             => ['Ciclo Superior', 'Programación'],
+        'Desarrollo Web'             => ['Ciclo Superior', 'Programación'],
+        'Sistemas Digitales'         => ['Ciclo Superior', 'Electrónica, Programación'],
+        'Redes y Telecomunicaciones' => ['Ciclo Superior', 'Electrónica, Programación'],
+        'Taller de Electricidad'     => ['Ciclo Superior', 'Electrónica, Electromecánica'],
+    ];
+
+    if ($reciente) {
+        $stmtUpd = @mysqli_prepare($conn, "UPDATE materias SET ciclo = ?, especialidad_objetivo = ? WHERE nombre = ?");
+        if ($stmtUpd) {
+            foreach ($clasificacion as $nom => [$cicloVal, $espVal]) {
+                mysqli_stmt_bind_param($stmtUpd, "sss", $cicloVal, $espVal, $nom);
+                @mysqli_stmt_execute($stmtUpd);
+            }
+            mysqli_stmt_close($stmtUpd);
+        }
+        // Agregar Inglés general para Ciclo Básico si todavía no existe
+        @mysqli_query(
+            $conn,
+            "INSERT IGNORE INTO materias (nombre, codigo, ciclo, especialidad_objetivo, activo)
+             VALUES ('Inglés', 'INGB', 'Ciclo Básico', NULL, 1)"
+        );
+    } else {
+        // Garantizar siempre que Inglés Técnico no quede marcado como 'Todos' por error
+        @mysqli_query(
+            $conn,
+            "UPDATE materias SET ciclo = 'Ciclo Superior' WHERE nombre = 'Inglés Técnico' AND ciclo = 'Todos'"
+        );
+    }
+}

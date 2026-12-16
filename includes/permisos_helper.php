@@ -393,7 +393,7 @@ if (!function_exists('requerirPermiso')) {
     }
     ?>
     <title>Acceso restringido - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261214i">
+    <link rel="stylesheet" href="../css/style.css?v=20261216a">
 </head>
 <body>
 <div style="min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px;">

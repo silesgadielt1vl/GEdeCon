@@ -600,7 +600,7 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Gestión de Cursos y Pase de Año - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261214i">
+    <link rel="stylesheet" href="../css/style.css?v=20261216a">
     <style>
         .badge-curso-activo { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; background:#dcfce7; color:#166534; }
         .badge-curso-suspendido { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; background:#fef3c7; color:#92400e; }

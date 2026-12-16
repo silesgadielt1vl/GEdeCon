@@ -8,17 +8,25 @@ require_once("../includes/permisos_helper.php");
 
 protegerRol(["Administrador", "Directivo"]);
 requerirPermiso($conn, 'materias_horarios');
+asegurarEsquemaMaterias($conn);
 
 $rolActual = $_SESSION["rol"];
 $mensaje = "";
 $tipo_mensaje = "";
 $turnosBloque = ['Mañana', 'Tarde', 'Vespertino'];
+$ciclosMateriaValidos = ['Todos', 'Ciclo Básico', 'Ciclo Superior'];
 $mapaHoras = obtenerHorasCatedraMapa();
 
 // 1. Crear nueva materia en catálogo
 if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["crear_materia"])) {
     $nombre_mat = trim($_POST["nombre_materia"] ?? "");
     $codigo_mat = trim($_POST["codigo_materia"] ?? "");
+    $ciclo_mat = trim($_POST["ciclo_materia"] ?? "Todos");
+    $esp_mat = trim($_POST["especialidad_materia"] ?? "");
+
+    if (!in_array($ciclo_mat, $ciclosMateriaValidos, true)) {
+        $ciclo_mat = 'Todos';
+    }
 
     if (!esTextoConLetrasValido($nombre_mat, 100)) {
         $mensaje = "Ingrese un nombre de materia válido (debe contener letras y hasta 100 caracteres).";
@@ -26,14 +34,18 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["crear_materia"])) {
     } elseif (mb_strlen($codigo_mat, 'UTF-8') > 20) {
         $mensaje = "La abreviatura de la materia no puede superar los 20 caracteres.";
         $tipo_mensaje = "error";
+    } elseif ($esp_mat !== "" && !esTextoConLetrasValido($esp_mat, 120)) {
+        $mensaje = "La especialidad opcional debe contener texto válido (hasta 120 caracteres).";
+        $tipo_mensaje = "error";
     } else {
         $codigoDb = $codigo_mat !== "" ? $codigo_mat : null;
-        $stmt = mysqli_prepare($conn, "INSERT INTO materias (nombre, codigo, activo) VALUES (?, ?, 1)");
+        $espDb = $esp_mat !== "" ? $esp_mat : null;
+        $stmt = mysqli_prepare($conn, "INSERT INTO materias (nombre, codigo, ciclo, especialidad_objetivo, activo) VALUES (?, ?, ?, ?, 1)");
         if ($stmt) {
-            mysqli_stmt_bind_param($stmt, "ss", $nombre_mat, $codigoDb);
+            mysqli_stmt_bind_param($stmt, "ssss", $nombre_mat, $codigoDb, $ciclo_mat, $espDb);
             if (mysqli_stmt_execute($stmt)) {
                 $mid = mysqli_insert_id($conn);
-                registrarAuditoria($conn, 'CREAR_MATERIA', 'materias', $mid, "Nueva materia: $nombre_mat");
+                registrarAuditoria($conn, 'CREAR_MATERIA', 'materias', $mid, "Nueva materia: $nombre_mat ($ciclo_mat" . ($espDb ? " - $espDb" : "") . ")");
                 mysqli_stmt_close($stmt);
                 header("Location: asignar_materias.php?ok=1");
                 exit;
@@ -152,25 +164,29 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["guardar_horarios_mate
                 $profesorExistente = (int)($rowEd["profesor_id"] ?? 0);
             } else {
                 // Validar curso activo
-                $stmtValC = mysqli_prepare($conn, "SELECT id FROM cursos WHERE id = ? AND activo = 1 LIMIT 1");
+                $stmtValC = mysqli_prepare($conn, "SELECT id, anio, division, especialidad FROM cursos WHERE id = ? AND activo = 1 LIMIT 1");
                 mysqli_stmt_bind_param($stmtValC, "i", $curso_id);
                 mysqli_stmt_execute($stmtValC);
                 $rVC = mysqli_stmt_get_result($stmtValC);
-                $cursoOk = ($rVC && mysqli_num_rows($rVC) > 0);
+                $cursoRowVal = $rVC ? mysqli_fetch_assoc($rVC) : null;
                 mysqli_stmt_close($stmtValC);
-                if (!$cursoOk) {
+                if (!$cursoRowVal) {
                     throw new Exception("El curso seleccionado no existe o está suspendido.");
                 }
 
-                // Validar materia activa
-                $stmtValM = mysqli_prepare($conn, "SELECT id FROM materias WHERE id = ? AND activo = 1 LIMIT 1");
+                // Validar materia activa y compatibilidad con el ciclo / especialidad del curso
+                $stmtValM = mysqli_prepare($conn, "SELECT id, nombre, ciclo, especialidad_objetivo FROM materias WHERE id = ? AND activo = 1 LIMIT 1");
                 mysqli_stmt_bind_param($stmtValM, "i", $materia_id);
                 mysqli_stmt_execute($stmtValM);
                 $rVM = mysqli_stmt_get_result($stmtValM);
-                $matOk = ($rVM && mysqli_num_rows($rVM) > 0);
+                $matRowVal = $rVM ? mysqli_fetch_assoc($rVM) : null;
                 mysqli_stmt_close($stmtValM);
-                if (!$matOk) {
+                if (!$matRowVal) {
                     throw new Exception("La materia seleccionada no existe o está inactiva.");
+                }
+                $motivoIncomp = null;
+                if (!esMateriaCompatibleConCurso($matRowVal, $cursoRowVal, $motivoIncomp)) {
+                    throw new Exception($motivoIncomp ?: "La materia seleccionada no corresponde al ciclo o especialidad de este curso.");
                 }
 
                 // Buscar si la materia ya estaba vinculada al curso
@@ -386,13 +402,18 @@ if (isset($_GET["ok"])) {
 
 // Datos para selects
 $cursosArr = [];
+$especialidadesCat = [];
 $rCur = mysqli_query($conn, "SELECT id, anio, division, especialidad, ciclo_lectivo, turno FROM cursos WHERE activo = 1 ORDER BY anio, division");
 while ($rCur && ($c = mysqli_fetch_assoc($rCur))) {
     $cursosArr[] = $c;
+    $espC = trim((string)($c['especialidad'] ?? ''));
+    if ($espC !== '' && !in_array($espC, $especialidadesCat, true) && normalizarClaveTexto($espC) !== 'ciclo basico') {
+        $especialidadesCat[] = $espC;
+    }
 }
 
 $materiasArr = [];
-$rMat = mysqli_query($conn, "SELECT id, nombre, codigo FROM materias WHERE activo = 1 ORDER BY nombre");
+$rMat = mysqli_query($conn, "SELECT id, nombre, codigo, ciclo, especialidad_objetivo FROM materias WHERE activo = 1 ORDER BY nombre");
 while ($rMat && ($m = mysqli_fetch_assoc($rMat))) {
     $materiasArr[] = $m;
 }
@@ -620,7 +641,7 @@ $sidebar = ($rolActual === "Administrador")
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Materias y Horarios - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261214i">
+    <link rel="stylesheet" href="../css/style.css?v=20261216a">
     <style>
         .step-block {
             border: 1px solid var(--border, rgba(148,163,184,0.22));
@@ -791,12 +812,29 @@ $sidebar = ($rolActual === "Administrador")
                 <?php echo csrfField(); ?>
                 <div class="form-grid">
                     <div>
-                        <label>Nombre de la Materia *</label>
-                        <input type="text" name="nombre_materia" maxlength="100" placeholder="Ej: Física, Filosofía, Laboratorio de Hardware..." required>
+                        <label for="nombre_materia">Nombre de la Materia *</label>
+                        <input type="text" id="nombre_materia" name="nombre_materia" maxlength="100" placeholder="Ej: Física, Filosofía, Laboratorio de Hardware..." required>
                     </div>
                     <div>
-                        <label>Abreviatura (opcional)</label>
-                        <input type="text" name="codigo_materia" maxlength="20" placeholder="Ej: FIL, FIS, MAT">
+                        <label for="codigo_materia">Abreviatura (opcional)</label>
+                        <input type="text" id="codigo_materia" name="codigo_materia" maxlength="20" placeholder="Ej: FIL, FIS, MAT">
+                    </div>
+                    <div>
+                        <label for="ciclo_materia">Ciclo aplicable</label>
+                        <select id="ciclo_materia" name="ciclo_materia">
+                            <option value="Todos">Todos los ciclos (1° a 7°)</option>
+                            <option value="Ciclo Básico">Ciclo Básico (1° a 3°)</option>
+                            <option value="Ciclo Superior">Ciclo Superior (4° a 7°)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="especialidad_materia">Especialidad (opcional, vacío = común)</label>
+                        <input type="text" id="especialidad_materia" name="especialidad_materia" list="lista_esp_materias" maxlength="120" placeholder="Dejar vacío para todas o ej: Electrónica, Programación...">
+                        <datalist id="lista_esp_materias">
+                            <?php foreach ($especialidadesCat as $ec): ?>
+                                <option value="<?php echo htmlspecialchars($ec, ENT_QUOTES, 'UTF-8'); ?>">
+                            <?php endforeach; ?>
+                        </datalist>
                     </div>
                 </div>
                 <button type="submit" name="crear_materia" class="btn">Agregar Materia</button>
@@ -844,6 +882,8 @@ $sidebar = ($rolActual === "Administrador")
                                     <option
                                         value="<?php echo (int)$c['id']; ?>"
                                         data-turno="<?php echo htmlspecialchars($c['turno'], ENT_QUOTES, 'UTF-8'); ?>"
+                                        data-anio="<?php echo (int)$c['anio']; ?>"
+                                        data-especialidad="<?php echo htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8'); ?>"
                                         <?php echo $cursoFormDef === (int)$c['id'] ? 'selected' : ''; ?>
                                     >
                                         <?php echo formatearCursoHtml($c['anio'], $c['division']); ?> - <?php echo htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8'); ?> (<?php echo (int)$c['ciclo_lectivo']; ?> · <?php echo htmlspecialchars($c['turno'], ENT_QUOTES, 'UTF-8'); ?>)
@@ -858,9 +898,19 @@ $sidebar = ($rolActual === "Administrador")
                             <?php endif; ?>
                             <select name="<?php echo $cmEditando ? 'materia_id_visual' : 'materia_id'; ?>" id="materia_id" <?php echo $cmEditando ? 'disabled' : 'required'; ?>>
                                 <option value="">Seleccionar materia...</option>
-                                <?php foreach ($materiasArr as $m): ?>
-                                    <option value="<?php echo (int)$m['id']; ?>" <?php echo $materiaFormDef === (int)$m['id'] ? 'selected' : ''; ?>>
-                                        <?php echo htmlspecialchars($m['nombre'] . (!empty($m['codigo']) ? ' (' . $m['codigo'] . ')' : ''), ENT_QUOTES, 'UTF-8'); ?>
+                                <?php foreach ($materiasArr as $m):
+                                    $etMat = $m['nombre'] . (!empty($m['codigo']) ? ' (' . $m['codigo'] . ')' : '');
+                                    if (!empty($m['ciclo']) && $m['ciclo'] !== 'Todos') {
+                                        $etMat .= ' — ' . $m['ciclo'];
+                                    }
+                                ?>
+                                    <option
+                                        value="<?php echo (int)$m['id']; ?>"
+                                        data-ciclo="<?php echo htmlspecialchars((string)($m['ciclo'] ?? 'Todos'), ENT_QUOTES, 'UTF-8'); ?>"
+                                        data-especialidad="<?php echo htmlspecialchars((string)($m['especialidad_objetivo'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                                        <?php echo $materiaFormDef === (int)$m['id'] ? 'selected' : ''; ?>
+                                    >
+                                        <?php echo htmlspecialchars($etMat, ENT_QUOTES, 'UTF-8'); ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
@@ -1028,6 +1078,18 @@ $sidebar = ($rolActual === "Administrador")
     const HORAS_POR_TURNO = <?php echo json_encode($horasPorTurnoJs, JSON_UNESCAPED_UNICODE); ?>;
     const BLOQUES_INICIALES = <?php echo json_encode($bloquesInicialesJs, JSON_UNESCAPED_UNICODE); ?>;
     const CM_EXISTENTES = <?php echo json_encode($cmPorClaveCursoMateria, JSON_UNESCAPED_UNICODE); ?>;
+    const MATERIAS_CATALOGO = <?php echo json_encode(array_map(static function ($m) {
+        $et = $m['nombre'] . (!empty($m['codigo']) ? ' (' . $m['codigo'] . ')' : '');
+        if (!empty($m['ciclo']) && $m['ciclo'] !== 'Todos') {
+            $et .= ' — ' . $m['ciclo'];
+        }
+        return [
+            'id' => (int)$m['id'],
+            'label' => $et,
+            'ciclo' => (string)($m['ciclo'] ?? 'Todos'),
+            'especialidad' => (string)($m['especialidad_objetivo'] ?? ''),
+        ];
+    }, $materiasArr), JSON_UNESCAPED_UNICODE); ?>;
     const MODO_EDICION = <?php echo $cmEditando ? 'true' : 'false'; ?>;
     const DIAS_SEMANA = [
         { id: 1, nombre: 'Lunes' },
@@ -1234,8 +1296,57 @@ $sidebar = ($rolActual === "Administrador")
         });
     }
 
+    function normalizarTextoJs(str) {
+        return String(str || '')
+            .trim()
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function filtrarMateriasPorCurso() {
+        if (MODO_EDICION || !selCurso || !selMateria) return;
+        const optCur = selCurso.options[selCurso.selectedIndex];
+        const curVal = selCurso.value;
+        const prevMat = selMateria.value;
+
+        selMateria.innerHTML = '';
+        selMateria.add(new Option(curVal ? 'Seleccionar materia...' : 'Primero seleccioná un curso...', ''));
+
+        if (!curVal || !optCur) {
+            return;
+        }
+
+        const anio = parseInt(optCur.getAttribute('data-anio') || '0', 10);
+        const espCurso = optCur.getAttribute('data-especialidad') || '';
+        const espCursoNorm = normalizarTextoJs(espCurso);
+        const esBasico = espCursoNorm.indexOf('ciclo basico') !== -1 || (anio > 0 && anio <= 3);
+
+        let prevSigueValida = false;
+        MATERIAS_CATALOGO.forEach((m) => {
+            const cicloMat = m.ciclo || 'Todos';
+            if (cicloMat === 'Ciclo Superior' && esBasico) return;
+            if (cicloMat === 'Ciclo Básico' && !esBasico) return;
+            if (m.especialidad && m.especialidad.trim() !== '') {
+                const permitidas = m.especialidad.split(',').map(normalizarTextoJs).filter(Boolean);
+                if (permitidas.length > 0 && !permitidas.includes(espCursoNorm)) {
+                    return;
+                }
+            }
+            selMateria.add(new Option(m.label, String(m.id)));
+            if (String(m.id) === String(prevMat)) {
+                prevSigueValida = true;
+            }
+        });
+
+        if (prevSigueValida) {
+            selMateria.value = String(prevMat);
+        }
+    }
+
     if (selCurso && !MODO_EDICION) {
         selCurso.addEventListener('change', () => {
+            filtrarMateriasPorCurso();
             const turnoCurso = obtenerTurnoCursoSeleccionado();
             const filas = contenedor.querySelectorAll('.bloque-fila');
             if (filas.length === 1) {
@@ -1260,6 +1371,7 @@ $sidebar = ($rolActual === "Administrador")
 
     // Cargar filas iniciales
     BLOQUES_INICIALES.forEach((bl) => crearFilaBloque(bl));
+    filtrarMateriasPorCurso();
     verificarExistente();
 })();
 </script>

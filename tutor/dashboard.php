@@ -209,7 +209,7 @@ if ($totalAlumnos > 0) {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261214i"
+        href="../css/style.css?v=20261216a"
     >
 
     <style>

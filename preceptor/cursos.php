@@ -129,7 +129,7 @@ usort($materias_manana, fn($a, $b) => $a['hora_inicio'] <=> $b['hora_inicio']);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Mis Cursos y Materias</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261214i">
+    <link rel="stylesheet" href="../css/style.css?v=20261216a">
     <link rel="stylesheet" href="../css/preceptor_sidebar.css">
     <link rel="stylesheet" href="../css/preceptor_cursos.css">
     <style>

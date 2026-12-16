@@ -264,7 +264,7 @@ if ($debeCargarCert && count($curso_ids) > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Validación de Certificados - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261214i">
+    <link rel="stylesheet" href="../css/style.css?v=20261216a">
     <style>
         .cert-reject-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
         .cert-reject-input { min-height: 34px; padding: 6px 10px; margin-bottom: 0; width: 185px; font-size: 13px; }

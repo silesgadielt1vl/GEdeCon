@@ -4,6 +4,7 @@ require_once("../conexion.php");
 require_once("../includes/asistencia_helper.php");
 require_once("../preceptor/horarios_helper.php");
 require_once("../includes/permisos_helper.php");
+require_once("../includes/excel_helper.php");
 
 protegerRol(["Profesor"]);
 requerirPermiso($conn, 'consultar_asistencia');
@@ -49,27 +50,53 @@ if ($cm_id > 0) {
     mysqli_stmt_close($stmt);
 }
 
-if (isset($_GET['export']) && $_GET['export'] === 'csv' && $cm_id > 0 && isset($materiasPorId[$cm_id])) {
+$exportProf = strtolower(trim((string)($_GET['export'] ?? '')));
+if (in_array($exportProf, ['xlsx', 'csv'], true) && $cm_id > 0 && isset($materiasPorId[$cm_id])) {
     $mInfo = $materiasPorId[$cm_id];
-    $fname = 'asistencia_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $mInfo['materia_nombre']) . '_' . date('Ymd') . '.csv';
-    header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="' . $fname . '"');
-    echo "\xEF\xBB\xBF";
-    $out = fopen('php://output', 'w');
-    fputcsv($out, ['Alumno', 'Clases registradas', 'Faltas injustificadas', 'Justificadas', '% Asistencia', 'Condición'], ';');
-    foreach ($resumenAlumnos as $r) {
-        $pct = (int)$r['total_clases'] > 0 ? round(((int)$r['efectivas'] / (int)$r['total_clases']) * 100, 1) : 100.0;
-        fputcsv($out, [
-            $r['apellido'] . ', ' . $r['nombre'],
-            (int)$r['total_clases'],
-            number_format((float)$r['faltas_injust'], 2, ',', ''),
-            (int)$r['justificadas'],
-            number_format($pct, 1, ',', '') . '%',
-            $pct >= $pctMinAsist ? 'En condiciones' : "Debajo del {$pctMinAsist}%"
-        ], ';');
+    $matSlug = preg_replace('/[^a-zA-Z0-9_-]/', '_', $mInfo['materia_nombre']);
+    if ($exportProf === 'xlsx') {
+        $rowsP = [];
+        foreach ($resumenAlumnos as $r) {
+            $pct = (int)$r['total_clases'] > 0 ? round(((int)$r['efectivas'] / (int)$r['total_clases']) * 100, 1) : 100.0;
+            $rowsP[] = [
+                $r['apellido'] . ', ' . $r['nombre'],
+                ['v' => (int)$r['total_clases'], 't' => 'int'],
+                ['v' => (float)$r['faltas_injust'], 't' => 'dec'],
+                ['v' => (int)$r['justificadas'], 't' => 'int'],
+                ['v' => number_format($pct, 1, ',', '') . '%', 't' => 'center'],
+                ['v' => ($pct >= $pctMinAsist ? 'En condiciones' : "Debajo del {$pctMinAsist}%"), 't' => ($pct >= $pctMinAsist ? 'badge_ok' : 'badge_risk')],
+            ];
+        }
+        $cursoTitP = formatearCurso($mInfo['anio'], $mInfo['division']) . ' — ' . ($mInfo['especialidad'] ?? '');
+        gedeconDescargarXlsx("asistencia_{$matSlug}_" . date('Ymd') . '.xlsx', [[
+            'name' => 'Asistencia',
+            'title' => (string)($cfgInst['nombre_escuela'] ?? 'GEdeCon') . ' — ' . $mInfo['materia_nombre'],
+            'subtitle' => 'Curso: ' . $cursoTitP . ' · Generado el ' . date('d/m/Y H:i') . ' · Mínimo: ' . $pctMinAsist . '%',
+            'headers' => ['Alumno', 'Clases Registradas', 'Faltas Injustificadas', 'Justificadas', '% Asistencia', 'Condición'],
+            'rows' => $rowsP,
+            'empty_message' => 'No hay datos de asistencia para mostrar en esta materia.',
+        ]]);
+    } else {
+        $fname = 'asistencia_' . $matSlug . '_' . date('Ymd') . '.csv';
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $fname . '"');
+        echo "\xEF\xBB\xBF";
+        $out = fopen('php://output', 'w');
+        fputcsv($out, ['Alumno', 'Clases registradas', 'Faltas injustificadas', 'Justificadas', '% Asistencia', 'Condición'], ';');
+        foreach ($resumenAlumnos as $r) {
+            $pct = (int)$r['total_clases'] > 0 ? round(((int)$r['efectivas'] / (int)$r['total_clases']) * 100, 1) : 100.0;
+            fputcsv($out, [
+                $r['apellido'] . ', ' . $r['nombre'],
+                (int)$r['total_clases'],
+                number_format((float)$r['faltas_injust'], 2, ',', ''),
+                (int)$r['justificadas'],
+                number_format($pct, 1, ',', '') . '%',
+                $pct >= $pctMinAsist ? 'En condiciones' : "Debajo del {$pctMinAsist}%"
+            ], ';');
+        }
+        fclose($out);
+        exit;
     }
-    fclose($out);
-    exit;
 }
 ?>
 <!DOCTYPE html>
@@ -79,7 +106,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv' && $cm_id > 0 && isset($
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Consultar Asistencia - Profesor - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261214i">
+    <link rel="stylesheet" href="../css/style.css?v=20261216a">
 </head>
 <body>
 <div class="container">
@@ -130,7 +157,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv' && $cm_id > 0 && isset($
                     <?php endif; ?>
                 </div>
                 <?php if ($cm_id > 0 && count($resumenAlumnos) > 0): ?>
-                    <a href="?curso_materia_id=<?php echo $cm_id; ?>&export=csv" class="btn-secondary" style="padding:8px 14px; font-size:0.84rem;">Exportar CSV</a>
+                    <a href="?curso_materia_id=<?php echo $cm_id; ?>&export=xlsx" class="btn-secondary" style="padding:8px 14px; font-size:0.84rem;">Exportar Excel (.xlsx)</a>
                 <?php endif; ?>
             </div>
             <?php if (count($resumenAlumnos) === 0): ?>

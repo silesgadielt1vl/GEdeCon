@@ -404,6 +404,194 @@ if (!function_exists('obtenerReporteIndividualAlumno')) {
     }
 }
 
+if (!function_exists('exportarExcelReporteIndividualAlumno')) {
+    require_once __DIR__ . '/excel_helper.php';
+
+    function exportarExcelReporteIndividualAlumno(array $rep, array $cfgInst): void
+    {
+        $al = $rep['alumno'];
+        $res = $rep['resumen'];
+        $pctMin = (int)($cfgInst['porcentaje_asistencia_minimo'] ?? 75);
+        $n1 = (float)($cfgInst['alerta_nivel_1_faltas'] ?? 10);
+        $n2 = (float)($cfgInst['alerta_nivel_2_faltas'] ?? 20);
+        $n3 = (float)($cfgInst['alerta_nivel_3_faltas'] ?? 28);
+        $escuela = (string)($cfgInst['nombre_escuela'] ?? 'GEdeCon');
+
+        $cursoTxt = $al['anio'] !== null
+            ? (formatearCurso($al['anio'], $al['division']) . ' — ' . ($al['especialidad'] ?? '') . (!empty($al['turno']) ? ' (' . $al['turno'] . ')' : ''))
+            : 'Sin curso actual asignado';
+
+        $periodoTxt = date('d/m/Y', strtotime($rep['fecha_desde'])) . ' al ' . date('d/m/Y', strtotime($rep['fecha_hasta']));
+        $faltasCiclo = (float)$res['faltas_ciclo'];
+        if ($faltasCiclo >= $n3) {
+            $estadoCiclo = ['v' => ($cfgInst['alerta_nivel_3_etiqueta'] ?? 'Límite alcanzado') . ' (' . formatearNumeroFalta($faltasCiclo) . ' faltas)', 't' => 'badge_risk'];
+        } elseif ($faltasCiclo >= $n2) {
+            $estadoCiclo = ['v' => ($cfgInst['alerta_nivel_2_etiqueta'] ?? 'Nivel 2') . ' (' . formatearNumeroFalta($faltasCiclo) . ' faltas)', 't' => 'badge_risk'];
+        } elseif ($faltasCiclo >= $n1) {
+            $estadoCiclo = ['v' => ($cfgInst['alerta_nivel_1_etiqueta'] ?? 'Nivel 1') . ' (' . formatearNumeroFalta($faltasCiclo) . ' faltas)', 't' => 'badge_warn'];
+        } else {
+            $estadoCiclo = ['v' => 'Situación normal (' . formatearNumeroFalta($faltasCiclo) . ' faltas)', 't' => 'badge_ok'];
+        }
+
+        // Hoja 1: Resumen general
+        $tutoresRows = [];
+        foreach ($rep['tutores'] as $t) {
+            $tutoresRows[] = [
+                $t['apellido'] . ', ' . $t['nombre'],
+                $t['parentesco'] ?: 'Tutor',
+                $t['telefono'] ?: '—',
+                $t['email'] ?: '—',
+            ];
+        }
+
+        $hojaResumen = [
+            'name' => 'Resumen',
+            'title' => $escuela . ' — Reporte Individual de Alumno',
+            'subtitle' => 'Generado el ' . date('d/m/Y H:i') . ' · Período: ' . $periodoTxt,
+            'blocks' => [
+                [
+                    'section' => 'Datos del Alumno',
+                    'rows' => [
+                        [['v' => 'Alumno', 't' => 'kpi_label'], ['v' => $al['apellido'] . ', ' . $al['nombre'], 't' => 'kpi_val'], ['v' => 'DNI', 't' => 'kpi_label'], ['v' => (string)$al['dni'], 't' => 'kpi_val']],
+                        [['v' => 'Curso Actual', 't' => 'kpi_label'], ['v' => $cursoTxt, 't' => 'kpi_val'], ['v' => 'Período Evaluado', 't' => 'kpi_label'], ['v' => $periodoTxt, 't' => 'kpi_val']],
+                        [['v' => 'Estado del Ciclo', 't' => 'kpi_label'], $estadoCiclo, ['v' => 'Mínimo Asistencia', 't' => 'kpi_label'], ['v' => $pctMin . '% por materia', 't' => 'center']],
+                    ],
+                ],
+                [
+                    'section' => 'Indicadores del Período',
+                    'rows' => [
+                        [['v' => 'Porcentaje de Asistencia', 't' => 'kpi_label'], ['v' => number_format((float)$res['porcentaje_asistencia'], 1, ',', '') . '%', 't' => ((float)$res['porcentaje_asistencia'] >= $pctMin ? 'badge_ok' : 'badge_risk')], ['v' => 'Total Clases Registradas', 't' => 'kpi_label'], ['v' => (int)$res['total_clases'], 't' => 'int']],
+                        [['v' => 'Presentes', 't' => 'kpi_label'], ['v' => (int)$res['presentes'], 't' => 'int'], ['v' => 'Llegadas Tarde', 't' => 'kpi_label'], ['v' => (int)$res['llegadas_tarde'], 't' => 'int']],
+                        [['v' => 'Ausente con Presente', 't' => 'kpi_label'], ['v' => (int)$res['ausentes_presente'], 't' => 'int'], ['v' => 'Ausentes', 't' => 'kpi_label'], ['v' => (int)$res['ausentes'], 't' => 'int']],
+                        [['v' => 'Faltas Injustificadas (Período)', 't' => 'kpi_label'], ['v' => (float)$res['faltas_injustificadas'], 't' => 'dec'], ['v' => 'Faltas Justificadas (Período)', 't' => 'kpi_label'], ['v' => (float)$res['faltas_justificadas'], 't' => 'dec']],
+                        [['v' => 'Faltas Injustificadas (Ciclo Completo)', 't' => 'kpi_label'], ['v' => $faltasCiclo, 't' => 'dec'], ['v' => 'Alertas / Retiros en Período', 't' => 'kpi_label'], ['v' => count($rep['alertas']) . ' alerta(s) · ' . count($rep['retiros']) . ' retiro(s)', 't' => 'center']],
+                    ],
+                ],
+                [
+                    'section' => 'Tutores / Responsables Vinculados',
+                    'headers' => ['Apellido y Nombre', 'Parentesco', 'Teléfono', 'Correo Electrónico'],
+                    'rows' => $tutoresRows,
+                    'empty_message' => 'Sin tutores vinculados registrados.',
+                ],
+            ],
+        ];
+
+        // Hoja 2: Resumen por Materia
+        $matRows = [];
+        foreach ($rep['por_materia'] as $pm) {
+            $pctM = (float)$pm['porcentaje'];
+            $condM = $pctM >= $pctMin
+                ? ['v' => 'En condiciones', 't' => 'badge_ok']
+                : ['v' => "Debajo del {$pctMin}%", 't' => 'badge_risk'];
+            $matRows[] = [
+                $pm['materia'],
+                ['v' => (int)$pm['clases'], 't' => 'int'],
+                ['v' => (int)$pm['presentes'], 't' => 'int'],
+                ['v' => (int)$pm['tardes'], 't' => 'int'],
+                ['v' => (int)$pm['ausentes_p'], 't' => 'int'],
+                ['v' => (int)$pm['ausentes'], 't' => 'int'],
+                ['v' => (int)$pm['justificados'], 't' => 'int'],
+                ['v' => (float)$pm['faltas'], 't' => 'dec'],
+                ['v' => number_format($pctM, 1, ',', '') . '%', 't' => 'center'],
+                $condM,
+            ];
+        }
+        $hojaMaterias = [
+            'name' => 'Por Materia',
+            'title' => 'Asistencia por Materia — ' . $al['apellido'] . ', ' . $al['nombre'],
+            'subtitle' => $cursoTxt . ' · Período: ' . $periodoTxt . ' · Requisito mínimo: ' . $pctMin . '%',
+            'headers' => ['Materia', 'Clases', 'Presentes', 'Tardes', 'Ausente c/ Pres.', 'Ausentes', 'Justificadas', 'Faltas Injust.', '% Asistencia', 'Condición'],
+            'rows' => $matRows,
+            'empty_message' => 'No hay registros de asistencia por materia en este período.',
+        ];
+
+        // Hoja 3: Detalle cronológico
+        $asistRows = [];
+        foreach ($rep['asistencias'] as $a) {
+            $est = (string)$a['estado'];
+            $estCell = ['v' => $est, 't' => ($est === 'Presente' ? 'badge_ok' : ($est === 'Llegada Tarde' ? 'badge_warn' : 'badge_risk'))];
+            $asistRows[] = [
+                ['v' => date('d/m/Y', strtotime($a['fecha'])), 't' => 'center'],
+                $a['materia'],
+                $estCell,
+                ['v' => $a['minutos_tarde'] !== null ? ((int)$a['minutos_tarde'] . ' min') : '—', 't' => 'center'],
+                ['v' => (float)$a['valor_falta'], 't' => 'dec'],
+                ['v' => ((int)$a['justificada'] === 1) ? 'Sí' : 'No', 't' => 'center'],
+                $a['registrado_por'] ?? '—',
+                $a['observacion'] ?: '—',
+            ];
+        }
+        $hojaAsistencias = [
+            'name' => 'Asistencias',
+            'title' => 'Detalle Cronológico de Asistencias — ' . $al['apellido'] . ', ' . $al['nombre'],
+            'subtitle' => $cursoTxt . ' · Período: ' . $periodoTxt,
+            'headers' => ['Fecha', 'Materia', 'Estado', 'Demora', 'Valor Falta', 'Justificada', 'Registrado Por', 'Observación'],
+            'rows' => $asistRows,
+            'empty_message' => 'Sin registros de asistencia en el período consultado.',
+        ];
+
+        // Hoja 4: Alertas, Retiros y Certificados
+        $alertaRows = [];
+        foreach ($rep['alertas'] as $alr) {
+            $alertaRows[] = [
+                ['v' => date('d/m/Y H:i', strtotime($alr['fecha_generacion'])), 't' => 'center'],
+                ['v' => (string)$alr['nivel_alerta'], 't' => 'badge_warn'],
+                ['v' => (float)$alr['faltas_acumuladas'], 't' => 'dec'],
+                ['v' => ((int)$alr['notificado'] === 1) ? 'Notificada' : 'Pendiente', 't' => 'center'],
+                (string)($alr['mensaje'] ?? '—'),
+            ];
+        }
+        $retiroRows = [];
+        foreach ($rep['retiros'] as $rt) {
+            $retiroRows[] = [
+                ['v' => date('d/m/Y H:i', strtotime($rt['fecha_hora'])), 't' => 'center'],
+                $rt['tutor_nombre'] ?: 'Retiro propio (mayor de edad)',
+                $rt['preceptor_nombre'] ?: '—',
+                (string)($rt['motivo'] ?? '—'),
+            ];
+        }
+        $certRows = [];
+        foreach ($rep['certificados'] as $ct) {
+            $estC = (string)($ct['estado'] ?? 'Pendiente');
+            $certRows[] = [
+                ['v' => !empty($ct['fecha_falta']) ? date('d/m/Y', strtotime($ct['fecha_falta'])) : date('d/m/Y', strtotime($ct['fecha_presentacion'])), 't' => 'center'],
+                (string)($ct['materia'] ?: 'Inasistencia'),
+                ['v' => $estC, 't' => ($estC === 'Aprobado' ? 'badge_ok' : ($estC === 'Rechazado' ? 'badge_risk' : 'badge_warn'))],
+                (string)($ct['observaciones'] ?: ($ct['motivo_rechazo'] ?: '—')),
+            ];
+        }
+        $hojaEventos = [
+            'name' => 'Alertas y Retiros',
+            'title' => 'Alertas, Retiros y Certificados — ' . $al['apellido'] . ', ' . $al['nombre'],
+            'subtitle' => $cursoTxt . ' · Período: ' . $periodoTxt,
+            'blocks' => [
+                [
+                    'section' => 'Alertas de Asistencia',
+                    'headers' => ['Fecha', 'Nivel', 'Faltas Acum.', 'Estado', 'Detalle'],
+                    'rows' => $alertaRows,
+                    'empty_message' => 'Sin alertas registradas en este período.',
+                ],
+                [
+                    'section' => 'Retiros Anticipados',
+                    'headers' => ['Fecha y Hora', 'Retirado Por / Condición', 'Preceptor', 'Motivo'],
+                    'rows' => $retiroRows,
+                    'empty_message' => 'Sin retiros anticipados en este período.',
+                ],
+                [
+                    'section' => 'Certificados Médicos',
+                    'headers' => ['Fecha Falta', 'Materia', 'Estado', 'Observaciones'],
+                    'rows' => $certRows,
+                    'empty_message' => 'Sin certificados presentados en este período.',
+                ],
+            ],
+        ];
+
+        $slug = preg_replace('/[^a-zA-Z0-9_-]/', '_', $al['apellido'] . '_' . $al['nombre']);
+        $fname = "reporte_alumno_{$slug}_" . date('Ymd') . ".xlsx";
+        gedeconDescargarXlsx($fname, [$hojaResumen, $hojaMaterias, $hojaAsistencias, $hojaEventos]);
+    }
+}
+
 if (!function_exists('exportarCsvReporteIndividualAlumno')) {
     function exportarCsvReporteIndividualAlumno(array $rep): void
     {
@@ -535,7 +723,7 @@ if (!function_exists('renderizarReporteIndividualAlumno')) {
                     </div>
                 </div>
                 <div class="hide-on-print" style="display:flex; gap:8px; flex-wrap:wrap;">
-                    <a href="<?php echo htmlspecialchars($csvUrl, ENT_QUOTES, 'UTF-8'); ?>" class="btn-secondary">Exportar CSV</a>
+                    <a href="<?php echo htmlspecialchars($csvUrl, ENT_QUOTES, 'UTF-8'); ?>" class="btn-secondary">Exportar Excel (.xlsx)</a>
                     <button type="button" onclick="window.print()" class="btn">Imprimir / PDF</button>
                 </div>
             </div>

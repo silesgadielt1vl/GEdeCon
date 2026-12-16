@@ -404,9 +404,42 @@
 
   window.gedeconEnhanceResponsiveTables = enhanceResponsiveTables;
 
+  var EYE_ICONS_HTML =
+    '<svg class="icon-eye" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>' +
+      '<circle cx="12" cy="12" r="3"></circle>' +
+    '</svg>' +
+    '<svg class="icon-eye-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>' +
+      '<line x1="1" y1="1" x2="23" y2="23"></line>' +
+    '</svg>';
+
+  function enhancePasswordInputs(root) {
+    var scope = root || document;
+    var inputs = scope.querySelectorAll ? scope.querySelectorAll('input[type="password"]') : [];
+    for (var i = 0; i < inputs.length; i++) {
+      var inp = inputs[i];
+      if (!inp.parentNode || inp.closest('.password-field-wrap')) continue;
+      var wrap = document.createElement('div');
+      wrap.className = 'password-field-wrap';
+      inp.parentNode.insertBefore(wrap, inp);
+      wrap.appendChild(inp);
+
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'password-toggle-btn';
+      btn.setAttribute('aria-label', 'Mostrar contraseña');
+      btn.setAttribute('title', 'Mostrar contraseña');
+      btn.setAttribute('aria-pressed', 'false');
+      btn.innerHTML = EYE_ICONS_HTML;
+      wrap.appendChild(btn);
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     injectDesktopTopbar();
     applyTheme(getSaved(), false);
+    enhancePasswordInputs(document);
     enhanceResponsiveTables(document);
 
     if (typeof MutationObserver !== 'undefined' && document.body) {
@@ -414,6 +447,7 @@
       var observer = new MutationObserver(function () {
         if (tableEnhanceTimer) clearTimeout(tableEnhanceTimer);
         tableEnhanceTimer = setTimeout(function () {
+          enhancePasswordInputs(document);
           enhanceResponsiveTables(document);
         }, 120);
       });
@@ -421,6 +455,19 @@
     }
 
     document.addEventListener('click', function (ev) {
+      var pwBtn = ev.target && ev.target.closest ? ev.target.closest('.password-toggle-btn') : null;
+      if (pwBtn) {
+        ev.preventDefault();
+        var wrap = pwBtn.closest('.password-field-wrap');
+        var inp = wrap ? wrap.querySelector('input') : null;
+        if (!inp) return;
+        var showing = inp.type === 'text';
+        inp.type = showing ? 'password' : 'text';
+        pwBtn.setAttribute('aria-pressed', showing ? 'false' : 'true');
+        pwBtn.setAttribute('aria-label', showing ? 'Mostrar contraseña' : 'Ocultar contraseña');
+        pwBtn.setAttribute('title', showing ? 'Mostrar contraseña' : 'Ocultar contraseña');
+        return;
+      }
       var backBtn = ev.target && ev.target.closest ? ev.target.closest('.ged-back-btn') : null;
       if (backBtn) {
         ev.preventDefault();

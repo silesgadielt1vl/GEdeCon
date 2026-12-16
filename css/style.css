@@ -351,10 +351,77 @@ input[type="radio"] {
     margin-bottom: 16px;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 768px) {
     .form-grid {
         grid-template-columns: 1fr;
     }
+}
+
+/* --- CAMPO DE CONTRASEÑA CON OJO (MOSTRAR / OCULTAR) --- */
+.password-field-wrap {
+    position: relative;
+    width: 100%;
+    margin-bottom: 14px;
+}
+
+.form-group .password-field-wrap {
+    margin-bottom: 0;
+}
+
+.password-field-wrap input {
+    margin-bottom: 0 !important;
+    padding-right: 46px !important;
+}
+
+.password-field-wrap input::-ms-reveal,
+.password-field-wrap input::-ms-clear {
+    display: none;
+}
+
+button.password-toggle-btn {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    transform: translateY(-50%);
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+    padding: 0;
+    margin: 0;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: none;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+button.password-toggle-btn:hover,
+button.password-toggle-btn:focus-visible {
+    background: var(--primary-soft, rgba(79, 70, 229, 0.12));
+    color: var(--primary);
+    box-shadow: none;
+    transform: translateY(-50%);
+}
+
+button.password-toggle-btn:active {
+    transform: translateY(-50%);
+}
+
+button.password-toggle-btn .icon-eye-off {
+    display: none;
+}
+
+button.password-toggle-btn[aria-pressed="true"] .icon-eye {
+    display: none;
+}
+
+button.password-toggle-btn[aria-pressed="true"] .icon-eye-off {
+    display: inline-block;
 }
 
 /* --- BOTONES --- */
@@ -490,6 +557,30 @@ html[data-theme="dark"] .btn-secondary:hover {
     background: var(--primary-hover);
     color: #FFFFFF;
     text-decoration: none;
+}
+
+.btn-small.btn-secondary {
+    background: var(--surface-alt);
+    color: var(--text);
+    border: 1px solid var(--border);
+}
+
+.btn-small.btn-secondary:hover {
+    background: var(--row-hover);
+    border-color: var(--primary);
+    color: var(--text);
+}
+
+html[data-theme="dark"] .btn-small.btn-secondary {
+    background: var(--surface-alt);
+    border-color: var(--input-border);
+    color: var(--text);
+}
+
+html[data-theme="dark"] .btn-small.btn-secondary:hover {
+    background: #243044;
+    border-color: #475569;
+    color: #FFFFFF;
 }
 
 .btn-danger {
