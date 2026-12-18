@@ -78,7 +78,11 @@ $sql = "
         c.anio,
         c.division,
         c.especialidad,
-        c.ciclo_lectivo
+        c.ciclo_lectivo,
+
+        COALESCE(v.faltas_acumuladas, 0) AS faltas_acumuladas,
+        COALESCE(v.ausencias, 0) AS ausencias,
+        COALESCE(v.llegadas_tarde, 0) AS llegadas_tarde
 
     FROM alumno_tutor at
 
@@ -94,6 +98,9 @@ $sql = "
 
     LEFT JOIN cursos c
         ON c.id = ac.curso_id
+
+    LEFT JOIN vw_resumen_asistencia_alumno v
+        ON v.alumno_id = a.id
 
     WHERE at.tutor_id = ?
 
@@ -224,6 +231,13 @@ mysqli_stmt_close($stmt);
         .dato-valor {
             font-weight: 500;
             color: var(--text);
+        }
+
+        .alumno-acciones {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 16px;
         }
 
         .sin-alumnos {
@@ -460,6 +474,50 @@ mysqli_stmt_close($stmt);
                             </div>
 
 
+                            <div class="dato">
+
+                                <span class="dato-label">
+                                    Faltas acumuladas
+                                </span>
+
+                                <span class="dato-valor">
+                                    <?php echo number_format((float)$alumno["faltas_acumuladas"], 2); ?>
+                                </span>
+
+                            </div>
+
+
+                            <div class="dato">
+
+                                <span class="dato-label">
+                                    Ausencias
+                                </span>
+
+                                <span class="dato-valor">
+                                    <?php echo (int)$alumno["ausencias"]; ?>
+                                </span>
+
+                            </div>
+
+
+                            <div class="dato">
+
+                                <span class="dato-label">
+                                    Llegadas tarde
+                                </span>
+
+                                <span class="dato-valor">
+                                    <?php echo (int)$alumno["llegadas_tarde"]; ?>
+                                </span>
+
+                            </div>
+
+
+                        </div>
+
+                        <div class="alumno-acciones">
+                            <a href="asistencia.php?alumno_id=<?php echo (int)$alumno['alumno_id']; ?>" class="btn" style="padding:8px 14px; font-size:0.86rem;">Ver asistencia</a>
+                            <a href="certificados.php?alumno_id=<?php echo (int)$alumno['alumno_id']; ?>" class="btn-secondary" style="padding:8px 14px; font-size:0.86rem;">Certificados</a>
                         </div>
 
                     </div>

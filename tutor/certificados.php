@@ -361,7 +361,7 @@ if ($alumno_seleccionado > 0) {
                         <button type="submit" class="btn">Buscar</button>
                         <a href="certificados.php?alumno_id=<?php echo (int)$alumno_seleccionado; ?>&estado_cert=Todos#historial-certificados" class="btn-secondary">Ver todos</a>
                         <?php if ($debeCargarCertTut): ?>
-                            <a href="certificados.php?alumno_id=<?php echo (int)$alumno_seleccionado; ?>" class="btn-secondary">Limpiar</a>
+                            <a href="certificados.php?alumno_id=<?php echo (int)$alumno_seleccionado; ?>" class="btn-secondary">Ocultar</a>
                         <?php endif; ?>
                     </div>
                 </form>

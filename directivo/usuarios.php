@@ -318,17 +318,6 @@ if (isset($_GET["ok"])) {
                             </option>
 
                             <option
-                                value="bloqueado"
-                                <?php
-                                if ($filtroEstado === "bloqueado") {
-                                    echo "selected";
-                                }
-                                ?>
-                            >
-                                Bloqueados (<?php echo htmlspecialchars(formatearNumeroFalta((float)$cfgInst['alerta_nivel_3_faltas']), ENT_QUOTES, 'UTF-8'); ?> faltas)
-                            </option>
-
-                            <option
                                 value="0"
                                 <?php
                                 if ($filtroEstado === "0") {
@@ -365,7 +354,7 @@ if (isset($_GET["ok"])) {
                                 href="usuarios.php"
                                 class="btn-secondary"
                             >
-                                Limpiar
+                                Ocultar
                             </a>
                         <?php endif; ?>
 
@@ -383,10 +372,9 @@ if (isset($_GET["ok"])) {
 
         <?php if (!$debeCargarUsuarios): ?>
             <div class="card" style="text-align:center; padding:34px 20px;">
-                <p style="margin:0 0 14px; color:var(--muted); font-size:0.95rem;">
-                    Usá el buscador por <strong>usuario, nombre o DNI</strong> o elegí un rol para consultar las cuentas registradas.
+                <p style="margin:0; color:var(--muted); font-size:0.95rem;">
+                    Usá el buscador por <strong>usuario, nombre o DNI</strong>, elegí un rol o tocá <strong>Ver todos</strong> (<?php echo $totalUsuariosSistema; ?> usuarios).
                 </p>
-                <a href="usuarios.php?ver_todos=1" class="btn">Ver todos los usuarios (<?php echo $totalUsuariosSistema; ?>)</a>
             </div>
         <?php else: ?>
         <div class="table-wrapper">

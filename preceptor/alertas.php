@@ -337,7 +337,7 @@ if ($debeCargarAlertas && count($curso_ids) > 0) {
                             <button type="submit" class="btn">Buscar / Filtrar</button>
                             <a href="alertas.php?estado=pendiente" class="btn-secondary">Pendientes (<?php echo $totalPendientesCurso; ?>)</a>
                             <?php if ($debeCargarAlertas): ?>
-                                <a href="alertas.php" class="btn-secondary">Limpiar</a>
+                                <a href="alertas.php" class="btn-secondary">Ocultar</a>
                             <?php endif; ?>
                         </div>
                     </div>
@@ -347,10 +347,9 @@ if ($debeCargarAlertas && count($curso_ids) > 0) {
             <?php if (!$debeCargarAlertas): ?>
                 <div class="card" style="text-align:center; padding:34px 20px;">
                     <p style="margin:0 0 14px; color:var(--muted); font-size:0.95rem;">
-                        Usá el buscador por <strong>alumno, DNI o curso</strong>, o elegí un filtro rápido para cargar solo las alertas que necesitás revisar.
+                        Usá el buscador por <strong>alumno, DNI o curso</strong>, tocá <strong>Pendientes</strong> arriba o consultá el listado completo.
                     </p>
                     <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
-                        <a href="alertas.php?estado=pendiente" class="btn">Ver alertas pendientes (<?php echo $totalPendientesCurso; ?>)</a>
                         <a href="alertas.php?ver_todos=1" class="btn-secondary">Ver todas las alertas (<?php echo $totalAlertasCurso; ?>)</a>
                     </div>
                 </div>

@@ -160,7 +160,6 @@ function buildAdminUsersPageUrl(int $p, string $b, string $r, string $e, bool $v
                         <select name="estado">
                             <option value="">Todos</option>
                             <option value="1" <?php echo $filtroEstado === '1' ? 'selected' : ''; ?>>Activos</option>
-                            <option value="bloqueado" <?php echo $filtroEstado === 'bloqueado' ? 'selected' : ''; ?>>Bloqueados (<?php echo htmlspecialchars(formatearNumeroFalta((float)$cfgInst['alerta_nivel_3_faltas']), ENT_QUOTES, 'UTF-8'); ?> faltas)</option>
                             <option value="0" <?php echo $filtroEstado === '0' ? 'selected' : ''; ?>>Inactivos / Baja</option>
                         </select>
                     </div>
@@ -168,7 +167,7 @@ function buildAdminUsersPageUrl(int $p, string $b, string $r, string $e, bool $v
                         <button type="submit" class="btn">Buscar</button>
                         <a href="usuarios.php?ver_todos=1" class="btn-secondary">Ver todos</a>
                         <?php if ($debeCargarUsuarios): ?>
-                            <a href="usuarios.php" class="btn-secondary">Limpiar</a>
+                            <a href="usuarios.php" class="btn-secondary">Ocultar</a>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -177,10 +176,9 @@ function buildAdminUsersPageUrl(int $p, string $b, string $r, string $e, bool $v
 
         <?php if (!$debeCargarUsuarios): ?>
             <div class="card" style="text-align:center; padding:34px 20px;">
-                <p style="margin:0 0 14px; color:var(--muted); font-size:0.95rem;">
-                    Usá el buscador por <strong>usuario, nombre o DNI</strong> o elegí un rol para cargar solo los usuarios que necesitás.
+                <p style="margin:0; color:var(--muted); font-size:0.95rem;">
+                    Usá el buscador por <strong>usuario, nombre o DNI</strong>, elegí un rol o tocá <strong>Ver todos</strong> (<?php echo $totalUsuariosSistema; ?> usuarios).
                 </p>
-                <a href="usuarios.php?ver_todos=1" class="btn">Ver todos los usuarios (<?php echo $totalUsuariosSistema; ?>)</a>
             </div>
         <?php else: ?>
         <div class="table-wrapper">

@@ -422,7 +422,7 @@ if ($debeCargarAlertasTut) {
                         <button type="submit" class="btn">Buscar</button>
                         <a href="alertas.php?estado=todas" class="btn-secondary">Ver todas</a>
                         <?php if ($debeCargarAlertasTut): ?>
-                            <a href="alertas.php" class="btn-secondary">Limpiar</a>
+                            <a href="alertas.php" class="btn-secondary">Ocultar</a>
                         <?php endif; ?>
                     </div>
                 </form>

@@ -102,7 +102,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["nuevo_mensaje"])) {
     }
 }
 
-if (isset($_GET["ok"]) && $_GET["ok"] === "1") {
+if ($_SERVER["REQUEST_METHOD"] !== "POST" && $mensaje === "" && isset($_GET["ok"]) && $_GET["ok"] === "1") {
     $mensaje = "Mensaje enviado correctamente a la institución.";
     $tipo_mensaje = "success";
 }

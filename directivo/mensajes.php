@@ -244,7 +244,7 @@ if (isset($_POST["enviar_mensaje"])) {
  * ---------------------------------------------------------
  */
 
-if (isset($_GET["ok"]) && $_GET["ok"] == "1") {
+if ($_SERVER["REQUEST_METHOD"] !== "POST" && $mensaje === "" && isset($_GET["ok"]) && $_GET["ok"] == "1") {
 
     $mensaje = "Mensaje enviado correctamente.";
     $tipo_mensaje = "success";

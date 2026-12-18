@@ -339,7 +339,7 @@ $tablas = mysqli_query(
                                 href="auditoria.php"
                                 class="btn-secondary"
                             >
-                                Limpiar
+                                Ocultar
                             </a>
                         <?php endif; ?>
 
@@ -356,10 +356,9 @@ $tablas = mysqli_query(
 
         <?php if (!$debeCargarAuditoria): ?>
             <div class="card" style="text-align:center; padding:34px 20px;">
-                <p style="margin:0 0 14px; color:var(--muted); font-size:0.95rem;">
-                    Filtrá por <strong>usuario, tabla o acción</strong> para consultar el historial de auditoría sin cargar todos los registros de una vez.
+                <p style="margin:0; color:var(--muted); font-size:0.95rem;">
+                    Filtrá por <strong>usuario, tabla o acción</strong> o tocá <strong>Ver recientes</strong> (<?php echo $totalEventosSistema; ?> eventos registrados).
                 </p>
-                <a href="auditoria.php?ver_todos=1" class="btn">Ver eventos recientes (<?php echo $totalEventosSistema; ?> registrados)</a>
             </div>
         <?php else: ?>
         <!-- TABLA DE AUDITORÍA -->

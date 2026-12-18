@@ -422,7 +422,7 @@ if ($debeCargarRetiros) {
                             <button type="submit" class="btn">Buscar</button>
                             <a href="retiros.php?ver_hoy=1" class="btn-secondary">Hoy (<?php echo $totalRetirosHoy; ?>)</a>
                             <?php if ($debeCargarRetiros): ?>
-                                <a href="retiros.php" class="btn-secondary">Limpiar</a>
+                                <a href="retiros.php" class="btn-secondary">Ocultar</a>
                             <?php endif; ?>
                         </div>
                     </form>

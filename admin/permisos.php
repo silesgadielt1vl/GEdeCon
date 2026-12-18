@@ -105,7 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_permisos'])) 
     }
 }
 
-if (isset($_GET['ok']) && $_GET['ok'] === '1') {
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' && $mensajeError === '' && isset($_GET['ok']) && $_GET['ok'] === '1') {
     $mensajeExito = "Permisos actualizados correctamente. Los cambios ya están vigentes para el usuario.";
 }
 

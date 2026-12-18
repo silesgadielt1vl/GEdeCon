@@ -325,7 +325,7 @@ if ($debeCargarCertAlu) {
                     <button type="submit" class="btn">Buscar</button>
                     <a href="certificados.php?estado_cert=Todos#mis-certificados" class="btn-secondary">Ver todos</a>
                     <?php if ($debeCargarCertAlu): ?>
-                        <a href="certificados.php" class="btn-secondary">Limpiar</a>
+                        <a href="certificados.php" class="btn-secondary">Ocultar</a>
                     <?php endif; ?>
                 </div>
             </form>

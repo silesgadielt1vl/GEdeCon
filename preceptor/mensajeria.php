@@ -192,7 +192,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['enviar_mensaje'])) {
     }
 }
 
-if (isset($_GET['ok'])) {
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' && $mensaje_resultado === '' && isset($_GET['ok'])) {
     if ($_GET['ok'] === '1') {
         $mensaje_resultado = "Mensaje enviado con éxito.";
         $tipo_resultado = "success";

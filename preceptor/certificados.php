@@ -341,7 +341,7 @@ if ($debeCargarCert && count($curso_ids) > 0) {
                     <button type="submit" class="btn">Buscar / Filtrar</button>
                     <a href="certificados.php?estado=Pendiente" class="btn-secondary">Pendientes (<?php echo $pendientesCount; ?>)</a>
                     <?php if ($debeCargarCert): ?>
-                        <a href="certificados.php" class="btn-secondary">Limpiar</a>
+                        <a href="certificados.php" class="btn-secondary">Ocultar</a>
                     <?php endif; ?>
                 </div>
             </form>
@@ -350,10 +350,9 @@ if ($debeCargarCert && count($curso_ids) > 0) {
         <?php if (!$debeCargarCert): ?>
             <div class="card" style="text-align:center; padding:32px 20px;">
                 <p style="margin:0 0 14px; color:var(--muted); font-size:0.95rem;">
-                    Buscá por alumno/materia o elegí un estado para cargar los certificados.
+                    Buscá por alumno/materia, tocá <strong>Pendientes</strong> arriba o consultá todos los certificados.
                 </p>
                 <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
-                    <a href="certificados.php?estado=Pendiente" class="btn">Ver pendientes (<?php echo $pendientesCount; ?>)</a>
                     <a href="certificados.php?estado=Todos" class="btn-secondary">Ver todos</a>
                 </div>
             </div>

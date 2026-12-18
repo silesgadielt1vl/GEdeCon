@@ -19,15 +19,16 @@ $mapaHoras = obtenerHorasCatedraMapa();
 
 // 1. Crear nueva materia en catálogo
 if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["crear_materia"])) {
-    $nombre_mat = trim($_POST["nombre_materia"] ?? "");
+    $nombre_mat = preg_replace('/\s+/u', ' ', trim($_POST["nombre_materia"] ?? "")) ?? trim($_POST["nombre_materia"] ?? "");
     $codigo_mat = trim($_POST["codigo_materia"] ?? "");
     $ciclo_mat = trim($_POST["ciclo_materia"] ?? "Todos");
-    $esp_mat = trim($_POST["especialidad_materia"] ?? "");
+    $esp_mat = preg_replace('/\s+/u', ' ', trim($_POST["especialidad_materia"] ?? "")) ?? trim($_POST["especialidad_materia"] ?? "");
 
     if (!in_array($ciclo_mat, $ciclosMateriaValidos, true)) {
         $ciclo_mat = 'Todos';
     }
 
+    $espMatNorm = normalizarClaveTexto($esp_mat);
     if (!esTextoConLetrasValido($nombre_mat, 100)) {
         $mensaje = "Ingrese un nombre de materia válido (debe contener letras y hasta 100 caracteres).";
         $tipo_mensaje = "error";
@@ -36,6 +37,15 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["crear_materia"])) {
         $tipo_mensaje = "error";
     } elseif ($esp_mat !== "" && !esTextoConLetrasValido($esp_mat, 120)) {
         $mensaje = "La especialidad opcional debe contener texto válido (hasta 120 caracteres).";
+        $tipo_mensaje = "error";
+    } elseif ($ciclo_mat === 'Ciclo Básico' && $esp_mat !== "") {
+        $mensaje = "Las materias de Ciclo Básico (1° a 3°) no llevan especialidad técnica. Dejá el campo Especialidad vacío.";
+        $tipo_mensaje = "error";
+    } elseif ($esp_mat !== "" && $espMatNorm === 'ciclo basico') {
+        $mensaje = "Para materias de Ciclo Básico elegí Ciclo aplicable = Ciclo Básico y dejá el campo Especialidad vacío.";
+        $tipo_mensaje = "error";
+    } elseif ($esp_mat !== "" && $ciclo_mat === 'Todos') {
+        $mensaje = "Si la materia corresponde a una especialidad específica ({$esp_mat}), seleccioná Ciclo aplicable = Ciclo Superior (4° a 7°).";
         $tipo_mensaje = "error";
     } else {
         $codigoDb = $codigo_mat !== "" ? $codigo_mat : null;
@@ -139,11 +149,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["guardar_horarios_mate
         try {
             $curso_materia_id = 0;
             $profesorExistente = 0;
+            $turnoCursoActual = '';
 
             if ($editar_cm_id > 0) {
                 $stmtEd = mysqli_prepare(
                     $conn,
-                    "SELECT cm.id, cm.curso_id, cm.materia_id, cm.profesor_id
+                    "SELECT cm.id, cm.curso_id, cm.materia_id, cm.profesor_id, c.turno
                      FROM curso_materia cm
                      INNER JOIN cursos c ON c.id = cm.curso_id
                      WHERE cm.id = ? AND cm.activo = 1 AND c.activo = 1
@@ -162,9 +173,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["guardar_horarios_mate
                 $curso_id = (int)$rowEd["curso_id"];
                 $materia_id = (int)$rowEd["materia_id"];
                 $profesorExistente = (int)($rowEd["profesor_id"] ?? 0);
+                $turnoCursoActual = trim((string)($rowEd["turno"] ?? ''));
             } else {
                 // Validar curso activo
-                $stmtValC = mysqli_prepare($conn, "SELECT id, anio, division, especialidad FROM cursos WHERE id = ? AND activo = 1 LIMIT 1");
+                $stmtValC = mysqli_prepare($conn, "SELECT id, anio, division, especialidad, turno FROM cursos WHERE id = ? AND activo = 1 LIMIT 1");
                 mysqli_stmt_bind_param($stmtValC, "i", $curso_id);
                 mysqli_stmt_execute($stmtValC);
                 $rVC = mysqli_stmt_get_result($stmtValC);
@@ -173,6 +185,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["guardar_horarios_mate
                 if (!$cursoRowVal) {
                     throw new Exception("El curso seleccionado no existe o está suspendido.");
                 }
+                $turnoCursoActual = trim((string)($cursoRowVal["turno"] ?? ''));
 
                 // Validar materia activa y compatibilidad con el ciclo / especialidad del curso
                 $stmtValM = mysqli_prepare($conn, "SELECT id, nombre, ciclo, especialidad_objetivo FROM materias WHERE id = ? AND activo = 1 LIMIT 1");
@@ -199,6 +212,19 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["guardar_horarios_mate
                     $profesorExistente = (int)($rowF["profesor_id"] ?? 0);
                 }
                 mysqli_stmt_close($stmtFind);
+            }
+
+            // Validar que cada bloque horario corresponda al turno del curso
+            if ($turnoCursoActual !== '') {
+                $horasPermitidasCurso = obtenerHorasPorTurno($turnoCursoActual);
+                foreach ($bloques as $idxBl => $bl) {
+                    if (!isset($horasPermitidasCurso[$bl['hora_inicio']]) || !isset($horasPermitidasCurso[$bl['hora_fin']])) {
+                        $turnoBlTxt = obtenerTurnoPorHora($bl['hora_inicio']) ?: 'otro turno';
+                        throw new Exception(
+                            "Fila #" . ($idxBl + 1) . " (" . obtenerNombreDia($bl['dia']) . "): el horario elegido ({$turnoBlTxt}) no corresponde al turno del curso ({$turnoCursoActual})."
+                        );
+                    }
+                }
             }
 
             // Validar profesor activo si se seleccionó uno
@@ -384,7 +410,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["guardar_horarios_mate
     }
 }
 
-if (isset($_GET["ok"])) {
+if ($_SERVER["REQUEST_METHOD"] !== "POST" && $mensaje === "" && isset($_GET["ok"])) {
     $nBloques = max(1, (int)($_GET["n"] ?? 1));
     if ($_GET["ok"] === "1") {
         $mensaje = "Materia creada correctamente en el catálogo.";
@@ -816,7 +842,7 @@ $sidebar = ($rolActual === "Administrador")
         <!-- 1. CREAR MATERIA EN CATÁLOGO -->
         <div class="card">
             <h2 style="margin-bottom:14px;">1. Nueva Materia (Catálogo)</h2>
-            <form method="POST">
+            <form method="POST" action="asignar_materias.php">
                 <?php echo csrfField(); ?>
                 <div class="form-grid">
                     <div>
@@ -843,6 +869,7 @@ $sidebar = ($rolActual === "Administrador")
                                 <option value="<?php echo htmlspecialchars($ec, ENT_QUOTES, 'UTF-8'); ?>">
                             <?php endforeach; ?>
                         </datalist>
+                        <small id="espMateriaHelp" style="display:block; margin-top:4px; color:var(--muted); font-size:0.8rem;"></small>
                     </div>
                 </div>
                 <button type="submit" name="crear_materia" class="btn">Agregar Materia</button>
@@ -868,7 +895,7 @@ $sidebar = ($rolActual === "Administrador")
                 </div>
             <?php endif; ?>
 
-            <form method="POST" id="formHorariosMateria">
+            <form method="POST" action="asignar_materias.php<?php echo $cmEditando ? ('?editar_cm=' . (int)$cmEditando['curso_materia_id']) : ''; ?>" id="formHorariosMateria">
                 <?php echo csrfField(); ?>
                 <input type="hidden" name="editar_cm_id" value="<?php echo $cmEditando ? (int)$cmEditando['curso_materia_id'] : 0; ?>">
 
@@ -999,7 +1026,7 @@ $sidebar = ($rolActual === "Administrador")
                     <button type="submit" class="btn">Buscar</button>
                     <a href="asignar_materias.php?ver_crono=1#cronograma-actual" class="btn-secondary">Ver todo</a>
                     <?php if ($debeCargarCrono): ?>
-                        <a href="asignar_materias.php#cronograma-actual" class="btn-secondary">Limpiar</a>
+                        <a href="asignar_materias.php#cronograma-actual" class="btn-secondary">Ocultar</a>
                     <?php endif; ?>
                 </div>
             </form>
@@ -1147,13 +1174,42 @@ $sidebar = ($rolActual === "Administrador")
         return f ? f.nombre : '';
     }
 
-    function obtenerTurnoCursoSeleccionado() {
-        if (!selCurso) return 'Mañana';
+    function obtenerTurnosPermitidosCurso() {
+        if (!selCurso) return ['Mañana', 'Tarde', 'Vespertino'];
         const opt = selCurso.options[selCurso.selectedIndex];
         const t = opt ? (opt.getAttribute('data-turno') || '') : '';
-        if (t === 'Tarde y Noche') return 'Tarde';
-        if (t === 'Mañana y Tarde') return 'Mañana';
-        return (t === 'Tarde' || t === 'Vespertino' || t === 'Mañana') ? t : 'Mañana';
+        if (!t) return ['Mañana', 'Tarde', 'Vespertino'];
+        if (t === 'Mañana y Tarde' || t === 'Doble Jornada') return ['Mañana', 'Tarde'];
+        if (t === 'Tarde y Noche') return ['Tarde', 'Vespertino'];
+        if (t === 'Mañana' || t === 'Tarde' || t === 'Vespertino') return [t];
+        return ['Mañana', 'Tarde', 'Vespertino'];
+    }
+
+    function obtenerTurnoCursoSeleccionado() {
+        const permitidos = obtenerTurnosPermitidosCurso();
+        return permitidos[0] || 'Mañana';
+    }
+
+    function aplicarTurnosPermitidosEnFila(fila) {
+        if (!fila) return;
+        const permitidos = obtenerTurnosPermitidosCurso();
+        const fTurno = fila.querySelector('.f-turno');
+        const fIni = fila.querySelector('.f-ini');
+        const fFin = fila.querySelector('.f-fin');
+        if (!fTurno || !fIni || !fFin) return;
+
+        Array.from(fTurno.options).forEach((opt) => {
+            opt.disabled = !permitidos.includes(opt.value);
+        });
+        if (!permitidos.includes(fTurno.value)) {
+            fTurno.value = permitidos[0];
+            poblarHorasSelect(fIni, fFin, permitidos[0], null, null);
+        }
+    }
+
+    function sincronizarTurnosTodasLasFilas() {
+        contenedor.querySelectorAll('.bloque-fila').forEach(aplicarTurnosPermitidosEnFila);
+        actualizarEstadoQuitarYPreview();
     }
 
     function poblarHorasSelect(selIni, selFin, turno, iniPre, finPre) {
@@ -1281,6 +1337,7 @@ $sidebar = ($rolActual === "Administrador")
         });
 
         contenedor.appendChild(fila);
+        aplicarTurnosPermitidosEnFila(fila);
         actualizarEstadoQuitarYPreview();
     }
 
@@ -1374,18 +1431,7 @@ $sidebar = ($rolActual === "Administrador")
     if (selCurso && !MODO_EDICION) {
         selCurso.addEventListener('change', () => {
             filtrarMateriasPorCurso();
-            const turnoCurso = obtenerTurnoCursoSeleccionado();
-            const filas = contenedor.querySelectorAll('.bloque-fila');
-            if (filas.length === 1) {
-                const fTurno = filas[0].querySelector('.f-turno');
-                const fIni = filas[0].querySelector('.f-ini');
-                const fFin = filas[0].querySelector('.f-fin');
-                if (fTurno && fTurno.value !== turnoCurso) {
-                    fTurno.value = turnoCurso;
-                    poblarHorasSelect(fIni, fFin, turnoCurso, null, null);
-                    actualizarEstadoQuitarYPreview();
-                }
-            }
+            sincronizarTurnosTodasLasFilas();
             verificarExistente();
         });
     }
@@ -1396,8 +1442,56 @@ $sidebar = ($rolActual === "Administrador")
         inpAulaDef.addEventListener('input', actualizarEstadoQuitarYPreview);
     }
 
+    // Coherencia del formulario 1 (Nueva Materia: Ciclo Básico no lleva especialidad técnica)
+    const selCicloMat = document.getElementById('ciclo_materia');
+    const inpEspMat = document.getElementById('especialidad_materia');
+    const espMatHelp = document.getElementById('espMateriaHelp');
+
+    function sincronizarNuevaMateria() {
+        if (!selCicloMat || !inpEspMat) return;
+        const ciclo = selCicloMat.value;
+        const espNorm = normalizarTextoJs(inpEspMat.value).replace(/\s+/g, ' ');
+
+        if (ciclo === 'Ciclo Básico') {
+            if (inpEspMat.value.trim() !== '') {
+                inpEspMat.dataset.prevEsp = inpEspMat.value.trim();
+            }
+            inpEspMat.value = '';
+            inpEspMat.readOnly = true;
+            inpEspMat.style.opacity = '0.65';
+            inpEspMat.setCustomValidity('');
+            if (espMatHelp) espMatHelp.textContent = 'En Ciclo Básico (1° a 3°) no corresponde especialidad técnica.';
+        } else {
+            inpEspMat.readOnly = false;
+            inpEspMat.style.opacity = '';
+            if (espNorm === 'ciclo basico') {
+                inpEspMat.setCustomValidity('Para materias de Ciclo Básico elegí Ciclo aplicable = Ciclo Básico y dejá Especialidad vacío.');
+            } else {
+                inpEspMat.setCustomValidity('');
+            }
+            if (espMatHelp) {
+                espMatHelp.textContent = (ciclo === 'Ciclo Superior')
+                    ? 'Dejalo vacío si aplica a todas las especialidades de 4° a 7°.'
+                    : '';
+            }
+        }
+    }
+
+    if (selCicloMat && inpEspMat) {
+        selCicloMat.addEventListener('change', sincronizarNuevaMateria);
+        inpEspMat.addEventListener('input', () => {
+            const val = inpEspMat.value.trim();
+            if (val !== '' && selCicloMat.value === 'Todos') {
+                selCicloMat.value = 'Ciclo Superior';
+            }
+            sincronizarNuevaMateria();
+        });
+        sincronizarNuevaMateria();
+    }
+
     // Cargar filas iniciales
     BLOQUES_INICIALES.forEach((bl) => crearFilaBloque(bl));
+    sincronizarTurnosTodasLasFilas();
     filtrarMateriasPorCurso();
     verificarExistente();
 })();

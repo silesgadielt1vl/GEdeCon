@@ -274,7 +274,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["crear_reemplazo"])) {
     }
 }
 
-if (isset($_GET["ok"])) {
+if ($_SERVER["REQUEST_METHOD"] !== "POST" && $mensaje === "" && isset($_GET["ok"])) {
     if ($_GET["ok"] === "1") {
         $mensaje = "Reemplazo asignado correctamente.";
         $tipo_mensaje = "success";
@@ -503,7 +503,7 @@ $sidebar = ($rolActual === "Administrador")
                     <button type="submit" class="btn">Buscar</button>
                     <a href="reemplazos.php?estado_reemp=activo#reemplazos-registrados" class="btn-secondary">Activos (<?php echo count($reemplazosActivosJs); ?>)</a>
                     <?php if ($debeCargarReempDir): ?>
-                        <a href="reemplazos.php" class="btn-secondary">Limpiar</a>
+                        <a href="reemplazos.php" class="btn-secondary">Ocultar</a>
                     <?php endif; ?>
                 </div>
             </form>

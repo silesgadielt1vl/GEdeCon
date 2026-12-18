@@ -90,7 +90,7 @@ if ($verRetAlu) {
                     <button type="submit" class="btn">Buscar</button>
                     <a href="retiros.php?ver_todos=1" class="btn-secondary">Ver historial</a>
                     <?php if ($verRetAlu): ?>
-                        <a href="retiros.php" class="btn-secondary">Limpiar</a>
+                        <a href="retiros.php" class="btn-secondary">Ocultar</a>
                     <?php endif; ?>
                 </div>
             </form>

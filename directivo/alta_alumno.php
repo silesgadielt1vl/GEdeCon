@@ -741,6 +741,8 @@ if (isset($_POST["guardar"])) {
  * Mensaje después de guardar correctamente.
  */
 if (
+    $_SERVER["REQUEST_METHOD"] !== "POST" &&
+    $mensaje === "" &&
     isset($_GET["ok"]) &&
     $_GET["ok"] == 1
 ) {

@@ -50,11 +50,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_curso'])) {
     $curso_id = (int)($_POST['curso_id'] ?? 0);
     $anio = (int)($_POST['anio'] ?? 0);
     $division = normalizarDivision($_POST['division'] ?? '');
-    $especialidad = trim($_POST['especialidad'] ?? '');
+    $especialidad = preg_replace('/\s+/u', ' ', trim($_POST['especialidad'] ?? ''));
+    if ($especialidad === null) {
+        $especialidad = trim($_POST['especialidad'] ?? '');
+    }
     $turno = trim($_POST['turno'] ?? 'Mañana');
     $ciclo_lectivo = (int)($_POST['ciclo_lectivo'] ?? 0);
     $preceptor_id = (int)($_POST['preceptor_id'] ?? 0);
 
+    $errorCoherenciaCurso = null;
     if (
         $anio < 1 || $anio > 7 ||
         !esDivisionValida($division) ||
@@ -62,6 +66,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_curso'])) {
         !in_array($turno, $turnosValidos, true)
     ) {
         $mensaje = "Completá correctamente año (1° a 7°), división (ej. 1, 2, A, B, C o Única, máx. 20 caracteres), especialidad (texto válido con letras) y turno.";
+        $tipo_mensaje = "error";
+    } elseif (!validarCoherenciaCurso($anio, $especialidad, $turno, $errorCoherenciaCurso)) {
+        $mensaje = $errorCoherenciaCurso;
         $tipo_mensaje = "error";
     } elseif ($curso_id === 0 && !esCicloLectivoCreacionValido($ciclo_lectivo)) {
         $mensaje = "Para crear un curso nuevo, el ciclo lectivo debe estar entre " . cicloLectivoCreacionMin() . " y " . cicloLectivoCreacionMax() . " (año actual hasta 4 años adelante).";
@@ -105,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['guardar_curso'])) {
             $stmtDup = mysqli_prepare(
                 $conn,
                 "SELECT id FROM cursos
-                 WHERE anio = ? AND division = ? AND especialidad = ? AND ciclo_lectivo = ? AND id <> ?
+                 WHERE anio = ? AND LOWER(TRIM(division)) = LOWER(TRIM(?)) AND LOWER(TRIM(especialidad)) = LOWER(TRIM(?)) AND ciclo_lectivo = ? AND id <> ?
                  LIMIT 1"
             );
             mysqli_stmt_bind_param($stmtDup, "issii", $anio, $division, $especialidad, $ciclo_lectivo, $curso_id);
@@ -347,6 +354,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aplicar_pase_anio']))
             if (count($promoverIds) === 0 && count($egresarIds) === 0) {
                 $mensaje = "No hay alumnos válidos seleccionados para promover o egresar en este curso.";
                 $tipo_mensaje = "error";
+            } elseif (count($egresarIds) > 0 && $anioOrigen < 6) {
+                $mensaje = "Solo los alumnos de 6° o 7° año pueden marcarse como Egresados (en {$anioOrigen}° año corresponde promover al año siguiente).";
+                $tipo_mensaje = "error";
             } elseif (count($promoverIds) > 0 && $anioOrigen >= 7) {
                 $mensaje = "Los alumnos de 7° año están en el último año y no pueden promoverse a otro curso; solo pueden marcarse como Egresados.";
                 $tipo_mensaje = "error";
@@ -438,8 +448,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aplicar_pase_anio']))
     }
 }
 
-// Mensajes tras redirección PRG
-if (isset($_GET['ok'])) {
+// Mensajes tras redirección PRG (solo en GET y sin error previo de POST)
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' && $mensaje === '' && isset($_GET['ok'])) {
     switch ($_GET['ok']) {
         case 'creado':
             $mensaje = "Curso y división creados correctamente.";
@@ -493,11 +503,16 @@ while ($rCur && ($row = mysqli_fetch_assoc($rCur))) {
 $editarCursoId = (int)($_GET['editar_curso'] ?? 0);
 $cursoEditando = ($editarCursoId > 0 && isset($cursosPorId[$editarCursoId])) ? $cursosPorId[$editarCursoId] : null;
 
-// Especialidades sugeridas
-$especialidadesSugeridas = ['Programación', 'Electrónica', 'Ciclo Básico'];
+// Especialidades sugeridas para Ciclo Superior (4° a 7°; 1° a 3° completa automáticamente "Ciclo Básico")
+$especialidadesSugeridas = ['Programación', 'Electrónica', 'Electromecánica'];
 foreach ($todosLosCursos as $c) {
-    if (!empty($c['especialidad']) && !in_array($c['especialidad'], $especialidadesSugeridas, true)) {
-        $especialidadesSugeridas[] = $c['especialidad'];
+    $espSug = trim((string)($c['especialidad'] ?? ''));
+    if (
+        $espSug !== '' &&
+        normalizarClaveTexto($espSug) !== 'ciclo basico' &&
+        !in_array($espSug, $especialidadesSugeridas, true)
+    ) {
+        $especialidadesSugeridas[] = $espSug;
     }
 }
 
@@ -615,6 +630,9 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
         .acciones-inline { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
         .pase-ayuda { background:var(--surface-alt, #f8fafc); border:1px solid var(--border, #e2e8f0); border-radius:10px; padding:12px 16px; margin-bottom:16px; font-size:13px; line-height:1.5; }
         .pase-quick-bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+        .campo-ayuda { display:block; margin-top:4px; color:var(--muted, #64748b); font-size:0.8rem; line-height:1.35; }
+        html body .form-group input.campo-bloqueado { background:var(--surface-alt, #f1f5f9); color:var(--muted, #475569); cursor:not-allowed; }
+        html[data-theme="dark"] body .form-group input.campo-bloqueado { background:rgba(148, 163, 184, 0.14); color:var(--muted, #cbd5e1); }
     </style>
 </head>
 <body>
@@ -648,7 +666,12 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                 <?php endif; ?>
             </div>
 
-            <form method="POST">
+            <?php
+            $esCicloBasicoForm = ($anioFormDef >= 1 && $anioFormDef <= 3);
+            $turnosPermitidosForm = $anioFormDef > 0 ? turnosPermitidosPorAnio($anioFormDef) : $turnosValidos;
+            $formCursoAction = 'gestion_cursos.php' . ($cursoEditando ? ('?editar_curso=' . (int)$cursoEditando['id']) : '');
+            ?>
+            <form method="POST" action="<?php echo htmlspecialchars($formCursoAction, ENT_QUOTES, 'UTF-8'); ?>" id="formGestionCurso">
                 <?php echo csrfField(); ?>
                 <input type="hidden" name="curso_id" value="<?php echo $cursoEditando ? (int)$cursoEditando['id'] : 0; ?>">
 
@@ -686,8 +709,9 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                             name="especialidad"
                             list="lista_especialidades_gestion"
                             maxlength="100"
-                            placeholder="Ej: Programación, Electrónica, Ciclo Básico..."
+                            placeholder="Ej: Programación, Electrónica..."
                             value="<?php echo htmlspecialchars($espFormDef, ENT_QUOTES, 'UTF-8'); ?>"
+                            <?php echo $esCicloBasicoForm ? 'readonly class="campo-bloqueado"' : ''; ?>
                             required
                         >
                         <datalist id="lista_especialidades_gestion">
@@ -695,17 +719,20 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                                 <option value="<?php echo htmlspecialchars($esp, ENT_QUOTES, 'UTF-8'); ?>">
                             <?php endforeach; ?>
                         </datalist>
+                        <small id="especialidadHelp" class="campo-ayuda"></small>
                     </div>
 
                     <div class="form-group">
                         <label for="turno">Turno *</label>
                         <select id="turno" name="turno" required>
                             <?php foreach ($turnosValidos as $t): ?>
-                                <option value="<?php echo htmlspecialchars($t, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $turnoFormDef === $t ? 'selected' : ''; ?>>
+                                <?php $turnoDeshabilitado = !in_array($t, $turnosPermitidosForm, true); ?>
+                                <option value="<?php echo htmlspecialchars($t, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $turnoFormDef === $t ? 'selected' : ''; ?> <?php echo $turnoDeshabilitado ? 'disabled' : ''; ?>>
                                     <?php echo htmlspecialchars($t, ENT_QUOTES, 'UTF-8'); ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
+                        <small id="turnoHelp" class="campo-ayuda"></small>
                     </div>
 
                     <div class="form-group">
@@ -770,7 +797,7 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                     <button type="submit" class="btn">Buscar</button>
                     <a href="gestion_cursos.php?estado_curso=activo#listado-cursos" class="btn-secondary">Ver activos</a>
                     <?php if ($debeCargarListadoCursos): ?>
-                        <a href="gestion_cursos.php" class="btn-secondary">Limpiar</a>
+                        <a href="gestion_cursos.php" class="btn-secondary">Ocultar</a>
                     <?php endif; ?>
                 </div>
             </form>
@@ -891,6 +918,7 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                     <?php
                     $anioOrigenUI = (int)$cursoOrigenInfo['anio'];
                     $esSeptimo = ($anioOrigenUI >= 7);
+                    $puedeEgresarUI = ($anioOrigenUI >= 6);
                     $anioSiguienteUI = $anioOrigenUI + 1;
                     $cursosDestinoConsecutivos = [];
                     if (!$esSeptimo) {
@@ -901,7 +929,7 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                         }
                     }
                     ?>
-                    <form method="POST" id="formPaseAnio" onsubmit="return confirmarPaseAnio();">
+                    <form method="POST" action="gestion_cursos.php?curso_origen_id=<?php echo (int)$cursoOrigenInfo['id']; ?>#pase-de-anio" id="formPaseAnio" onsubmit="return confirmarPaseAnio();">
                         <?php echo csrfField(); ?>
                         <input type="hidden" name="curso_origen_id" value="<?php echo (int)$cursoOrigenInfo['id']; ?>">
 
@@ -932,7 +960,10 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                         <?php if (!$esSeptimo): ?>
                             <div class="pase-quick-bar">
                                 <button type="button" class="btn-secondary" style="padding:7px 12px; font-size:0.84rem;" onclick="marcarTodosPase('promover')">Marcar todos: Promover</button>
-                                <button type="button" class="btn-secondary" style="padding:7px 12px; font-size:0.84rem;" onclick="marcarTodosPase('egresar')">Marcar todos: Egresado</button>
+                                <?php if ($puedeEgresarUI): ?>
+                                    <button type="button" class="btn-secondary" style="padding:7px 12px; font-size:0.84rem;" onclick="marcarTodosPase('egresar')">Marcar todos: Egresado</button>
+                                <?php endif; ?>
+                                <button type="button" class="btn-secondary" style="padding:7px 12px; font-size:0.84rem;" onclick="marcarTodosPase('')">Sin cambios</button>
                             </div>
                         <?php endif; ?>
 
@@ -958,7 +989,10 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                                                     <?php if (!$esSeptimo): ?>
                                                         <option value="promover" <?php echo $accionDef === 'promover' ? 'selected' : ''; ?>>Promover a <?php echo $anioSiguienteUI; ?>° año</option>
                                                     <?php endif; ?>
-                                                    <option value="egresar" <?php echo $accionDef === 'egresar' ? 'selected' : ''; ?>>Marcar como Egresado</option>
+                                                    <?php if ($puedeEgresarUI): ?>
+                                                        <option value="egresar" <?php echo $accionDef === 'egresar' ? 'selected' : ''; ?>>Marcar como Egresado</option>
+                                                    <?php endif; ?>
+                                                    <option value="">Sin cambios por ahora</option>
                                                 </select>
                                             </td>
                                         </tr>
@@ -976,6 +1010,86 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
 </div>
 
 <script>
+(function () {
+    const selAnio = document.getElementById('anio');
+    const inpEsp = document.getElementById('especialidad');
+    const selTurno = document.getElementById('turno');
+    const espHelp = document.getElementById('especialidadHelp');
+    const turnoHelp = document.getElementById('turnoHelp');
+    const turnosNocturnos = ['Vespertino', 'Tarde y Noche'];
+
+    function normalizarTexto(txt) {
+        return (txt || '')
+            .trim()
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/\s+/g, ' ');
+    }
+
+    function validarEspecialidadSuperior() {
+        if (!selAnio || !inpEsp) return;
+        const anio = parseInt(selAnio.value, 10) || 0;
+        if (anio >= 4 && anio <= 7 && normalizarTexto(inpEsp.value) === 'ciclo basico') {
+            inpEsp.setCustomValidity('A partir de 4° año (Ciclo Superior) debés indicar una especialidad (no Ciclo Básico).');
+        } else {
+            inpEsp.setCustomValidity('');
+        }
+    }
+
+    function sincronizarReglasCicloCurso() {
+        if (!selAnio || !inpEsp || !selTurno) return;
+        const anio = parseInt(selAnio.value, 10) || 0;
+        const esBasico = anio >= 1 && anio <= 3;
+        const esSuperior = anio >= 4 && anio <= 7;
+
+        Array.from(selTurno.options).forEach(function (opt) {
+            const bloquear = esBasico && turnosNocturnos.includes(opt.value);
+            opt.disabled = bloquear;
+        });
+
+        if (esBasico) {
+            const valActual = inpEsp.value.trim();
+            if (valActual !== '' && normalizarTexto(valActual) !== 'ciclo basico') {
+                inpEsp.dataset.prevSupEsp = valActual;
+            }
+            inpEsp.value = 'Ciclo Básico';
+            inpEsp.readOnly = true;
+            inpEsp.classList.add('campo-bloqueado');
+            inpEsp.setCustomValidity('');
+
+            let notaTurno = 'En 1° a 3° solo están habilitados Mañana, Tarde y Mañana y Tarde.';
+            if (turnosNocturnos.includes(selTurno.value)) {
+                selTurno.value = 'Mañana';
+                notaTurno = 'Turno ajustado a Mañana: 1° a 3° no cursa en Vespertino ni Tarde y Noche.';
+            }
+            if (espHelp) espHelp.textContent = '1° a 3° corresponde a Ciclo Básico (sin especialidad técnica).';
+            if (turnoHelp) turnoHelp.textContent = notaTurno;
+        } else if (esSuperior) {
+            inpEsp.readOnly = false;
+            inpEsp.classList.remove('campo-bloqueado');
+            if (normalizarTexto(inpEsp.value) === 'ciclo basico') {
+                inpEsp.value = inpEsp.dataset.prevSupEsp || '';
+            }
+            if (espHelp) espHelp.textContent = '';
+            if (turnoHelp) turnoHelp.textContent = '';
+            validarEspecialidadSuperior();
+        } else {
+            inpEsp.readOnly = false;
+            inpEsp.classList.remove('campo-bloqueado');
+            inpEsp.setCustomValidity('');
+            if (espHelp) espHelp.textContent = '';
+            if (turnoHelp) turnoHelp.textContent = '';
+        }
+    }
+
+    if (selAnio && inpEsp && selTurno) {
+        selAnio.addEventListener('change', sincronizarReglasCicloCurso);
+        inpEsp.addEventListener('input', validarEspecialidadSuperior);
+        sincronizarReglasCicloCurso();
+    }
+})();
+
 function marcarTodosPase(accion) {
     document.querySelectorAll('.select-pase-alumno').forEach(function (sel) {
         if ([...sel.options].some(o => o.value === accion)) {
@@ -990,6 +1104,11 @@ function confirmarPaseAnio() {
         if (sel.value === 'promover') prom++;
         else if (sel.value === 'egresar') egr++;
     });
+
+    if (prom === 0 && egr === 0) {
+        alert('Seleccioná al menos un alumno para promover o marcar como egresado.');
+        return false;
+    }
 
     const destSel = document.getElementById('curso_destino_id');
     if (prom > 0 && (!destSel || !destSel.value || destSel.value === '0')) {

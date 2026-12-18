@@ -141,6 +141,58 @@ function esCursoCicloBasico(array $curso): bool
 }
 
 /**
+ * Devuelve los turnos permitidos según el año del curso:
+ * - Ciclo Básico (1° a 3°): Mañana, Tarde y Mañana y Tarde (sin turnos nocturnos).
+ * - Ciclo Superior (4° a 7°): todos los turnos habilitados (incluyendo Vespertino y Tarde y Noche).
+ */
+function turnosPermitidosPorAnio(int $anio): array
+{
+    if ($anio >= 1 && $anio <= 3) {
+        return ['Mañana', 'Tarde', 'Mañana y Tarde'];
+    }
+    return ['Mañana', 'Tarde', 'Vespertino', 'Mañana y Tarde', 'Tarde y Noche'];
+}
+
+/**
+ * Valida la coherencia académica entre año, especialidad y turno al crear o editar un curso.
+ * En Ciclo Básico (1° a 3°) exige especialidad "Ciclo Básico" (y la normaliza) y prohíbe turnos nocturnos.
+ * En Ciclo Superior (4° a 7°) exige una especialidad técnica/orientada (no "Ciclo Básico").
+ */
+function validarCoherenciaCurso(int $anio, string &$especialidad, string $turno, ?string &$motivoError = null): bool
+{
+    $espLimpia = preg_replace('/\s+/u', ' ', trim($especialidad));
+    if ($espLimpia === null) {
+        $espLimpia = trim($especialidad);
+    }
+    $especialidad = $espLimpia;
+    $espNorm = normalizarClaveTexto($especialidad);
+    $esCicloBasicoEsp = ($espNorm === 'ciclo basico');
+
+    if ($anio >= 1 && $anio <= 3) {
+        if (!in_array($turno, turnosPermitidosPorAnio($anio), true)) {
+            $motivoError = "Los cursos de Ciclo Básico (1° a 3° año) no pueden cursarse en turno Vespertino ni Tarde y Noche. Elegí Mañana, Tarde o Mañana y Tarde.";
+            return false;
+        }
+        if (!$esCicloBasicoEsp) {
+            $motivoError = "Los cursos de 1° a 3° año corresponden a Ciclo Básico y no llevan especialidad técnica (las especialidades se eligen a partir de 4° año).";
+            return false;
+        }
+        $especialidad = 'Ciclo Básico';
+        return true;
+    }
+
+    if ($anio >= 4 && $anio <= 7) {
+        if ($esCicloBasicoEsp) {
+            $motivoError = "A partir de 4° año (Ciclo Superior) debés indicar una especialidad (no Ciclo Básico).";
+            return false;
+        }
+        return true;
+    }
+
+    return true;
+}
+
+/**
  * Verifica si una materia es compatible con un curso según ciclo (Básico / Superior / Todos)
  * y especialidad objetivo (si fue definida).
  */

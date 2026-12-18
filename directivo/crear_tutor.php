@@ -461,7 +461,7 @@ if (isset($_POST["guardar"])) {
 /*
  * Mensaje después de crear correctamente.
  */
-if (isset($_GET["ok"]) && $_GET["ok"] == "1") {
+if ($_SERVER["REQUEST_METHOD"] !== "POST" && $mensaje === "" && isset($_GET["ok"]) && $_GET["ok"] == "1") {
 
     $mensaje = "Tutor creado exitosamente.";
     $tipo_mensaje = "success";

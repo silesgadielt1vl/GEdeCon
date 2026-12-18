@@ -154,7 +154,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["guardar_config"])) {
     ]);
 }
 
-if (isset($_GET["ok"])) {
+if ($_SERVER["REQUEST_METHOD"] !== "POST" && $mensaje === "" && isset($_GET["ok"])) {
     if ($_GET["ok"] === "guardado") {
         $rec = (int)($_GET["rec"] ?? 0);
         $mensaje = "Configuración institucional y umbrales de alertas guardados correctamente."

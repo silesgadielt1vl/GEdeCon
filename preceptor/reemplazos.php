@@ -99,7 +99,7 @@ if ($debeCargarReemp) {
                         <button type="submit" class="btn">Buscar</button>
                         <a href="reemplazos.php?estado=activo" class="btn-secondary">Activos</a>
                         <?php if ($debeCargarReemp): ?>
-                            <a href="reemplazos.php" class="btn-secondary">Limpiar</a>
+                            <a href="reemplazos.php" class="btn-secondary">Ocultar</a>
                         <?php endif; ?>
                     </div>
                 </form>
@@ -108,10 +108,9 @@ if ($debeCargarReemp) {
             <?php if (!$debeCargarReemp): ?>
                 <div class="card" style="text-align:center; padding:32px 20px;">
                     <p style="margin:0 0 14px; color:var(--muted); font-size:0.95rem;">
-                        Buscá o elegí un estado para consultar tus reemplazos.
+                        Buscá por curso/motivo, tocá <strong>Activos</strong> arriba o consultá todo tu historial.
                     </p>
                     <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
-                        <a href="reemplazos.php?estado=activo" class="btn">Ver activos</a>
                         <a href="reemplazos.php?estado=todos" class="btn-secondary">Ver todos</a>
                     </div>
                 </div>

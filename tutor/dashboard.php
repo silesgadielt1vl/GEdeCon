@@ -307,6 +307,27 @@ if ($totalAlumnos > 0) {
 
         .sin-datos {
             color: var(--muted);
+            margin: 0;
+        }
+
+        .accesos-rapidos {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 12px;
+        }
+
+        .section-header-inline {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+
+        .section-header-inline h2 {
+            margin: 0;
         }
 
         @media (max-width: 900px) {
@@ -314,19 +335,11 @@ if ($totalAlumnos > 0) {
             .dashboard-grid {
                 grid-template-columns: repeat(2, 1fr);
             }
-
-            .datos-alumno {
-                grid-template-columns: repeat(2, 1fr);
-            }
         }
 
         @media (max-width: 600px) {
 
             .dashboard-grid {
-                grid-template-columns: 1fr;
-            }
-
-            .datos-alumno {
                 grid-template-columns: 1fr;
             }
         }
@@ -414,7 +427,12 @@ if ($totalAlumnos > 0) {
 
         <div class="section">
 
-            <h2>Alertas de asistencia</h2>
+            <div class="section-header-inline">
+                <h2>Alertas de asistencia</h2>
+                <?php if (count($alertas) > 0): ?>
+                    <a href="alertas.php?estado=todas" class="btn-secondary" style="padding:7px 14px; font-size:0.85rem;">Ver todas</a>
+                <?php endif; ?>
+            </div>
 
             <?php if (count($alertas) === 0): ?>
 
@@ -482,147 +500,18 @@ if ($totalAlumnos > 0) {
         </div>
 
 
-        <!-- ALUMNOS -->
+        <!-- ACCESOS RÁPIDOS -->
 
         <div class="section">
 
-            <h2>Mis alumnos</h2>
+            <h2>Accesos rápidos</h2>
 
-
-            <?php if ($totalAlumnos === 0): ?>
-
-                <p class="sin-datos">
-                    No hay alumnos vinculados a este tutor.
-                </p>
-
-            <?php else: ?>
-
-                <?php foreach ($alumnos as $alumno): ?>
-
-                    <div class="alumno-card">
-
-                        <div class="alumno-header">
-
-                            <h3>
-
-                                <?php
-                                echo htmlspecialchars(
-                                    $alumno["apellido"] .
-                                    ", " .
-                                    $alumno["nombre"],
-                                    ENT_QUOTES,
-                                    "UTF-8"
-                                );
-                                ?>
-
-                            </h3>
-
-                            <span>
-
-                                <?php
-                                echo htmlspecialchars(
-                                    $alumno["estado"],
-                                    ENT_QUOTES,
-                                    "UTF-8"
-                                );
-                                ?>
-
-                            </span>
-
-                        </div>
-
-
-                        <div class="datos-alumno">
-
-
-                            <div class="dato">
-
-                                <strong>Curso</strong>
-
-                                <?php if ($alumno["curso_id"] !== null): ?>
-
-                                    <?php echo formatearCursoHtml($alumno["anio"], $alumno["division"]); ?>
-
-                                    <?php if (!empty($alumno["especialidad"])): ?>
-
-                                        —
-                                        <?php
-                                        echo htmlspecialchars(
-                                            $alumno["especialidad"],
-                                            ENT_QUOTES,
-                                            "UTF-8"
-                                        );
-                                        ?>
-
-                                    <?php endif; ?>
-
-                                <?php else: ?>
-
-                                    Sin curso asignado
-
-                                <?php endif; ?>
-
-                            </div>
-
-
-                            <div class="dato">
-
-                                <strong>Parentesco</strong>
-
-                                <?php
-                                echo htmlspecialchars(
-                                    $alumno["parentesco"],
-                                    ENT_QUOTES,
-                                    "UTF-8"
-                                );
-                                ?>
-
-                            </div>
-
-
-                            <div class="dato">
-
-                                <strong>Faltas acumuladas</strong>
-
-                                <?php
-                                echo number_format(
-                                    (float)$alumno["faltas_acumuladas"],
-                                    2
-                                );
-                                ?>
-
-                            </div>
-
-
-                            <div class="dato">
-
-                                <strong>Ausencias</strong>
-
-                                <?php
-                                echo (int)$alumno["ausencias"];
-                                ?>
-
-                            </div>
-
-
-                            <div class="dato">
-
-                                <strong>Llegadas tarde</strong>
-
-                                <?php
-                                echo (int)$alumno["llegadas_tarde"];
-                                ?>
-
-                            </div>
-
-
-                        </div>
-
-                    </div>
-
-                <?php endforeach; ?>
-
-            <?php endif; ?>
+            <div class="accesos-rapidos">
+                <a href="alumnos.php" class="btn">Mis Alumnos (<?php echo $totalAlumnos; ?>)</a>
+                <a href="asistencia.php" class="btn-secondary">Ver Asistencia</a>
+                <a href="certificados.php" class="btn-secondary">Certificados</a>
+                <a href="mensajes.php" class="btn-secondary">Mensajes</a>
+            </div>
 
         </div>
 
