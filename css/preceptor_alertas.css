@@ -63,17 +63,29 @@
     font-weight: 700;
 }
 
-/* Resaltado de filas basándose en severidad de alertas */
-.alert-level-red-row {
-    background-color: rgba(190, 41, 47, 0.03);
+/* Resaltado de filas basándose en severidad de alertas (sobre el fondo zebra de td) */
+html body .alertas-table tbody tr.alert-level-red-row td {
+    background-color: rgba(200, 30, 30, 0.09);
 }
 
-.alert-level-orange-row {
-    background-color: rgba(242, 105, 0, 0.03);
+html body .alertas-table tbody tr.alert-level-orange-row td {
+    background-color: rgba(180, 83, 9, 0.10);
 }
 
-.alert-level-yellow-row {
-    background-color: rgba(241, 196, 15, 0.04);
+html body .alertas-table tbody tr.alert-level-yellow-row td {
+    background-color: rgba(217, 119, 6, 0.08);
+}
+
+html[data-theme="dark"] body .alertas-table tbody tr.alert-level-red-row td {
+    background-color: rgba(239, 68, 68, 0.16);
+}
+
+html[data-theme="dark"] body .alertas-table tbody tr.alert-level-orange-row td {
+    background-color: rgba(245, 158, 11, 0.16);
+}
+
+html[data-theme="dark"] body .alertas-table tbody tr.alert-level-yellow-row td {
+    background-color: rgba(245, 158, 11, 0.10);
 }
 
 /* Badges de Niveles */

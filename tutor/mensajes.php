@@ -160,7 +160,7 @@ $sql = "
 ";
 
 $listaConvsTutor = [];
-$totalNoLeidosTutor = 0;
+$convsNoLeidasTutor = 0;
 $stmt = mysqli_prepare($conn, $sql);
 if ($stmt) {
     mysqli_stmt_bind_param($stmt, "iiiiii", $usuario_id, $usuario_id, $usuario_id, $usuario_id, $usuario_id, $usuario_id);
@@ -168,7 +168,9 @@ if ($stmt) {
     $resultado = mysqli_stmt_get_result($stmt);
     while ($resultado && ($rowT = mysqli_fetch_assoc($resultado))) {
         $listaConvsTutor[] = $rowT;
-        $totalNoLeidosTutor += (int)($rowT['mensajes_no_leidos'] ?? 0);
+        if ((int)($rowT['mensajes_no_leidos'] ?? 0) > 0) {
+            $convsNoLeidasTutor++;
+        }
     }
     mysqli_stmt_close($stmt);
 } else {
@@ -184,7 +186,7 @@ $abrirModalTutorErr = ($tipo_mensaje === 'error');
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Mensajes - Tutor | GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
 </head>
 <body>
 <div class="container">
@@ -210,14 +212,14 @@ $abrirModalTutorErr = ($tipo_mensaje === 'error');
         <div class="msg-inbox-shell">
             <div class="msg-inbox-toolbar">
                 <div class="msg-search-wrap">
-                    <input type="text" id="buscarChatInput" placeholder="Buscar por asunto o mensaje..." autocomplete="off">
+                    <input type="text" id="buscarChatInput" aria-label="Buscar conversación" placeholder="Buscar por asunto o mensaje..." autocomplete="off">
                 </div>
                 <div class="msg-filter-pills">
                     <button type="button" class="msg-pill-btn active" data-chat-filter="all">
                         Todos (<?php echo count($listaConvsTutor); ?>)
                     </button>
                     <button type="button" class="msg-pill-btn" data-chat-filter="unread">
-                        No leídos (<?php echo $totalNoLeidosTutor; ?>)
+                        No leídos (<?php echo $convsNoLeidasTutor; ?>)
                     </button>
                 </div>
             </div>
@@ -258,6 +260,12 @@ $abrirModalTutorErr = ($tipo_mensaje === 'error');
                             </div>
                         </a>
                     <?php endforeach; ?>
+                    <div class="msg-empty-inbox" id="sinCoincidenciasChats" style="display:none;">
+                        <p style="margin:0;">No se encontraron conversaciones que coincidan con el filtro.</p>
+                    </div>
+                    <div id="wrapMasChats" style="display:none; text-align:center; padding:14px; border-top:1px solid var(--border);">
+                        <button type="button" id="btnMasChats" class="btn-secondary">Cargar más conversaciones</button>
+                    </div>
                 <?php else: ?>
                     <div class="msg-empty-inbox">
                         <h3 style="margin-bottom:6px;">No tenés conversaciones todavía</h3>
@@ -277,8 +285,8 @@ $abrirModalTutorErr = ($tipo_mensaje === 'error');
                 <form method="POST">
                     <?php echo csrfField(); ?>
                     <div class="form-group">
-                        <label>Destinatario (Preceptor / Directivo) *</label>
-                        <select name="destinatario_id" required>
+                        <label for="tut_destinatario_id">Destinatario (Preceptor / Directivo) *</label>
+                        <select id="tut_destinatario_id" name="destinatario_id" required>
                             <option value="">Seleccionar destinatario...</option>
                             <?php
                             $rolActualDest = "";
@@ -304,13 +312,13 @@ $abrirModalTutorErr = ($tipo_mensaje === 'error');
                     </div>
 
                     <div class="form-group">
-                        <label>Asunto *</label>
-                        <input type="text" name="asunto" maxlength="150" required placeholder="Ej: Justificación de inasistencia, consulta...">
+                        <label for="tut_asunto">Asunto *</label>
+                        <input type="text" id="tut_asunto" name="asunto" maxlength="150" required placeholder="Ej: Justificación de inasistencia, consulta...">
                     </div>
 
                     <div class="form-group">
-                        <label>Mensaje *</label>
-                        <textarea name="contenido" rows="5" maxlength="2000" required placeholder="Escribí tu mensaje para el preceptor o directivo..."></textarea>
+                        <label for="tut_contenido">Mensaje *</label>
+                        <textarea id="tut_contenido" name="contenido" rows="5" maxlength="2000" required placeholder="Escribí tu mensaje para el preceptor o directivo..."></textarea>
                     </div>
 
                     <div style="display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap;">
@@ -329,32 +337,83 @@ $abrirModalTutorErr = ($tipo_mensaje === 'error');
     var btnAbrir = document.getElementById('btnAbrirNuevoMensaje');
     var btnCerrar = document.getElementById('btnCerrarModalMensaje');
     var btnCancelar = document.getElementById('btnCancelarModalMensaje');
-    function cerrar() { if (modal) modal.classList.remove('open'); }
-    if (btnAbrir) btnAbrir.addEventListener('click', function () { if (modal) modal.classList.add('open'); });
+    function abrir() {
+        if (!modal) return;
+        modal.classList.add('open');
+        document.body.classList.add('ged-modal-open');
+        var firstCtrl = modal.querySelector('select, input, textarea, button');
+        if (firstCtrl) firstCtrl.focus();
+    }
+    function cerrar() {
+        if (!modal) return;
+        modal.classList.remove('open');
+        document.body.classList.remove('ged-modal-open');
+        if (btnAbrir) btnAbrir.focus();
+    }
+    if (modal && modal.classList.contains('open')) {
+        document.body.classList.add('ged-modal-open');
+    }
+    if (btnAbrir) btnAbrir.addEventListener('click', abrir);
     if (btnCerrar) btnCerrar.addEventListener('click', cerrar);
     if (btnCancelar) btnCancelar.addEventListener('click', cerrar);
-    if (modal) modal.addEventListener('click', function (e) { if (e.target === modal) cerrar(); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cerrar(); });
-
-    var filtro = 'all';
-    var inp = document.getElementById('buscarChatInput');
-    function filtrar() {
-        var q = inp ? inp.value.trim().toLowerCase() : '';
-        document.querySelectorAll('#listaChats .msg-conv-row').forEach(function (row) {
-            var okT = (row.getAttribute('data-search') || '').indexOf(q) !== -1;
-            var okU = filtro !== 'unread' || row.getAttribute('data-unread') === '1';
-            row.style.display = (okT && okU) ? '' : 'none';
+    if (modal) {
+        modal.addEventListener('click', function (e) { if (e.target === modal) cerrar(); });
+        modal.addEventListener('keydown', function (e) {
+            if (e.key === 'Tab') {
+                var focusables = modal.querySelectorAll('a, button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)');
+                if (focusables.length >= 2) {
+                    var first = focusables[0];
+                    var last = focusables[focusables.length - 1];
+                    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+                    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+                }
+            }
         });
     }
-    if (inp) inp.addEventListener('input', filtrar);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && modal && modal.classList.contains('open')) cerrar(); });
+
+    var filtro = 'all';
+    var limiteChats = 20;
+    var inp = document.getElementById('buscarChatInput');
+    var emptyChats = document.getElementById('sinCoincidenciasChats');
+    var wrapMas = document.getElementById('wrapMasChats');
+    var btnMas = document.getElementById('btnMasChats');
+    function filtrar() {
+        var q = inp ? inp.value.trim().toLowerCase() : '';
+        var rows = document.querySelectorAll('#listaChats .msg-conv-row');
+        var coincidencias = 0;
+        rows.forEach(function (row) {
+            var okT = (row.getAttribute('data-search') || '').indexOf(q) !== -1;
+            var okU = filtro !== 'unread' || row.getAttribute('data-unread') === '1';
+            var ok = okT && okU;
+            if (ok) {
+                coincidencias++;
+                row.style.display = (coincidencias <= limiteChats) ? '' : 'none';
+            } else {
+                row.style.display = 'none';
+            }
+        });
+        if (emptyChats && rows.length > 0) {
+            emptyChats.style.display = coincidencias === 0 ? '' : 'none';
+        }
+        if (wrapMas && btnMas) {
+            var restantes = Math.max(0, coincidencias - limiteChats);
+            wrapMas.style.display = restantes > 0 ? '' : 'none';
+            btnMas.textContent = 'Cargar más conversaciones (' + restantes + ' más)';
+        }
+    }
+    if (btnMas) btnMas.addEventListener('click', function () { limiteChats += 20; filtrar(); });
+    if (inp) inp.addEventListener('input', function () { limiteChats = 20; filtrar(); });
     document.querySelectorAll('[data-chat-filter]').forEach(function (btn) {
         btn.addEventListener('click', function () {
             document.querySelectorAll('[data-chat-filter]').forEach(function (b) { b.classList.remove('active'); });
             btn.classList.add('active');
             filtro = btn.getAttribute('data-chat-filter') || 'all';
+            limiteChats = 20;
             filtrar();
         });
     });
+    filtrar();
 })();
 </script>
 </body>

@@ -42,7 +42,32 @@ $tiposValidos = [
 ];
 $tipo_reporte = isset($_GET['tipo']) && isset($tiposValidos[$_GET['tipo']]) ? $_GET['tipo'] : 'todos';
 $alumno_seleccionado_id = (int)($_GET['alumno_id'] ?? 0);
-$lista_alumnos_preceptor = obtenerListaAlumnosParaReporte($conn, $curso_ids_validos);
+$alumnoPrecLabelInicial = '';
+if ($alumno_seleccionado_id > 0 && count($curso_ids_validos) > 0) {
+    $inPhP = implode(',', array_fill(0, count($curso_ids_validos), '?'));
+    $stmtAlSelP = mysqli_prepare(
+        $conn,
+        "SELECT u.apellido, u.nombre, u.dni, c.anio, c.division
+         FROM alumnos a
+         INNER JOIN usuarios u ON u.id = a.usuario_id
+         INNER JOIN alumno_curso ac ON ac.alumno_id = a.id AND ac.es_actual = 1
+         INNER JOIN cursos c ON c.id = ac.curso_id
+         WHERE a.id = ? AND ac.curso_id IN ($inPhP)
+         LIMIT 1"
+    );
+    if ($stmtAlSelP) {
+        $typesP = 'i' . str_repeat('i', count($curso_ids_validos));
+        $paramsP = array_merge([$alumno_seleccionado_id], $curso_ids_validos);
+        mysqli_stmt_bind_param($stmtAlSelP, $typesP, ...$paramsP);
+        mysqli_stmt_execute($stmtAlSelP);
+        $rAlSelP = mysqli_stmt_get_result($stmtAlSelP);
+        if ($rAlSelP && ($rowAlP = mysqli_fetch_assoc($rAlSelP))) {
+            $cLblP = $rowAlP['anio'] !== null ? formatearCurso($rowAlP['anio'], $rowAlP['division']) : 'Sin curso';
+            $alumnoPrecLabelInicial = $rowAlP['apellido'] . ', ' . $rowAlP['nombre'] . ' — DNI ' . $rowAlP['dni'] . ' (' . $cLblP . ')';
+        }
+        mysqli_stmt_close($stmtAlSelP);
+    }
+}
 $reporte_individual = null;
 
 $aviso = "";
@@ -410,10 +435,23 @@ if ($fechasValidas && $esExportPrec) {
     }
 }
 
-// Historial de reportes generados: carga bajo demanda (no consulta todo de entrada)
+// Paginación del reporte y del historial de reportes generados (carga bajo demanda)
+$rPagePrec = max(1, (int)($_GET['rpage'] ?? 1));
+$porPagRepPrec = 25;
+$totalAlRepPrec = count($reporte_alumnos);
+$totalPagRepPrec = max(1, (int)ceil($totalAlRepPrec / $porPagRepPrec));
+if ($rPagePrec > $totalPagRepPrec) {
+    $rPagePrec = $totalPagRepPrec;
+}
+$reporte_alumnos_pag = array_slice($reporte_alumnos, ($rPagePrec - 1) * $porPagRepPrec, $porPagRepPrec);
+
 $buscarHist = trim($_GET['buscar_hist'] ?? '');
-$verHistorial = ($buscarHist !== '' || (isset($_GET['ver_historial']) && $_GET['ver_historial'] === '1'));
+$hPagePrec = max(1, (int)($_GET['hpage'] ?? 1));
+$porPagHistPrec = 15;
+$verHistorial = ($buscarHist !== '' || isset($_GET['hpage']) || (isset($_GET['ver_historial']) && $_GET['ver_historial'] === '1'));
 $historial_reportes = [];
+$totalHistPrec = 0;
+$totalPagHistPrec = 1;
 if ($verHistorial) {
     $whereH = " WHERE r.generado_por_usuario_id = ? ";
     $typesH = "i";
@@ -424,6 +462,25 @@ if ($verHistorial) {
         array_push($paramsH, $likeH, $likeH, $likeH);
         $typesH .= "sss";
     }
+    $stmtCntH = mysqli_prepare(
+        $conn,
+        "SELECT COUNT(*) AS total
+         FROM reportes r
+         LEFT JOIN cursos c ON c.id = r.curso_id
+         $whereH"
+    );
+    if ($stmtCntH) {
+        mysqli_stmt_bind_param($stmtCntH, $typesH, ...$paramsH);
+        mysqli_stmt_execute($stmtCntH);
+        $totalHistPrec = (int)(mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCntH))['total'] ?? 0);
+        mysqli_stmt_close($stmtCntH);
+    }
+    $totalPagHistPrec = max(1, (int)ceil($totalHistPrec / $porPagHistPrec));
+    if ($hPagePrec > $totalPagHistPrec) {
+        $hPagePrec = $totalPagHistPrec;
+    }
+    $offsetH = ($hPagePrec - 1) * $porPagHistPrec;
+
     $stmtHist = mysqli_prepare(
         $conn,
         "SELECT r.id, r.tipo, r.curso_id, r.parametros, r.fecha_generacion,
@@ -432,10 +489,12 @@ if ($verHistorial) {
          LEFT JOIN cursos c ON c.id = r.curso_id
          $whereH
          ORDER BY r.fecha_generacion DESC, r.id DESC
-         LIMIT 25"
+         LIMIT ? OFFSET ?"
     );
     if ($stmtHist) {
-        mysqli_stmt_bind_param($stmtHist, $typesH, ...$paramsH);
+        $typesHPag = $typesH . "ii";
+        $paramsHPag = array_merge($paramsH, [$porPagHistPrec, $offsetH]);
+        mysqli_stmt_bind_param($stmtHist, $typesHPag, ...$paramsHPag);
         mysqli_stmt_execute($stmtHist);
         $resHist = mysqli_stmt_get_result($stmtHist);
         while ($resHist && ($rowH = mysqli_fetch_assoc($resHist))) {
@@ -452,12 +511,11 @@ if ($verHistorial) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Reportes de Asistencias</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
-    <link rel="stylesheet" href="../css/preceptor_sidebar.css">
-    <link rel="stylesheet" href="../css/preceptor_reportes.css">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
+    <link rel="stylesheet" href="../css/preceptor_reportes.css?v=20261218a">
     <style>
-        .badge-sit-actual { display:inline-block; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; background:#e0f2fe; color:#0369a1; margin-left:6px; }
-        .badge-sit-hist { display:inline-block; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; background:#f1f5f9; color:#475569; margin-left:6px; }
+        .badge-sit-actual { display:inline-block; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; background:var(--info-bg); color:var(--info-text); margin-left:6px; }
+        .badge-sit-hist { display:inline-block; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; background:var(--surface-alt); color:var(--muted); border:1px solid var(--border); margin-left:6px; }
     </style>
 </head>
 <body>
@@ -481,8 +539,8 @@ if ($verHistorial) {
                 <form method="GET" id="formReportePrec" class="report-filter-form">
                     <div class="filter-group">
                         <label for="curso_id">Curso:</label>
-                        <select name="curso_id" id="curso_id" required>
-                            <option value="">Seleccionar curso...</option>
+                        <select name="curso_id" id="curso_id" <?php echo $tipo_reporte === 'alumno_individual' ? '' : 'required'; ?>>
+                            <option value=""><?php echo $tipo_reporte === 'alumno_individual' ? 'Todos mis cursos (filtro opcional)' : 'Seleccionar curso...'; ?></option>
                             <?php foreach ($cursos as $c): ?>
                                 <option value="<?php echo (int)$c['id']; ?>" <?php echo $curso_seleccionado_id === (int)$c['id'] ? 'selected' : ''; ?>>
                                     <?php echo formatearCursoHtml($c['anio'], $c['division']); ?> - <?php echo htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8'); ?>
@@ -516,6 +574,7 @@ if ($verHistorial) {
                         >
                     </div>
 
+                    <?php $minHastaPrec = ($fecha_desde >= $minFechaReporte && $fecha_desde <= $maxFechaReporte) ? $fecha_desde : $minFechaReporte; ?>
                     <div class="filter-group">
                         <label for="fecha_hasta">Hasta (máx. hoy):</label>
                         <input
@@ -523,7 +582,7 @@ if ($verHistorial) {
                             name="fecha_hasta"
                             id="fecha_hasta"
                             value="<?php echo htmlspecialchars($fecha_hasta, ENT_QUOTES, 'UTF-8'); ?>"
-                            min="<?php echo htmlspecialchars($minFechaReporte, ENT_QUOTES, 'UTF-8'); ?>"
+                            min="<?php echo htmlspecialchars($minHastaPrec, ENT_QUOTES, 'UTF-8'); ?>"
                             max="<?php echo htmlspecialchars($maxFechaReporte, ENT_QUOTES, 'UTF-8'); ?>"
                             required
                         >
@@ -537,24 +596,6 @@ if ($verHistorial) {
                     </div>
 
                     <!-- Buscador unificado de alumno individual (visible cuando tipo = alumno_individual) -->
-                    <?php
-                    $alumnoPrecLabelInicial = '';
-                    $alumnosPrecJson = [];
-                    foreach ($lista_alumnos_preceptor as $alP) {
-                        $cLblP = $alP['anio'] !== null ? formatearCurso($alP['anio'], $alP['division']) : 'Sin curso';
-                        $txtP = $alP['apellido'] . ', ' . $alP['nombre'] . ' — DNI ' . $alP['dni'] . ' (' . $cLblP . ')';
-                        $sP = mb_strtolower($alP['apellido'] . ' ' . $alP['nombre'] . ' ' . $alP['dni'] . ' ' . $cLblP, 'UTF-8');
-                        if ($alumno_seleccionado_id === (int)$alP['alumno_id']) {
-                            $alumnoPrecLabelInicial = $txtP;
-                        }
-                        $alumnosPrecJson[] = [
-                            'id' => (int)$alP['alumno_id'],
-                            'curso_id' => (int)($alP['curso_id'] ?? 0),
-                            'label' => $txtP,
-                            'search' => $sP,
-                        ];
-                    }
-                    ?>
                     <div id="precAlumnoIndWrap" class="filter-group" style="display:<?php echo $tipo_reporte === 'alumno_individual' ? 'block' : 'none'; ?>; grid-column: 1 / -1;">
                         <label for="buscarAlumnoPrec">Alumno (escribí para buscar o tocá para elegir) *</label>
                         <div class="ged-combobox" id="comboboxAlumnoPrec">
@@ -564,6 +605,10 @@ if ($verHistorial) {
                                     type="text"
                                     id="buscarAlumnoPrec"
                                     class="ged-combobox-input"
+                                    role="combobox"
+                                    aria-autocomplete="list"
+                                    aria-expanded="false"
+                                    aria-controls="listaAlumnosPrec"
                                     placeholder="Buscá por apellido, nombre o DNI..."
                                     value="<?php echo htmlspecialchars($alumnoPrecLabelInicial, ENT_QUOTES, 'UTF-8'); ?>"
                                     autocomplete="off"
@@ -631,8 +676,8 @@ if ($verHistorial) {
                                 </tr>
                             </thead>
                             <tbody>
-                                <?php if (count($reporte_alumnos) > 0): ?>
-                                    <?php foreach ($reporte_alumnos as $al): ?>
+                                <?php if (count($reporte_alumnos_pag) > 0): ?>
+                                    <?php foreach ($reporte_alumnos_pag as $al): ?>
                                         <?php
                                             $total = (float)$al['faltas_totales'];
                                             $clases = (int)$al['total_clases_periodo'];
@@ -701,6 +746,30 @@ if ($verHistorial) {
                             </tbody>
                         </table>
                     </div>
+                    <?php if ($totalPagRepPrec > 1):
+                        $baseRepPQs = [
+                            'curso_id' => $curso_seleccionado_id,
+                            'tipo' => $tipo_reporte,
+                            'fecha_desde' => $fecha_desde,
+                            'fecha_hasta' => $fecha_hasta,
+                            'ver' => '1',
+                        ];
+                    ?>
+                        <div class="ged-pagination hide-on-print">
+                            <span>Página <?php echo $rPagePrec; ?> de <?php echo $totalPagRepPrec; ?> (<?php echo $totalAlRepPrec; ?> alumnos)</span>
+                            <div class="ged-pagination-links">
+                                <?php if ($rPagePrec > 1): ?>
+                                    <a class="ged-page-btn" href="?<?php echo htmlspecialchars(http_build_query($baseRepPQs + ['rpage' => $rPagePrec - 1]), ENT_QUOTES, 'UTF-8'); ?>">← Anterior</a>
+                                <?php endif; ?>
+                                <?php for ($p = max(1, $rPagePrec - 2); $p <= min($totalPagRepPrec, $rPagePrec + 2); $p++): ?>
+                                    <a class="ged-page-btn <?php echo $p === $rPagePrec ? 'active' : ''; ?>" href="?<?php echo htmlspecialchars(http_build_query($baseRepPQs + ['rpage' => $p]), ENT_QUOTES, 'UTF-8'); ?>"><?php echo $p; ?></a>
+                                <?php endfor; ?>
+                                <?php if ($rPagePrec < $totalPagRepPrec): ?>
+                                    <a class="ged-page-btn" href="?<?php echo htmlspecialchars(http_build_query($baseRepPQs + ['rpage' => $rPagePrec + 1]), ENT_QUOTES, 'UTF-8'); ?>">Siguiente →</a>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    <?php endif; ?>
                 </div>
             <?php else: ?>
                 <div class="card empty-state-card hide-on-print">
@@ -790,14 +859,14 @@ if ($verHistorial) {
                                                 <a href="?<?php echo htmlspecialchars($qs, ENT_QUOTES, 'UTF-8'); ?>" class="btn-small">Ver reporte</a>
                                                 <a href="?<?php echo htmlspecialchars($qs, ENT_QUOTES, 'UTF-8'); ?>&export=xlsx" class="btn-small btn-secondary">Excel</a>
                                             <?php else: ?>
-                                                <span style="color:#64748b; font-size:12px;">Curso no asignado</span>
+                                                <span style="color:var(--muted); font-size:12px;">Curso no asignado</span>
                                             <?php endif; ?>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
                             <?php else: ?>
                                 <tr>
-                                    <td colspan="6" style="text-align:center; padding:18px; color:#64748b;">
+                                    <td colspan="6" style="text-align:center; padding:18px; color:var(--muted);">
                                         No se encontraron reportes con esa búsqueda.
                                     </td>
                                 </tr>
@@ -805,6 +874,27 @@ if ($verHistorial) {
                         </tbody>
                     </table>
                 </div>
+                <?php if ($totalPagHistPrec > 1):
+                    $baseHPQs = array_filter([
+                        'buscar_hist' => $buscarHist !== '' ? $buscarHist : null,
+                        'ver_historial' => '1',
+                    ], static fn($v) => $v !== null);
+                ?>
+                    <div class="ged-pagination">
+                        <span>Página <?php echo $hPagePrec; ?> de <?php echo $totalPagHistPrec; ?> (<?php echo $totalHistPrec; ?> reportes)</span>
+                        <div class="ged-pagination-links">
+                            <?php if ($hPagePrec > 1): ?>
+                                <a class="ged-page-btn" href="?<?php echo htmlspecialchars(http_build_query($baseHPQs + ['hpage' => $hPagePrec - 1]), ENT_QUOTES, 'UTF-8'); ?>#historial-reportes">← Anterior</a>
+                            <?php endif; ?>
+                            <?php for ($p = max(1, $hPagePrec - 2); $p <= min($totalPagHistPrec, $hPagePrec + 2); $p++): ?>
+                                <a class="ged-page-btn <?php echo $p === $hPagePrec ? 'active' : ''; ?>" href="?<?php echo htmlspecialchars(http_build_query($baseHPQs + ['hpage' => $p]), ENT_QUOTES, 'UTF-8'); ?>#historial-reportes"><?php echo $p; ?></a>
+                            <?php endfor; ?>
+                            <?php if ($hPagePrec < $totalPagHistPrec): ?>
+                                <a class="ged-page-btn" href="?<?php echo htmlspecialchars(http_build_query($baseHPQs + ['hpage' => $hPagePrec + 1]), ENT_QUOTES, 'UTF-8'); ?>#historial-reportes">Siguiente →</a>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
                 <?php endif; ?>
             </div>
         </div>
@@ -818,8 +908,12 @@ if ($verHistorial) {
         var hidAlP = document.getElementById('alumnoIdPrec');
         var listAlP = document.getElementById('listaAlumnosPrec');
         var btnClearP = document.getElementById('limpiarAlumnoPrec');
+        var comboboxPrec = document.getElementById('comboboxAlumnoPrec');
         var formPrec = document.getElementById('formReportePrec');
-        var alumnosPrec = <?php echo json_encode($alumnosPrecJson, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP); ?>;
+        var cachePrec = {};
+        var lastItemsPrec = [];
+        var activeIdxPrec = -1;
+        var debouncePrec = null;
 
         function updateClearBtnPrec() {
             if (btnClearP && inpBusP) {
@@ -827,46 +921,106 @@ if ($verHistorial) {
             }
         }
 
-        function renderListaPrec(abrir) {
-            if (!listAlP || !inpBusP) return;
-            var q = inpBusP.value.trim().toLowerCase();
-            var cid = selCursoP ? parseInt(selCursoP.value, 10) || 0 : 0;
-            var selectedId = hidAlP ? parseInt(hidAlP.value, 10) || 0 : 0;
-            var matches = alumnosPrec.filter(function (a) {
-                var okCurso = (cid === 0 || a.curso_id === cid);
-                var okTxt = (q === '' || a.search.indexOf(q) !== -1 || a.label.toLowerCase().indexOf(q) !== -1);
-                return okCurso && okTxt;
-            });
+        function cerrarListaPrec() {
+            if (listAlP) listAlP.classList.remove('open');
+            if (inpBusP) inpBusP.setAttribute('aria-expanded', 'false');
+            activeIdxPrec = -1;
+        }
 
+        function seleccionarAlumnoPrec(item) {
+            if (!item) return;
+            if (hidAlP) hidAlP.value = String(item.id);
+            if (inpBusP) {
+                inpBusP.value = item.label;
+                inpBusP.setCustomValidity('');
+            }
+            cerrarListaPrec();
+            updateClearBtnPrec();
+        }
+
+        function pintarItemsPrec(items, abrir) {
+            if (!listAlP || !inpBusP) return;
+            lastItemsPrec = items;
+            activeIdxPrec = -1;
+            var selectedId = hidAlP ? parseInt(hidAlP.value, 10) || 0 : 0;
             listAlP.innerHTML = '';
-            if (matches.length === 0) {
+            if (items.length === 0) {
                 var empty = document.createElement('div');
                 empty.className = 'ged-combobox-empty';
                 empty.textContent = 'No se encontraron alumnos con ese filtro.';
                 listAlP.appendChild(empty);
             } else {
-                matches.slice(0, 80).forEach(function (a) {
+                items.forEach(function (a, idx) {
                     var btn = document.createElement('button');
                     btn.type = 'button';
+                    btn.setAttribute('role', 'option');
+                    btn.setAttribute('aria-selected', a.id === selectedId ? 'true' : 'false');
+                    btn.dataset.idx = String(idx);
                     btn.className = 'ged-combobox-item' + (a.id === selectedId ? ' selected' : '');
                     btn.textContent = a.label;
-                    btn.addEventListener('mousedown', function (ev) {
-                        ev.preventDefault();
-                        if (hidAlP) hidAlP.value = String(a.id);
-                        inpBusP.value = a.label;
-                        inpBusP.setCustomValidity('');
-                        listAlP.classList.remove('open');
-                        updateClearBtnPrec();
+                    btn.addEventListener('click', function () {
+                        seleccionarAlumnoPrec(a);
                     });
                     listAlP.appendChild(btn);
                 });
             }
-            if (abrir) listAlP.classList.add('open');
+            if (abrir) {
+                listAlP.classList.add('open');
+                inpBusP.setAttribute('aria-expanded', 'true');
+            }
+        }
+
+        function moverFocoPrec(delta) {
+            if (!listAlP || !listAlP.classList.contains('open')) {
+                cargarListaPrec(true);
+                return;
+            }
+            var btns = listAlP.querySelectorAll('.ged-combobox-item');
+            if (btns.length === 0) return;
+            activeIdxPrec = (activeIdxPrec + delta + btns.length) % btns.length;
+            btns.forEach(function (b, i) {
+                var act = i === activeIdxPrec;
+                b.classList.toggle('selected', act);
+                b.setAttribute('aria-selected', act ? 'true' : 'false');
+                if (act && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' });
+            });
+        }
+
+        function cargarListaPrec(abrir) {
+            if (!listAlP || !inpBusP) return;
+            var q = inpBusP.value.trim();
+            var cid = selCursoP ? parseInt(selCursoP.value, 10) || 0 : 0;
+            var key = cid + '|' + q.toLowerCase();
+            if (cachePrec[key]) {
+                pintarItemsPrec(cachePrec[key], abrir);
+                return;
+            }
+            listAlP.innerHTML = '<div class="ged-combobox-empty">Buscando alumnos...</div>';
+            if (abrir) {
+                listAlP.classList.add('open');
+                inpBusP.setAttribute('aria-expanded', 'true');
+            }
+            fetch('../api/buscar_alumnos.php?q=' + encodeURIComponent(q) + '&curso_id=' + cid, { credentials: 'same-origin' })
+                .then(function (r) { return r.ok ? r.json() : { items: [] }; })
+                .then(function (data) {
+                    var items = Array.isArray(data.items) ? data.items : [];
+                    cachePrec[key] = items;
+                    pintarItemsPrec(items, abrir);
+                })
+                .catch(function () {
+                    pintarItemsPrec([], abrir);
+                });
         }
 
         function syncTipoPrec() {
             var esInd = selTipoP && selTipoP.value === 'alumno_individual';
             if (wrapAlP) wrapAlP.style.display = esInd ? 'block' : 'none';
+            if (selCursoP) {
+                selCursoP.required = !esInd;
+                if (selCursoP.options.length > 0 && selCursoP.options[0].value === '') {
+                    selCursoP.options[0].textContent = esInd ? 'Todos mis cursos (filtro opcional)' : 'Seleccionar curso...';
+                }
+            }
             if (inpBusP) {
                 inpBusP.required = esInd;
                 if (!esInd) inpBusP.setCustomValidity('');
@@ -879,7 +1033,7 @@ if ($verHistorial) {
                 var cid = parseInt(selCursoP.value, 10) || 0;
                 var curId = hidAlP ? parseInt(hidAlP.value, 10) || 0 : 0;
                 if (cid > 0 && curId > 0) {
-                    var found = alumnosPrec.find(function (a) { return a.id === curId; });
+                    var found = lastItemsPrec.find(function (a) { return a.id === curId; });
                     if (found && found.curso_id !== cid) {
                         hidAlP.value = '0';
                         if (inpBusP) inpBusP.value = '';
@@ -889,18 +1043,35 @@ if ($verHistorial) {
             });
         }
         if (inpBusP) {
-            inpBusP.addEventListener('focus', function () { renderListaPrec(true); });
-            inpBusP.addEventListener('click', function () { renderListaPrec(true); });
+            inpBusP.addEventListener('focus', function () { cargarListaPrec(true); });
+            inpBusP.addEventListener('click', function () { cargarListaPrec(true); });
             inpBusP.addEventListener('input', function () {
                 if (hidAlP) hidAlP.value = '0';
                 inpBusP.setCustomValidity('');
                 updateClearBtnPrec();
-                renderListaPrec(true);
+                clearTimeout(debouncePrec);
+                debouncePrec = setTimeout(function () { cargarListaPrec(true); }, 160);
             });
-            inpBusP.addEventListener('blur', function () {
-                setTimeout(function () { if (listAlP) listAlP.classList.remove('open'); }, 150);
+            inpBusP.addEventListener('keydown', function (ev) {
+                if (ev.key === 'ArrowDown') {
+                    ev.preventDefault();
+                    moverFocoPrec(1);
+                } else if (ev.key === 'ArrowUp') {
+                    ev.preventDefault();
+                    moverFocoPrec(-1);
+                } else if (ev.key === 'Enter' && listAlP && listAlP.classList.contains('open') && activeIdxPrec >= 0 && lastItemsPrec[activeIdxPrec]) {
+                    ev.preventDefault();
+                    seleccionarAlumnoPrec(lastItemsPrec[activeIdxPrec]);
+                } else if (ev.key === 'Escape') {
+                    cerrarListaPrec();
+                }
             });
         }
+        document.addEventListener('pointerdown', function (ev) {
+            if (comboboxPrec && !comboboxPrec.contains(ev.target)) {
+                cerrarListaPrec();
+            }
+        });
         if (btnClearP) {
             btnClearP.addEventListener('click', function () {
                 if (hidAlP) hidAlP.value = '0';
@@ -910,7 +1081,7 @@ if ($verHistorial) {
                     inpBusP.focus();
                 }
                 updateClearBtnPrec();
-                renderListaPrec(true);
+                cargarListaPrec(true);
             });
         }
         var inpDesdeP = document.getElementById('fecha_desde');
@@ -918,36 +1089,62 @@ if ($verHistorial) {
         var minAnioP = '<?php echo $minFechaReporte; ?>';
         var maxHoyP = '<?php echo $maxFechaReporte; ?>';
 
-        function syncRangoFechasPrec() {
+        function formatLocalYmdPrec(dt) {
+            var y = dt.getFullYear();
+            var m = String(dt.getMonth() + 1).padStart(2, '0');
+            var d = String(dt.getDate()).padStart(2, '0');
+            return y + '-' + m + '-' + d;
+        }
+
+        function parseLocalYmdPrec(str) {
+            var p = String(str || '').split('-').map(Number);
+            return new Date(p[0], (p[1] || 1) - 1, p[2] || 1);
+        }
+
+        function syncRangoFechasPrec(desdeCambio) {
             if (!inpDesdeP || !inpHastaP) return;
             inpDesdeP.setCustomValidity('');
             inpHastaP.setCustomValidity('');
-            inpHastaP.min = (inpDesdeP.value && inpDesdeP.value >= minAnioP) ? inpDesdeP.value : minAnioP;
-            inpDesdeP.max = (inpHastaP.value && inpHastaP.value <= maxHoyP) ? inpHastaP.value : maxHoyP;
+            inpDesdeP.min = minAnioP;
+            inpDesdeP.max = maxHoyP;
+            inpHastaP.max = maxHoyP;
+            var minH = (inpDesdeP.value && inpDesdeP.value >= minAnioP) ? inpDesdeP.value : minAnioP;
+            inpHastaP.min = minH;
+            if (desdeCambio && inpDesdeP.value && inpHastaP.value && inpHastaP.value < inpDesdeP.value) {
+                inpHastaP.value = inpDesdeP.value <= maxHoyP ? inpDesdeP.value : maxHoyP;
+            } else if (inpDesdeP.value && inpHastaP.value && inpHastaP.value < inpDesdeP.value) {
+                inpHastaP.setCustomValidity('La fecha Hasta no puede ser anterior a la fecha Desde.');
+            }
         }
-        if (inpDesdeP) inpDesdeP.addEventListener('change', syncRangoFechasPrec);
-        if (inpHastaP) inpHastaP.addEventListener('change', syncRangoFechasPrec);
-        syncRangoFechasPrec();
+        if (inpDesdeP) {
+            inpDesdeP.addEventListener('input', function () { syncRangoFechasPrec(true); });
+            inpDesdeP.addEventListener('change', function () { syncRangoFechasPrec(true); });
+        }
+        if (inpHastaP) {
+            inpHastaP.addEventListener('input', function () { syncRangoFechasPrec(false); });
+            inpHastaP.addEventListener('change', function () { syncRangoFechasPrec(false); });
+        }
+        syncRangoFechasPrec(false);
 
         document.querySelectorAll('[data-preset-rango-prec]').forEach(function (btnP) {
             btnP.addEventListener('click', function () {
                 if (!inpDesdeP || !inpHastaP) return;
                 var modo = btnP.getAttribute('data-preset-rango-prec');
-                var hoy = new Date(maxHoyP + 'T12:00:00');
+                var hoy = parseLocalYmdPrec(maxHoyP);
                 var dDesde = minAnioP;
                 if (modo === '7d') {
-                    var f7 = new Date(hoy.getTime() - 6 * 86400000);
-                    dDesde = f7.toISOString().slice(0, 10);
+                    hoy.setDate(hoy.getDate() - 6);
+                    dDesde = formatLocalYmdPrec(hoy);
                 } else if (modo === '30d') {
-                    var f30 = new Date(hoy.getTime() - 29 * 86400000);
-                    dDesde = f30.toISOString().slice(0, 10);
+                    hoy.setDate(hoy.getDate() - 29);
+                    dDesde = formatLocalYmdPrec(hoy);
                 } else if (modo === 'mes') {
                     dDesde = maxHoyP.slice(0, 8) + '01';
                 }
                 if (dDesde < minAnioP) dDesde = minAnioP;
                 inpDesdeP.value = dDesde;
                 inpHastaP.value = maxHoyP;
-                syncRangoFechasPrec();
+                syncRangoFechasPrec(false);
             });
         });
 
@@ -979,19 +1176,13 @@ if ($verHistorial) {
                 if (!esInd) return;
                 var selId = hidAlP ? parseInt(hidAlP.value, 10) || 0 : 0;
                 if (selId <= 0 && inpBusP) {
-                    var q = inpBusP.value.trim().toLowerCase();
-                    var cid = selCursoP ? parseInt(selCursoP.value, 10) || 0 : 0;
-                    var exact = alumnosPrec.filter(function (a) {
-                        return (cid === 0 || a.curso_id === cid) && (a.search.indexOf(q) !== -1 || a.label.toLowerCase().indexOf(q) !== -1);
-                    });
-                    if (q !== '' && exact.length === 1) {
-                        hidAlP.value = String(exact[0].id);
-                        inpBusP.value = exact[0].label;
+                    if (inpBusP.value.trim() !== '' && lastItemsPrec.length === 1) {
+                        seleccionarAlumnoPrec(lastItemsPrec[0]);
                     } else {
                         ev.preventDefault();
                         inpBusP.setCustomValidity('Elegí un alumno de la lista.');
                         inpBusP.reportValidity();
-                        renderListaPrec(true);
+                        cargarListaPrec(true);
                     }
                 }
             });

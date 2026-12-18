@@ -220,8 +220,8 @@ if ($debeCargarListado) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Permisos de Usuarios - Administrador | GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
-    <link rel="stylesheet" href="../css/usuarios.css">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
+    <link rel="stylesheet" href="../css/usuarios.css?v=20261218a">
     <style>
         .perm-hero {
             display: flex;
@@ -355,7 +355,7 @@ if ($debeCargarListado) {
         }
         .perm-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr));
             gap: 10px;
             margin-bottom: 16px;
         }
@@ -441,7 +441,6 @@ if ($debeCargarListado) {
             <div>
                 <h1>Permisos y Funciones por Usuario</h1>
             </div>
-            <a href="usuarios.php" class="btn-secondary">← Volver a Usuarios</a>
         </div>
 
         <?php if ($mensajeExito !== ''): ?>
@@ -481,12 +480,12 @@ if ($debeCargarListado) {
             <form method="GET">
                 <div class="filter-grid">
                     <div>
-                        <label>Buscar personal</label>
-                        <input type="text" name="buscar" placeholder="Usuario, nombre, apellido o DNI" value="<?php echo htmlspecialchars($busqueda, ENT_QUOTES, 'UTF-8'); ?>">
+                        <label for="permBuscar">Buscar personal</label>
+                        <input type="text" id="permBuscar" name="buscar" placeholder="Usuario, nombre, apellido o DNI" value="<?php echo htmlspecialchars($busqueda, ENT_QUOTES, 'UTF-8'); ?>">
                     </div>
                     <div>
-                        <label>Filtrar por rol</label>
-                        <select name="rol">
+                        <label for="permRol">Filtrar por rol</label>
+                        <select id="permRol" name="rol">
                             <option value="">Todos (Directivo, Preceptor, Profesor)</option>
                             <?php foreach ($rolesGestionables as $rg): ?>
                                 <option value="<?php echo htmlspecialchars($rg, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $filtroRol === $rg ? 'selected' : ''; ?>>
@@ -499,7 +498,7 @@ if ($debeCargarListado) {
                         <button type="submit" class="btn">Buscar / Filtrar</button>
                         <a href="permisos.php?ver_todos=1" class="btn-secondary">Ver todos</a>
                         <?php if ($debeCargarListado): ?>
-                            <a href="permisos.php" class="btn-secondary">Limpiar</a>
+                            <a href="permisos.php" class="btn-secondary">Ocultar</a>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -518,7 +517,6 @@ if ($debeCargarListado) {
                     <?php if ($usuariosConRestricciones > 0): ?>
                         <a href="permisos.php?restringidos=1" class="btn-secondary">Con restricciones (<?php echo $usuariosConRestricciones; ?>)</a>
                     <?php endif; ?>
-                    <a href="permisos.php?ver_todos=1" class="btn">Ver todo el personal</a>
                 </div>
             </div>
         <?php elseif (count($usuarios) === 0): ?>
@@ -624,16 +622,19 @@ if ($debeCargarListado) {
                     'restringidos' => $soloRestringidos ? '1' : null,
                 ], static fn($v) => $v !== null);
             ?>
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:14px;">
-                    <span style="font-size:0.86rem; color:var(--muted);">
+                <div class="ged-pagination">
+                    <span>
                         Mostrando <?php echo count($usuarios); ?> de <?php echo $totalCoincidencias; ?> cuentas (página <?php echo $pagina; ?> de <?php echo $totalPaginas; ?>)
                     </span>
-                    <div style="display:flex; gap:8px;">
+                    <div class="ged-pagination-links">
                         <?php if ($pagina > 1): ?>
-                            <a class="btn-secondary" href="?<?php echo htmlspecialchars(http_build_query($basePermQs + ['page' => $pagina - 1]), ENT_QUOTES, 'UTF-8'); ?>">← Anterior</a>
+                            <a class="ged-page-btn" href="?<?php echo htmlspecialchars(http_build_query($basePermQs + ['page' => $pagina - 1]), ENT_QUOTES, 'UTF-8'); ?>">← Anterior</a>
                         <?php endif; ?>
+                        <?php for ($p = max(1, $pagina - 2); $p <= min($totalPaginas, $pagina + 2); $p++): ?>
+                            <a class="ged-page-btn <?php echo $p === $pagina ? 'active' : ''; ?>" href="?<?php echo htmlspecialchars(http_build_query($basePermQs + ['page' => $p]), ENT_QUOTES, 'UTF-8'); ?>"><?php echo $p; ?></a>
+                        <?php endfor; ?>
                         <?php if ($pagina < $totalPaginas): ?>
-                            <a class="btn-secondary" href="?<?php echo htmlspecialchars(http_build_query($basePermQs + ['page' => $pagina + 1]), ENT_QUOTES, 'UTF-8'); ?>">Siguiente →</a>
+                            <a class="ged-page-btn" href="?<?php echo htmlspecialchars(http_build_query($basePermQs + ['page' => $pagina + 1]), ENT_QUOTES, 'UTF-8'); ?>">Siguiente →</a>
                         <?php endif; ?>
                     </div>
                 </div>

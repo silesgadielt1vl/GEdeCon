@@ -215,7 +215,7 @@ if ($cm_id > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Tomar Asistencia - Directivo - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
 </head>
 <body>
 <div class="container">
@@ -337,15 +337,18 @@ if ($cm_id > 0) {
                                             <?php endif; ?>
                                             <td class="cell-actions" data-label="Estado de Asistencia (P · T · AP · A)">
                                                 <input type="hidden" class="input-estado" id="estado-dir-<?php echo $aid; ?>" data-alumno-id="<?php echo $aid; ?>" name="estado[<?php echo $aid; ?>]" value="<?php echo htmlspecialchars($estActual, ENT_QUOTES, 'UTF-8'); ?>">
-                                                <div class="btn-group-asistencia" data-alumno-id="<?php echo $aid; ?>">
-                                                    <button type="button" class="btn-status status-presente <?php echo $estActual === 'Presente' ? 'active' : ''; ?>" data-status="Presente" title="Presente (0,00)" <?php echo !$editable ? 'disabled' : ''; ?>>P</button>
-                                                    <button type="button" class="btn-status status-tarde <?php echo $estActual === 'Llegada Tarde' ? 'active' : ''; ?>" data-status="Llegada Tarde" title="Llegada Tarde hasta <?php echo $tolMin; ?> min" <?php echo !$editable ? 'disabled' : ''; ?>>T</button>
-                                                    <button type="button" class="btn-status status-ausente-p <?php echo $estActual === 'Ausente con Presente' ? 'active' : ''; ?>" data-status="Ausente con Presente" title="Ausente con Presente más de <?php echo $tolMin; ?> min" <?php echo !$editable ? 'disabled' : ''; ?>>AP</button>
-                                                    <button type="button" class="btn-status status-ausente <?php echo $estActual === 'Ausente' ? 'active' : ''; ?>" data-status="Ausente" title="Ausente (1,00)" <?php echo !$editable ? 'disabled' : ''; ?>>A</button>
+                                                <div class="btn-group-asistencia" role="group" aria-label="Estado de asistencia de <?php echo htmlspecialchars($al['apellido'] . ', ' . $al['nombre'], ENT_QUOTES, 'UTF-8'); ?>" data-alumno-id="<?php echo $aid; ?>">
+                                                    <button type="button" class="btn-status status-presente <?php echo $estActual === 'Presente' ? 'active' : ''; ?>" data-status="Presente" title="Presente (0,00)" aria-label="Presente" aria-pressed="<?php echo $estActual === 'Presente' ? 'true' : 'false'; ?>" <?php echo !$editable ? 'disabled' : ''; ?>>P</button>
+                                                    <button type="button" class="btn-status status-tarde <?php echo $estActual === 'Llegada Tarde' ? 'active' : ''; ?>" data-status="Llegada Tarde" title="Llegada Tarde hasta <?php echo $tolMin; ?> min" aria-label="Llegada Tarde" aria-pressed="<?php echo $estActual === 'Llegada Tarde' ? 'true' : 'false'; ?>" <?php echo !$editable ? 'disabled' : ''; ?>>T</button>
+                                                    <button type="button" class="btn-status status-ausente-p <?php echo $estActual === 'Ausente con Presente' ? 'active' : ''; ?>" data-status="Ausente con Presente" title="Ausente con Presente más de <?php echo $tolMin; ?> min" aria-label="Ausente con Presente" aria-pressed="<?php echo $estActual === 'Ausente con Presente' ? 'true' : 'false'; ?>" <?php echo !$editable ? 'disabled' : ''; ?>>AP</button>
+                                                    <button type="button" class="btn-status status-ausente <?php echo $estActual === 'Ausente' ? 'active' : ''; ?>" data-status="Ausente" title="Ausente (1,00)" aria-label="Ausente" aria-pressed="<?php echo $estActual === 'Ausente' ? 'true' : 'false'; ?>" <?php echo !$editable ? 'disabled' : ''; ?>>A</button>
                                                 </div>
                                             </td>
                                         </tr>
                                     <?php endforeach; ?>
+                                    <tr id="sinResultadosAlumnoDir" style="display:none;">
+                                        <td colspan="<?php echo $esDobleJornada ? 4 : 3; ?>" style="text-align:center; padding:18px; color:var(--muted);">No se encontraron alumnos que coincidan con la búsqueda.</td>
+                                    </tr>
                                 </tbody>
                             </table>
                         </div>
@@ -395,7 +398,9 @@ if ($cm_id > 0) {
         var group = document.querySelector('.btn-group-asistencia[data-alumno-id="' + aid + '"]');
         if (group) {
             group.querySelectorAll('.btn-status').forEach(function (b) {
-                b.classList.toggle('active', b.getAttribute('data-status') === status);
+                var activo = b.getAttribute('data-status') === status;
+                b.classList.toggle('active', activo);
+                b.setAttribute('aria-pressed', activo ? 'true' : 'false');
             });
         }
         var badge = document.getElementById('badge-dir-' + aid);
@@ -437,13 +442,17 @@ if ($cm_id > 0) {
         });
     }
     var buscador = document.getElementById('buscarAlumno');
+    var emptyRowDir = document.getElementById('sinResultadosAlumnoDir');
     if (buscador) {
         buscador.addEventListener('input', function () {
             var q = buscador.value.trim().toLowerCase();
+            var visibles = 0;
             document.querySelectorAll('.fila-alumno').forEach(function (tr) {
                 var hay = (tr.getAttribute('data-search') || '').indexOf(q) !== -1;
                 tr.style.display = hay ? '' : 'none';
+                if (hay) visibles++;
             });
+            if (emptyRowDir) emptyRowDir.style.display = visibles === 0 ? '' : 'none';
         });
     }
 })();

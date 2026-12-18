@@ -4,7 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sin Conexión - GEdeCon</title>
-    <script src="./js/theme.js?v=20261130"></script>
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('gedecon_theme');
+                var dark = saved === 'dark' || (saved === null && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+            } catch (e) {}
+        })();
+    </script>
     <style>
         :root {
             --bg: #F4F6FA;
@@ -31,7 +39,7 @@
             font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             background: var(--bg);
             color: var(--text);
-            min-height: 100vh;
+            min-height: 100dvh;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -105,7 +113,7 @@
     </style>
 </head>
 <body>
-    <div class="container">
+    <main class="container">
         <div class="icon">
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="1" y1="1" x2="23" y2="23"></line>
@@ -121,21 +129,54 @@
         <p>No se puede conectar con el servidor de GEdeCon en este momento. Verificá tu red local o conexión a internet.</p>
 
         <div class="button-group">
-            <button class="btn-primary" onclick="location.reload()">Reintentar</button>
-            <button class="btn-secondary" onclick="window.location.href='./index.php'">Ir al inicio</button>
+            <button type="button" class="btn-primary" onclick="location.reload()">Reintentar</button>
+            <button type="button" class="btn-secondary" id="btnInicioOffline">Ir al inicio</button>
         </div>
-    </div>
+    </main>
 
     <script>
-        setInterval(() => {
-            fetch('./ping.php', { method: 'GET', cache: 'no-store' })
-                .then((res) => {
-                    if (res.ok) {
-                        window.location.reload();
-                    }
-                })
-                .catch(() => {});
-        }, 5000);
+        (function () {
+            function resolverBaseApp() {
+                var p = window.location.pathname || '/';
+                var m = p.match(/^(.*\/)(?:admin|directivo|preceptor|profesor|alumno|tutor)\/.*$/i);
+                if (m && m[1]) return m[1];
+                return p.replace(/[^\/]*$/, '');
+            }
+
+            var appBase = resolverBaseApp();
+            var btnInicio = document.getElementById('btnInicioOffline');
+            if (btnInicio) {
+                btnInicio.addEventListener('click', function () {
+                    window.location.href = appBase + 'index.php';
+                });
+            }
+
+            var checking = false;
+            function verificarConexion() {
+                if (checking || !navigator.onLine) return;
+                checking = true;
+                fetch(appBase + 'ping.php?_=' + Date.now(), { method: 'GET', cache: 'no-store' })
+                    .then(function (res) {
+                        var ct = (res.headers.get('content-type') || '').toLowerCase();
+                        if (!res.ok || ct.indexOf('application/json') === -1) {
+                            return null;
+                        }
+                        return res.json();
+                    })
+                    .then(function (data) {
+                        if (data && data.status === 'online') {
+                            window.location.reload();
+                        }
+                    })
+                    .catch(function () {})
+                    .finally(function () {
+                        checking = false;
+                    });
+            }
+
+            window.addEventListener('online', verificarConexion);
+            setInterval(verificarConexion, 8000);
+        })();
     </script>
 </body>
 </html>

@@ -14,7 +14,7 @@ $alumno = mysqli_fetch_assoc($resAl);
 mysqli_stmt_close($stmtAl);
 
 if (!$alumno) {
-    die("No se encontró el legajo de alumno asociado a este usuario.");
+    gedeconMostrarError('Perfil no encontrado', 'No se encontró el legajo de alumno asociado a este usuario.', 404);
 }
 
 $alumno_id = (int)$alumno['id'];
@@ -69,7 +69,7 @@ if ($verRetAlu) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Mis Retiros Anticipados - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
 </head>
 <body>
 <div class="container">

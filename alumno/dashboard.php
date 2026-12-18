@@ -42,7 +42,7 @@ $alumno = mysqli_fetch_assoc($resAl);
 mysqli_stmt_close($stmtAl);
 
 if (!$alumno) {
-    die("No se encontró el perfil de alumno asociado a este usuario.");
+    gedeconMostrarError('Perfil no encontrado', 'No se encontró el perfil de alumno asociado a este usuario.', 404, '../logout.php', 'Cerrar sesión');
 }
 
 $alumno_id = (int)$alumno['alumno_id'];
@@ -125,7 +125,7 @@ if ($stmtUlt) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Panel del Alumno - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
     <style>
         .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 20px 0; }
         .stat-card { background: var(--surface); padding: 20px; border-radius: 12px; border: 1px solid var(--border); box-shadow: var(--shadow-card); }
@@ -135,6 +135,7 @@ if ($stmtUlt) {
         .perfil-item { background: var(--surface-alt); border: 1px solid var(--border); padding: 12px; border-radius: 8px; font-size: 14px; }
         .perfil-item span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
         @media (max-width: 900px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } .perfil-grid { grid-template-columns: 1fr; } }
+        @media (max-width: 480px) { .stats-grid { grid-template-columns: 1fr; } }
     </style>
 </head>
 <body>
@@ -143,7 +144,7 @@ if ($stmtUlt) {
 
     <div class="main">
         <h1>Hola, <?php echo htmlspecialchars($alumno['nombre'] . ' ' . $alumno['apellido'], ENT_QUOTES, 'UTF-8'); ?></h1>
-        <p style="color:#666; margin-top:4px;">Panel del Alumno — Consulta de situación personal y asistencias</p>
+        <p style="color:var(--muted); margin-top:4px;">Panel del Alumno — Consulta de situación personal y asistencias</p>
 
         <div class="card" style="margin-top:20px;">
             <h2>Mis datos escolares</h2>
@@ -203,13 +204,13 @@ if ($stmtUlt) {
         <?php endif; ?>
 
         <div class="card">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
                 <h2>Últimos registros de asistencia</h2>
                 <a href="asistencias.php" class="btn">Ver historial completo</a>
             </div>
 
             <?php if (count($ultimas) === 0): ?>
-                <p style="color:#666;">Todavía no tenés registros de asistencia cargados.</p>
+                <p style="color:var(--muted);">Todavía no tenés registros de asistencia cargados.</p>
             <?php else: ?>
                 <div class="table-wrapper">
                     <table>

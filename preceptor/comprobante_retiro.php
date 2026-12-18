@@ -12,8 +12,7 @@ $cfgInst = obtenerConfigInstitucional($conn);
 
 $retiro_id = (int)($_GET['id'] ?? 0);
 if ($retiro_id <= 0) {
-    http_response_code(400);
-    exit("Comprobante inválido.");
+    gedeconMostrarError('Comprobante inválido', 'El identificador de comprobante de retiro no es válido.', 400);
 }
 
 $stmt = mysqli_prepare(
@@ -44,8 +43,7 @@ $retiro = $res ? mysqli_fetch_assoc($res) : null;
 mysqli_stmt_close($stmt);
 
 if (!$retiro) {
-    http_response_code(404);
-    exit("Retiro no encontrado.");
+    gedeconMostrarError('Retiro no encontrado', 'No se encontró el comprobante de retiro solicitado.', 404);
 }
 
 // Control anti-IDOR para Preceptor: solo retiros registrados por él o de sus cursos a cargo
@@ -54,8 +52,7 @@ if ($_SESSION['rol'] === 'Preceptor') {
     $cursosPrec = obtenerCursosDePreceptor($conn, $uid);
     $cursoIds = array_map(fn($c) => (int)$c['id'], $cursosPrec);
     if ((int)$retiro['preceptor_id'] !== $uid && !in_array((int)($retiro['curso_id'] ?? 0), $cursoIds, true)) {
-        http_response_code(403);
-        exit("Acceso denegado.");
+        gedeconMostrarError('Acceso denegado', 'No tenés permiso para ver el comprobante de este curso.', 403);
     }
 }
 ?>
@@ -66,23 +63,27 @@ if ($_SESSION['rol'] === 'Preceptor') {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Comprobante de Retiro #<?php echo (int)$retiro['id']; ?> - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
     <style>
         .receipt-wrap { max-width: 720px; margin: 32px auto; padding: 0 16px; }
         .receipt-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 32px; box-shadow: var(--shadow-md); }
-        .receipt-head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid var(--border); padding-bottom: 16px; margin-bottom: 22px; gap: 16px; }
+        .receipt-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; border-bottom: 2px solid var(--border); padding-bottom: 16px; margin-bottom: 22px; gap: 16px; }
         .receipt-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 24px; }
         .receipt-item { background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; }
         .receipt-item span { display: block; font-size: 0.76rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
         .receipt-item strong { font-size: 0.95rem; color: var(--text); }
         .signatures { display: grid; grid-template-columns: repeat(2, 1fr); gap: 40px; margin-top: 48px; }
         .sig-box { border-top: 1px solid var(--muted); padding-top: 8px; text-align: center; font-size: 0.82rem; color: var(--muted); }
-        .receipt-actions { display: flex; gap: 10px; justify-content: flex-end; margin-bottom: 16px; }
+        .receipt-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; margin-bottom: 16px; }
         @media (max-width: 600px) { .receipt-grid, .signatures { grid-template-columns: 1fr; } }
         @media print {
-            body { background: #fff !important; }
+            body { background: #fff !important; color: #000 !important; }
             .receipt-wrap { margin: 0; max-width: 100%; padding: 0; }
-            .receipt-card { box-shadow: none !important; border: 1px solid #000 !important; }
+            .receipt-card { box-shadow: none !important; border: 1px solid #000 !important; background: #fff !important; color: #000 !important; }
+            .receipt-item { background: #fff !important; border: 1px solid #cbd5e1 !important; color: #000 !important; }
+            .receipt-item span { color: #333 !important; }
+            .receipt-item strong { color: #000 !important; }
+            .sig-box { color: #333 !important; border-top-color: #333 !important; }
             .receipt-actions { display: none !important; }
         }
     </style>

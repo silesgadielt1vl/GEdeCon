@@ -18,7 +18,7 @@ $tutor = $rT ? mysqli_fetch_assoc($rT) : null;
 mysqli_stmt_close($stmtT);
 
 if (!$tutor) {
-    die("No se encontró el perfil de tutor asociado a este usuario.");
+    gedeconMostrarError('Perfil no encontrado', 'No se encontró el perfil de tutor asociado a este usuario.', 404);
 }
 $tutor_id = (int)$tutor['id'];
 
@@ -272,7 +272,7 @@ if ($alumno_seleccionado > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Certificados - Padre / Tutor - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
 </head>
 <body>
 <div class="container">
@@ -311,7 +311,7 @@ if ($alumno_seleccionado > 0) {
                 <?php if (count($inasistencias) === 0): ?>
                     <p>Este alumno no tiene inasistencias pendientes de justificar.</p>
                 <?php else: ?>
-                    <form method="POST" enctype="multipart/form-data">
+                    <form method="POST" enctype="multipart/form-data" onsubmit="return confirm('¿Confirmás enviar este certificado para su validación?');">
                         <?php echo csrfField(); ?>
                         <input type="hidden" name="alumno_id" value="<?php echo $alumno_seleccionado; ?>">
                         <div class="form-grid">

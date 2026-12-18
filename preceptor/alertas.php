@@ -287,9 +287,8 @@ if ($debeCargarAlertas && count($curso_ids) > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Alertas de Telecomunicados</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
-    <link rel="stylesheet" href="../css/preceptor_sidebar.css">
-    <link rel="stylesheet" href="../css/preceptor_alertas.css">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
+    <link rel="stylesheet" href="../css/preceptor_alertas.css?v=20261218a">
 </head>
 <body>
     <div class="container">
@@ -406,7 +405,7 @@ if ($debeCargarAlertas && count($curso_ids) > 0) {
                                                     Notificado<?php if (!empty($row['tutor_apellido'])): ?>: <?php echo htmlspecialchars($row['tutor_apellido'] . ', ' . $row['tutor_nombre'], ENT_QUOTES, 'UTF-8'); ?><?php endif; ?>
                                                 </div>
                                             <?php else: ?>
-                                                <form method="POST" style="display:inline;">
+                                                <form method="POST" style="display:inline;" onsubmit="return confirm('¿Confirmás registrar la notificación al tutor para esta alerta?');">
                                                     <?php echo csrfField(); ?>
                                                     <input type="hidden" name="alerta_id" value="<?php echo (int)$row['id']; ?>">
                                                     <button type="submit" name="notificar_alerta" class="btn" style="padding:6px 12px; font-size:12px;">
@@ -434,16 +433,19 @@ if ($debeCargarAlertas && count($curso_ids) > 0) {
                         'ver_todos' => $ver_todos ? '1' : null,
                     ], static fn($v) => $v !== null);
                 ?>
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:14px;">
-                        <span style="font-size:0.86rem; color:var(--muted);">
+                    <div class="ged-pagination">
+                        <span>
                             Página <?php echo $pagina; ?> de <?php echo $totalPaginas; ?> (<?php echo $totalCoincidencias; ?> alertas)
                         </span>
-                        <div style="display:flex; gap:8px;">
+                        <div class="ged-pagination-links">
                             <?php if ($pagina > 1): ?>
-                                <a class="btn-secondary" href="?<?php echo htmlspecialchars(http_build_query($baseAlQs + ['page' => $pagina - 1]), ENT_QUOTES, 'UTF-8'); ?>">← Anterior</a>
+                                <a class="ged-page-btn" href="?<?php echo htmlspecialchars(http_build_query($baseAlQs + ['page' => $pagina - 1]), ENT_QUOTES, 'UTF-8'); ?>">← Anterior</a>
                             <?php endif; ?>
+                            <?php for ($p = max(1, $pagina - 2); $p <= min($totalPaginas, $pagina + 2); $p++): ?>
+                                <a class="ged-page-btn <?php echo $p === $pagina ? 'active' : ''; ?>" href="?<?php echo htmlspecialchars(http_build_query($baseAlQs + ['page' => $p]), ENT_QUOTES, 'UTF-8'); ?>"><?php echo $p; ?></a>
+                            <?php endfor; ?>
                             <?php if ($pagina < $totalPaginas): ?>
-                                <a class="btn-secondary" href="?<?php echo htmlspecialchars(http_build_query($baseAlQs + ['page' => $pagina + 1]), ENT_QUOTES, 'UTF-8'); ?>">Siguiente →</a>
+                                <a class="ged-page-btn" href="?<?php echo htmlspecialchars(http_build_query($baseAlQs + ['page' => $pagina + 1]), ENT_QUOTES, 'UTF-8'); ?>">Siguiente →</a>
                             <?php endif; ?>
                         </div>
                     </div>

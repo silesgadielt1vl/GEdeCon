@@ -327,12 +327,12 @@ if ($rolActual === "Administrador") {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261216a"
+        href="../css/style.css?v=20261218a"
     >
 
     <link
         rel="stylesheet"
-        href="../css/crear_usuario.css"
+        href="../css/crear_usuario.css?v=20261218a"
     >
 
 </head>
@@ -481,10 +481,13 @@ if ($rolActual === "Administrador") {
                         Seleccionar Rol
                     </option>
 
-                    <?php while ($rol = mysqli_fetch_assoc($roles)): ?>
+                    <?php
+                    $rolPostSel = (int)($_POST["rol_id"] ?? 0);
+                    while ($rol = mysqli_fetch_assoc($roles)): ?>
 
                         <option
-                            value="<?php echo $rol["id"]; ?>"
+                            value="<?php echo (int)$rol["id"]; ?>"
+                            <?php echo $rolPostSel === (int)$rol["id"] ? "selected" : ""; ?>
                         >
 
                             <?php
@@ -502,13 +505,18 @@ if ($rolActual === "Administrador") {
                 </select>
 
 
-                <button
-                    class="btn"
-                    type="submit"
-                    name="guardar"
-                >
-                    Guardar Usuario
-                </button>
+                <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:6px;">
+                    <button
+                        class="btn"
+                        type="submit"
+                        name="guardar"
+                    >
+                        Guardar Usuario
+                    </button>
+                    <a href="<?php echo $rolActual === 'Administrador' ? '../admin/usuarios.php' : 'usuarios.php'; ?>" class="btn-secondary">
+                        Cancelar
+                    </a>
+                </div>
 
             </form>
 

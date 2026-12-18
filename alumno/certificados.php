@@ -25,7 +25,7 @@ $alumno = $resAl ? mysqli_fetch_assoc($resAl) : null;
 mysqli_stmt_close($stmtAl);
 
 if (!$alumno) {
-    die("No se encontró el legajo de alumno asociado a este usuario.");
+    gedeconMostrarError('Perfil no encontrado', 'No se encontró el legajo de alumno asociado a este usuario.', 404);
 }
 
 $alumno_id = (int)$alumno['id'];
@@ -254,7 +254,7 @@ if ($debeCargarCertAlu) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Certificados de Falta - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
 </head>
 <body>
 <div class="container">
@@ -277,7 +277,7 @@ if ($debeCargarCertAlu) {
             <?php if (count($inasistencias) === 0): ?>
                 <p>No tenés inasistencias pendientes de justificar en este momento.</p>
             <?php else: ?>
-                <form method="POST" enctype="multipart/form-data">
+                <form method="POST" enctype="multipart/form-data" onsubmit="return confirm('¿Confirmás enviar este certificado para su validación?');">
                     <?php echo csrfField(); ?>
                     <div class="form-grid">
                         <div class="form-group">

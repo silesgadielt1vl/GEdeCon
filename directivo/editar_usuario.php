@@ -327,12 +327,12 @@ if ($esRolEspecialUsuario) {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261216a"
+        href="../css/style.css?v=20261218a"
     >
 
     <link
         rel="stylesheet"
-        href="../css/crear_usuario.css"
+        href="../css/crear_usuario.css?v=20261218a"
     >
 
 </head>
@@ -358,17 +358,12 @@ if ($esRolEspecialUsuario) {
 
     <div class="main">
 
-        <div class="page-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-            <div>
-                <h1>Editar Usuario</h1>
-                <p>
-                    Cuenta: <strong>@<?php echo htmlspecialchars($usuario["username"], ENT_QUOTES, "UTF-8"); ?></strong>
-                    · Rol: <strong><?php echo htmlspecialchars($usuario["rol"], ENT_QUOTES, "UTF-8"); ?></strong>
-                </p>
-            </div>
-            <a href="<?php echo htmlspecialchars($destinoUsuarios, ENT_QUOTES, "UTF-8"); ?>" class="btn-secondary">
-                ← Volver a Usuarios
-            </a>
+        <div class="page-header">
+            <h1>Editar Usuario</h1>
+            <p>
+                Cuenta: <strong>@<?php echo htmlspecialchars($usuario["username"], ENT_QUOTES, "UTF-8"); ?></strong>
+                · Rol: <strong><?php echo htmlspecialchars($usuario["rol"], ENT_QUOTES, "UTF-8"); ?></strong>
+            </p>
         </div>
 
 
@@ -395,9 +390,10 @@ if ($esRolEspecialUsuario) {
     <?php echo csrfField(); ?>
 
 
-                <label>Usuario</label>
+                <label for="edit_username">Usuario</label>
 
                 <input
+                    id="edit_username"
                     type="text"
                     value="<?php echo htmlspecialchars(
                         $usuario["username"],
@@ -408,9 +404,10 @@ if ($esRolEspecialUsuario) {
                 >
 
 
-                <label>Nombre</label>
+                <label for="edit_nombre">Nombre</label>
 
                 <input
+                    id="edit_nombre"
                     type="text"
                     name="nombre"
                     pattern="[^0-9]+"
@@ -425,9 +422,10 @@ if ($esRolEspecialUsuario) {
                 >
 
 
-                <label>Apellido</label>
+                <label for="edit_apellido">Apellido</label>
 
                 <input
+                    id="edit_apellido"
                     type="text"
                     name="apellido"
                     pattern="[^0-9]+"
@@ -442,9 +440,10 @@ if ($esRolEspecialUsuario) {
                 >
 
 
-                <label>Email</label>
+                <label for="edit_email">Email</label>
 
                 <input
+                    id="edit_email"
                     type="email"
                     name="email"
                     value="<?php echo htmlspecialchars(
@@ -456,9 +455,10 @@ if ($esRolEspecialUsuario) {
                 >
 
 
-                <label>DNI</label>
+                <label for="edit_dni">DNI</label>
 
                 <input
+                    id="edit_dni"
                     type="text"
                     name="dni"
                     inputmode="numeric"
@@ -476,9 +476,10 @@ if ($esRolEspecialUsuario) {
                 >
 
 
-                <label>Rol</label>
+                <label for="edit_rol_id">Rol</label>
 
                 <select
+                    id="edit_rol_id"
                     name="rol_id"
                     required
                 >
@@ -522,6 +523,9 @@ if ($esRolEspecialUsuario) {
                     >
                         Guardar Cambios
                     </button>
+                    <a href="<?php echo htmlspecialchars($destinoUsuarios, ENT_QUOTES, "UTF-8"); ?>" class="btn-secondary">
+                        Cancelar
+                    </a>
                 </div>
 
 

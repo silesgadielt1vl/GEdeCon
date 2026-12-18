@@ -24,6 +24,52 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+function gedeconDashboardUrlPorRol(): string
+{
+    $rol = (string)($_SESSION['rol'] ?? '');
+    switch ($rol) {
+        case 'Administrador':
+            return '../admin/dashboard.php';
+        case 'Directivo':
+            return '../directivo/dashboard.php';
+        case 'Preceptor':
+            return '../preceptor/dashboard.php';
+        case 'Profesor':
+            return '../profesor/dashboard.php';
+        case 'Alumno':
+            return '../alumno/dashboard.php';
+        case 'Tutor':
+            return '../tutor/dashboard.php';
+        default:
+            return '../index.php';
+    }
+}
+
+function gedeconMostrarError(string $titulo, string $mensaje, int $codigoHttp = 403, ?string $volverUrl = null, string $volverTexto = 'Volver al inicio'): void
+{
+    if (!headers_sent()) {
+        http_response_code($codigoHttp);
+        header('Content-Type: text/html; charset=UTF-8');
+    }
+    $destino = $volverUrl ?? gedeconDashboardUrlPorRol();
+    $tEsc = htmlspecialchars($titulo, ENT_QUOTES, 'UTF-8');
+    $mEsc = htmlspecialchars($mensaje, ENT_QUOTES, 'UTF-8');
+    $dEsc = htmlspecialchars($destino, ENT_QUOTES, 'UTF-8');
+    $bEsc = htmlspecialchars($volverTexto, ENT_QUOTES, 'UTF-8');
+    echo '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
+        . '<title>' . $tEsc . ' - GEdeCon</title>'
+        . '<script>(function(){try{var t=localStorage.getItem("gedecon_theme");if(!t&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches){t="dark";}if(t==="dark"){document.documentElement.setAttribute("data-theme","dark");}}catch(e){}})();</script>'
+        . '<link rel="stylesheet" href="../css/style.css?v=20261218a">'
+        . '</head><body><div class="login-container"><div class="login-card" style="max-width:480px;text-align:center;">'
+        . '<div style="font-size:2.2rem;font-weight:800;color:var(--danger);margin-bottom:6px;">' . (int)$codigoHttp . '</div>'
+        . '<h1 style="font-size:1.35rem;margin-bottom:10px;color:var(--text);">' . $tEsc . '</h1>'
+        . '<p style="margin-bottom:22px;color:var(--muted);line-height:1.5;">' . $mEsc . '</p>'
+        . '<div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">'
+        . '<a href="' . $dEsc . '" class="btn">' . $bEsc . '</a>'
+        . '</div></div></div></body></html>';
+    exit;
+}
+
 function verificarSesion(): void
 {
     if (!isset($_SESSION['usuario_id'])) {
@@ -33,9 +79,11 @@ function verificarSesion(): void
 
     // Protección CSRF automática para toda petición POST autenticada
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !verificarCsrf()) {
-        http_response_code(403);
-        echo 'Solicitud rechazada: token de seguridad CSRF inválido o expirado. Volvé atrás y recargá la página.';
-        exit;
+        gedeconMostrarError(
+            'Sesión de formulario expirada',
+            'Solicitud rechazada: el token de seguridad CSRF es inválido o expiró. Volvé atrás, recargá la página e intentá nuevamente.',
+            403
+        );
     }
 }
 
@@ -50,9 +98,11 @@ function protegerRol(array $rolesPermitidos): void
     $rolUsuario = $_SESSION['rol'];
 
     if (!in_array($rolUsuario, $rolesPermitidos, true)) {
-        http_response_code(403);
-        echo 'Acceso denegado.';
-        exit;
+        gedeconMostrarError(
+            'Acceso denegado',
+            'No tenés permisos para ingresar a esta sección con tu perfil actual.',
+            403
+        );
     }
 }
 

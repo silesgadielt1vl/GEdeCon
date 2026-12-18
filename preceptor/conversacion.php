@@ -107,30 +107,56 @@ if ($stmtRead) {
     mysqli_stmt_close($stmtRead);
 }
 
-// Obtener mensajes del hilo
-$mensajes = [];
-$stmtMsgs = mysqli_prepare(
+// Obtener mensajes del hilo con carga progresiva (últimos N mensajes)
+$limiteMensajes = max(40, min(500, (int)($_GET['limit'] ?? 40)));
+$totalMensajesHilo = 0;
+$stmtCntM = mysqli_prepare(
     $conn,
-    "SELECT m.id, m.remitente_id, m.contenido, m.fecha_envio, u.nombre, u.apellido, r.nombre AS rol
+    "SELECT COUNT(*) AS total
      FROM mensajes m
-     INNER JOIN usuarios u ON u.id = m.remitente_id
-     INNER JOIN roles r ON r.id = u.rol_id
      WHERE m.conversacion_id = ?
        AND NOT EXISTS (
            SELECT 1
            FROM mensaje_eliminados_usuario meu
            WHERE meu.mensaje_id = m.id
              AND meu.usuario_id = ?
-       )
-     ORDER BY m.fecha_envio ASC, m.id ASC"
+       )"
 );
-mysqli_stmt_bind_param($stmtMsgs, "ii", $conversacion_id, $usuario_id);
+if ($stmtCntM) {
+    mysqli_stmt_bind_param($stmtCntM, "ii", $conversacion_id, $usuario_id);
+    mysqli_stmt_execute($stmtCntM);
+    $totalMensajesHilo = (int)(mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCntM))['total'] ?? 0);
+    mysqli_stmt_close($stmtCntM);
+}
+
+$mensajes = [];
+$stmtMsgs = mysqli_prepare(
+    $conn,
+    "SELECT * FROM (
+         SELECT m.id, m.remitente_id, m.contenido, m.fecha_envio, u.nombre, u.apellido, r.nombre AS rol
+         FROM mensajes m
+         INNER JOIN usuarios u ON u.id = m.remitente_id
+         INNER JOIN roles r ON r.id = u.rol_id
+         WHERE m.conversacion_id = ?
+           AND NOT EXISTS (
+               SELECT 1
+               FROM mensaje_eliminados_usuario meu
+               WHERE meu.mensaje_id = m.id
+                 AND meu.usuario_id = ?
+           )
+         ORDER BY m.fecha_envio DESC, m.id DESC
+         LIMIT ?
+     ) AS sub
+     ORDER BY sub.fecha_envio ASC, sub.id ASC"
+);
+mysqli_stmt_bind_param($stmtMsgs, "iii", $conversacion_id, $usuario_id, $limiteMensajes);
 mysqli_stmt_execute($stmtMsgs);
 $resMsgs = mysqli_stmt_get_result($stmtMsgs);
 while ($row = mysqli_fetch_assoc($resMsgs)) {
     $mensajes[] = $row;
 }
 mysqli_stmt_close($stmtMsgs);
+$hayMensajesAnteriores = ($totalMensajesHilo > count($mensajes));
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -139,7 +165,7 @@ mysqli_stmt_close($stmtMsgs);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Conversación - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
 </head>
 <body>
 <div class="container">
@@ -163,7 +189,6 @@ mysqli_stmt_close($stmtMsgs);
         <div class="chat-shell">
             <div class="chat-shell-head">
                 <div class="chat-head-left">
-                    <a href="mensajeria.php" class="chat-back-btn" title="Volver a Mensajería" aria-label="Volver a Mensajería">←</a>
                     <span class="msg-avatar <?php echo $esGrupoConv ? 'is-group' : ''; ?>" aria-hidden="true">
                         <?php echo $esGrupoConv ? ((int)$conversacion['anio'] . '°') : htmlspecialchars(inicialesChat($tituloConv), ENT_QUOTES, 'UTF-8'); ?>
                     </span>
@@ -172,12 +197,22 @@ mysqli_stmt_close($stmtMsgs);
                         <div class="chat-head-sub"><?php echo htmlspecialchars($subtituloConv, ENT_QUOTES, 'UTF-8'); ?></div>
                     </div>
                 </div>
-                <span class="msg-role-tag">
-                    <?php echo (int)$conversacion['activa'] === 1 ? 'Activa' : 'Cerrada'; ?>
-                </span>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span class="msg-role-tag">
+                        <?php echo (int)$conversacion['activa'] === 1 ? 'Activa' : 'Cerrada'; ?>
+                    </span>
+                    <a href="mensajeria.php" class="btn-small btn-secondary">Bandeja</a>
+                </div>
             </div>
 
             <div class="chat-thread" id="chatThread">
+                <?php if ($hayMensajesAnteriores): ?>
+                    <div style="text-align:center; margin-bottom:6px;">
+                        <a href="conversacion.php?id=<?php echo (int)$conversacion_id; ?>&limit=<?php echo $limiteMensajes + 40; ?>" class="btn-small btn-secondary">
+                            Cargar mensajes anteriores (<?php echo $totalMensajesHilo - count($mensajes); ?> más)
+                        </a>
+                    </div>
+                <?php endif; ?>
                 <?php if (count($mensajes) > 0):
                     $ultimoDiaP = '';
                     foreach ($mensajes as $m):

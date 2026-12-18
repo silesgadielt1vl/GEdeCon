@@ -23,7 +23,7 @@ $stmt = mysqli_prepare(
 );
 
 if (!$stmt) {
-    die("Error al preparar la consulta del tutor.");
+    gedeconMostrarError('Error interno', 'Error al preparar la consulta del tutor.', 500);
 }
 
 mysqli_stmt_bind_param(
@@ -40,7 +40,7 @@ if (mysqli_num_rows($resultadoTutor) === 0) {
 
     mysqli_stmt_close($stmt);
 
-    die("No se encontró el registro de tutor asociado a este usuario.");
+    gedeconMostrarError('Perfil no encontrado', 'No se encontró el registro de tutor asociado a este usuario.', 404);
 }
 
 $tutor = mysqli_fetch_assoc($resultadoTutor);
@@ -159,7 +159,7 @@ if ($debeCargarAlertasTut) {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261216a"
+        href="../css/style.css?v=20261218a"
     >
 
     <style>

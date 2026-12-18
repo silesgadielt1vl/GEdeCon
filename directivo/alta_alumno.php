@@ -793,12 +793,12 @@ $resultado_cursos = mysqli_query(
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261216a"
+        href="../css/style.css?v=20261218a"
     >
 
     <link
         rel="stylesheet"
-        href="../css/alta_alumno.css"
+        href="../css/alta_alumno.css?v=20261218a"
     >
 
 </head>
@@ -855,6 +855,7 @@ $resultado_cursos = mysqli_query(
                             pattern="[A-Za-z0-9._-]{3,50}"
                             data-username="1"
                             title="3 a 50 caracteres: letras, números, punto, guion o guion bajo (sin espacios)"
+                            value="<?php echo htmlspecialchars($_POST['username'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
                             required
                         >
 
@@ -886,6 +887,7 @@ $resultado_cursos = mysqli_query(
                     <input
                         type="email"
                         name="email"
+                        value="<?php echo htmlspecialchars($_POST['email'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
                         required
                     >
 
@@ -910,6 +912,7 @@ $resultado_cursos = mysqli_query(
                             pattern="[^0-9]+"
                             data-no-digits="1"
                             title="No se permiten números en el nombre"
+                            value="<?php echo htmlspecialchars($_POST['nombre'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
                             required
                         >
 
@@ -926,6 +929,7 @@ $resultado_cursos = mysqli_query(
                             pattern="[^0-9]+"
                             data-no-digits="1"
                             title="No se permiten números en el apellido"
+                            value="<?php echo htmlspecialchars($_POST['apellido'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
                             required
                         >
 
@@ -950,6 +954,7 @@ $resultado_cursos = mysqli_query(
                             maxlength="8"
                             data-only-digits="1"
                             title="Ingresá exactamente 8 números sin puntos"
+                            value="<?php echo htmlspecialchars($_POST['dni'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
                             required
                         >
 
@@ -994,14 +999,17 @@ $resultado_cursos = mysqli_query(
                             Seleccionar curso
                         </option>
 
-                        <?php while (
+                        <?php
+                        $cursoPostSel = (int)($_POST["curso_id"] ?? 0);
+                        while (
                             $curso = mysqli_fetch_assoc(
                                 $resultado_cursos
                             )
                         ): ?>
 
                             <option
-                                value="<?php echo $curso["id"]; ?>"
+                                value="<?php echo (int)$curso["id"]; ?>"
+                                <?php echo $cursoPostSel === (int)$curso["id"] ? "selected" : ""; ?>
                             >
 
                                 <?php
@@ -1070,6 +1078,7 @@ $resultado_cursos = mysqli_query(
                             pattern="[A-Za-z0-9._-]{3,50}"
                             data-username="1"
                             title="3 a 50 caracteres sin espacios"
+                            value="<?php echo htmlspecialchars($_POST['username_tutor'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
                         >
 
                     </div>
@@ -1099,6 +1108,7 @@ $resultado_cursos = mysqli_query(
                     <input
                         type="email"
                         name="email_tutor"
+                        value="<?php echo htmlspecialchars($_POST['email_tutor'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
                     >
 
                 </div>
@@ -1116,6 +1126,7 @@ $resultado_cursos = mysqli_query(
                             pattern="[^0-9]+"
                             data-no-digits="1"
                             title="No se permiten números en el nombre"
+                            value="<?php echo htmlspecialchars($_POST['nombre_tutor'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
                         >
 
                     </div>
@@ -1131,6 +1142,7 @@ $resultado_cursos = mysqli_query(
                             pattern="[^0-9]+"
                             data-no-digits="1"
                             title="No se permiten números en el apellido"
+                            value="<?php echo htmlspecialchars($_POST['apellido_tutor'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
                         >
 
                     </div>
@@ -1154,6 +1166,7 @@ $resultado_cursos = mysqli_query(
                             maxlength="8"
                             data-only-digits="1"
                             title="Ingresá exactamente 8 números sin puntos"
+                            value="<?php echo htmlspecialchars($_POST['dni_tutor'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
                         >
 
                     </div>
@@ -1164,15 +1177,16 @@ $resultado_cursos = mysqli_query(
                         <label>Teléfono</label>
 
                         <input
-                            type="text"
+                            type="tel"
                             name="telefono"
-                            placeholder="Solo números (ej: 1145678910)"
-                            inputmode="numeric"
-                            pattern="[0-9]{8,15}"
+                            placeholder="Ej: 11 4567-8910 o +54 11 45678910"
+                            inputmode="tel"
+                            pattern="[0-9+\-\s()]{8,25}"
                             minlength="8"
-                            maxlength="15"
-                            data-only-digits="1"
-                            title="Ingresá solo números (entre 8 y 15 dígitos)"
+                            maxlength="25"
+                            data-phone="1"
+                            title="Ingresá entre 8 y 15 dígitos (se permiten +, -, espacios y paréntesis)"
+                            value="<?php echo htmlspecialchars($_POST['telefono'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
                         >
 
                     </div>
@@ -1188,6 +1202,7 @@ $resultado_cursos = mysqli_query(
                         type="text"
                         name="direccion"
                         maxlength="200"
+                        value="<?php echo htmlspecialchars($_POST['direccion'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
                     >
 
                 </div>
@@ -1197,21 +1212,22 @@ $resultado_cursos = mysqli_query(
 
                     <label>Parentesco</label>
 
+                    <?php $parentescoPostSel = trim((string)($_POST['parentesco'] ?? 'Madre')); ?>
                     <select name="parentesco">
 
-                        <option value="Madre">
+                        <option value="Madre" <?php echo $parentescoPostSel === 'Madre' ? 'selected' : ''; ?>>
                             Madre
                         </option>
 
-                        <option value="Padre">
+                        <option value="Padre" <?php echo $parentescoPostSel === 'Padre' ? 'selected' : ''; ?>>
                             Padre
                         </option>
 
-                        <option value="Tutor Legal">
+                        <option value="Tutor Legal" <?php echo $parentescoPostSel === 'Tutor Legal' ? 'selected' : ''; ?>>
                             Tutor Legal
                         </option>
 
-                        <option value="Otro">
+                        <option value="Otro" <?php echo $parentescoPostSel === 'Otro' ? 'selected' : ''; ?>>
                             Otro
                         </option>
 

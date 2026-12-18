@@ -145,7 +145,7 @@ $pwaBase = "";
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("includes/pwa-meta.php"); ?>
     <title>GEdeCon - Gestor de Asistencias</title>
-    <link rel="stylesheet" href="css/style.css?v=20261216a">
+    <link rel="stylesheet" href="css/style.css?v=20261218a">
 </head>
 <body>
 <div class="login-container">
@@ -181,14 +181,17 @@ $pwaBase = "";
 
         <form method="POST">
             <?= csrfField() ?>
+            <label for="loginUsername" class="sr-only">Usuario</label>
             <input
                 type="text"
+                id="loginUsername"
                 name="username"
                 placeholder="Usuario"
                 autocomplete="username"
                 required
                 value="<?= htmlspecialchars($_POST["username"] ?? "", ENT_QUOTES, "UTF-8") ?>"
             >
+            <label for="loginPassword" class="sr-only">Contraseña</label>
             <div class="password-field-wrap">
                 <input
                     type="password"

@@ -56,8 +56,8 @@ while ($rRiesgo && ($row = mysqli_fetch_assoc($rRiesgo))) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Panel Administrador - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
-    <link rel="stylesheet" href="../css/dashboard.css">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
+    <link rel="stylesheet" href="../css/dashboard.css?v=20261218a">
 </head>
 <body>
 <div class="container">

@@ -545,6 +545,14 @@ if ($debeCargarListadoCursos) {
         $cursosFiltrados[] = $cItem;
     }
 }
+$paginaCursos = max(1, (int)($_GET['cpage'] ?? 1));
+$porPaginaCursos = 15;
+$totalCursosFiltrados = count($cursosFiltrados);
+$totalPagCursos = max(1, (int)ceil($totalCursosFiltrados / $porPaginaCursos));
+if ($paginaCursos > $totalPagCursos) {
+    $paginaCursos = $totalPagCursos;
+}
+$cursosFiltradosPag = array_slice($cursosFiltrados, ($paginaCursos - 1) * $porPaginaCursos, $porPaginaCursos);
 
 // Datos para el pase de año alumno por alumno (solo bajo demanda al elegir un curso origen)
 $cursoOrigenSel = (int)($_GET['curso_origen_id'] ?? $_POST['curso_origen_id'] ?? 0);
@@ -600,10 +608,10 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Gestión de Cursos y Pase de Año - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
     <style>
-        .badge-curso-activo { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; background:#dcfce7; color:#166534; }
-        .badge-curso-suspendido { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; background:#fef3c7; color:#92400e; }
+        .badge-curso-activo { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; background:var(--success-bg); color:var(--success-text); }
+        .badge-curso-suspendido { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; background:var(--warning-bg); color:var(--warning-text); }
         .acciones-inline { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
         .pase-ayuda { background:var(--surface-alt, #f8fafc); border:1px solid var(--border, #e2e8f0); border-radius:10px; padding:12px 16px; margin-bottom:16px; font-size:13px; line-height:1.5; }
         .pase-quick-bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
@@ -721,7 +729,7 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                     <div class="form-group">
                         <label for="preceptor_id">Preceptor Titular <?php echo $cursoEditando ? '(opcional si mantiene el actual)' : '*'; ?></label>
                         <select id="preceptor_id" name="preceptor_id" <?php echo $cursoEditando ? '' : 'required'; ?>>
-                            <option value="0"><?php echo $cursoEditando ? 'Mantener actual / Sin cambios' : 'Seleccionar preceptor...'; ?></option>
+                            <option value="<?php echo $cursoEditando ? '0' : ''; ?>"><?php echo $cursoEditando ? 'Mantener actual / Sin cambios' : 'Seleccionar preceptor...'; ?></option>
                             <?php foreach ($preceptores as $p): ?>
                                 <option value="<?php echo (int)$p['id']; ?>" <?php echo $precFormDef === (int)$p['id'] ? 'selected' : ''; ?>>
                                     <?php echo htmlspecialchars($p['apellido'] . ', ' . $p['nombre'], ENT_QUOTES, 'UTF-8'); ?>
@@ -789,7 +797,7 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                         <?php if (count($cursosFiltrados) === 0): ?>
                             <tr><td colspan="8" style="text-align:center; padding:20px;">No se encontraron cursos con esos filtros.</td></tr>
                         <?php else: ?>
-                            <?php foreach ($cursosFiltrados as $c): ?>
+                            <?php foreach ($cursosFiltradosPag as $c): ?>
                                 <tr>
                                     <td><strong><?php echo formatearCursoHtml($c['anio'], $c['division']); ?></strong></td>
                                     <td><?php echo htmlspecialchars($c['especialidad'], ENT_QUOTES, 'UTF-8'); ?></td>
@@ -832,6 +840,27 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
                     </tbody>
                 </table>
             </div>
+            <?php if ($totalPagCursos > 1):
+                $baseCurQs = array_filter([
+                    'buscar_curso' => $buscarCurso !== '' ? $buscarCurso : null,
+                    'estado_curso' => $filtroEstadoCurso !== '' ? $filtroEstadoCurso : null,
+                ], static fn($v) => $v !== null);
+            ?>
+                <div class="ged-pagination">
+                    <span>Página <?php echo $paginaCursos; ?> de <?php echo $totalPagCursos; ?> (<?php echo $totalCursosFiltrados; ?> cursos)</span>
+                    <div class="ged-pagination-links">
+                        <?php if ($paginaCursos > 1): ?>
+                            <a class="ged-page-btn" href="?<?php echo htmlspecialchars(http_build_query($baseCurQs + ['cpage' => $paginaCursos - 1]), ENT_QUOTES, 'UTF-8'); ?>#listado-cursos">← Anterior</a>
+                        <?php endif; ?>
+                        <?php for ($p = max(1, $paginaCursos - 2); $p <= min($totalPagCursos, $paginaCursos + 2); $p++): ?>
+                            <a class="ged-page-btn <?php echo $p === $paginaCursos ? 'active' : ''; ?>" href="?<?php echo htmlspecialchars(http_build_query($baseCurQs + ['cpage' => $p]), ENT_QUOTES, 'UTF-8'); ?>#listado-cursos"><?php echo $p; ?></a>
+                        <?php endfor; ?>
+                        <?php if ($paginaCursos < $totalPagCursos): ?>
+                            <a class="ged-page-btn" href="?<?php echo htmlspecialchars(http_build_query($baseCurQs + ['cpage' => $paginaCursos + 1]), ENT_QUOTES, 'UTF-8'); ?>#listado-cursos">Siguiente →</a>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            <?php endif; ?>
             <?php endif; ?>
         </div>
 
@@ -855,7 +884,7 @@ $precFormDef = $cursoEditando ? (int)($cursoEditando['titular_id'] ?? 0) : (int)
 
             <?php if ($cursoOrigenInfo): ?>
                 <?php if (count($alumnosOrigen) === 0): ?>
-                    <p style="margin-bottom:0; color:#64748b;">
+                    <p style="margin-bottom:0; color:var(--muted);">
                         El curso <strong><?php echo formatearCursoHtml($cursoOrigenInfo['anio'], $cursoOrigenInfo['division']); ?></strong> no tiene alumnos activos actualmente para procesar.
                     </p>
                 <?php else: ?>

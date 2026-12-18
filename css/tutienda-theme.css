@@ -1,5 +1,5 @@
 /* ============================================================================
- * GEdeCon - Capa de Unificación Visual TuTienda (Modo Claro + Modo Oscuro)
+ * GEdeCon - Capa de Unificación Visual (Modo Claro + Modo Oscuro)
  * Garantiza consistencia en hojas secundarias y estilos inline de los 5 roles.
  * ============================================================================ */
 
@@ -18,7 +18,7 @@ html body .alerta-card,
 html body .resumen-card,
 html body .selector-box,
 html body .tabla-container,
-html body .sin-datos,
+html body div.sin-datos,
 html body .sin-alertas,
 html body .sin-alumnos,
 html body .sin-mensajes,
@@ -47,6 +47,14 @@ html body .modal-card {
 
 html body .tutor-section {
     border: 2px dashed var(--border);
+}
+
+html body .alerta-card {
+    border-left: 5px solid var(--danger);
+}
+
+html body .alerta-card.notificada {
+    border-left-color: var(--muted);
 }
 
 html body .course-card:hover,
@@ -448,6 +456,37 @@ html[data-theme="dark"] body .respuesta textarea {
     border-color: var(--border);
 }
 
+html body .form-group input:focus,
+html body .form-group select:focus,
+html body .form-group textarea:focus,
+html body .filter-group input:focus,
+html body .filter-group select:focus,
+html body .control-select select:focus,
+html body .control-date input:focus,
+html body .control-search input:focus,
+html body .selector-box select:focus,
+html body .respuesta textarea:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(67, 56, 202, 0.2);
+}
+
+html[data-theme="dark"] body .form-group input:focus,
+html[data-theme="dark"] body .form-group select:focus,
+html[data-theme="dark"] body .form-group textarea:focus,
+html[data-theme="dark"] body .filter-group input:focus,
+html[data-theme="dark"] body .filter-group select:focus,
+html[data-theme="dark"] body .control-select select:focus,
+html[data-theme="dark"] body .control-date input:focus,
+html[data-theme="dark"] body .control-search input:focus,
+html[data-theme="dark"] body .selector-box select:focus,
+html[data-theme="dark"] body .respuesta textarea:focus {
+    outline: none;
+    background: #1E293B;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.28);
+}
+
 /* --- Ajustes finos en Modo Oscuro para contraste y legibilidad --- */
 html[data-theme="dark"] .btn-status:hover:not(.active) {
     background: rgba(255, 255, 255, 0.08);
@@ -530,7 +569,7 @@ html[data-theme="dark"] [style*="color: #F26900"] {
     color: #FCD34D !important;
 }
 
-/* En modo claro también modernizamos el viejo azul #0067B8 inline a índigo TuTienda */
+/* En modo claro también modernizamos el viejo azul #0067B8 inline a índigo GEdeCon */
 html:not([data-theme="dark"]) [style*="color:#0067B8"],
 html:not([data-theme="dark"]) [style*="color: #0067B8"] {
     color: var(--primary) !important;
@@ -704,16 +743,28 @@ html:not([data-theme="dark"]) [style*="color: #0067B8"] {
     html body .alerts-panel-card,
     html body .table-wrapper,
     html body .table-container,
-    html body .table-responsive {
+    html body .table-responsive,
+    html body .tabla-container {
         max-width: 100% !important;
         min-width: 0 !important;
         box-sizing: border-box;
     }
 
-    /* Eliminar contenedores con scroll horizontal en tablas */
-    html body .table-wrapper,
-    html body .table-container,
-    html body .table-responsive {
+    /* Permitir scroll horizontal en tablas que NO se convierten en tarjetas (.no-mobile-cards o sin JS) */
+    html body .table-wrapper:not(:has(table.ged-responsive-table)):not(.asist-responsive-table),
+    html body .table-container:not(:has(table.ged-responsive-table)):not(.asist-responsive-table),
+    html body .table-responsive:not(:has(table.ged-responsive-table)):not(.asist-responsive-table),
+    html body .tabla-container:not(:has(table.ged-responsive-table)):not(.asist-responsive-table) {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    /* Aplanar solo los contenedores cuyas tablas sí se transformaron a tarjetas móviles */
+    html body .table-wrapper:has(table.ged-responsive-table),
+    html body .table-container:has(table.ged-responsive-table),
+    html body .table-responsive:has(table.ged-responsive-table),
+    html body .tabla-container:has(table.ged-responsive-table),
+    html body .asist-responsive-table {
         overflow: visible !important;
         max-height: none !important;
         background: transparent !important;
@@ -984,12 +1035,37 @@ html:not([data-theme="dark"]) [style*="color: #0067B8"] {
     }
 
     html body .card,
+    html body .info-box,
     html body .report-card,
+    html body .receipt-card,
+    html body .receipt-item,
+    html body .stat-card,
+    html body .section,
+    html body .alumno-card,
+    html body .tabla-container,
     html body table,
     html body th,
     html body td {
         background: #FFFFFF !important;
         color: #000000 !important;
         box-shadow: none !important;
+    }
+
+    html body .receipt-card,
+    html body .receipt-item {
+        border-color: #CBD5E1 !important;
+    }
+
+    html body .receipt-card h1,
+    html body .receipt-card strong,
+    html body .receipt-item strong {
+        color: #000000 !important;
+    }
+
+    html body .receipt-card p,
+    html body .receipt-item span,
+    html body .sig-box {
+        color: #333333 !important;
+        border-color: #666666 !important;
     }
 }

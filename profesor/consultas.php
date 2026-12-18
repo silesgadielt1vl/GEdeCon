@@ -5,6 +5,7 @@ require_once("../includes/asistencia_helper.php");
 require_once("../preceptor/horarios_helper.php");
 require_once("../includes/permisos_helper.php");
 require_once("../includes/excel_helper.php");
+require_once("../includes/fecha_helper.php");
 
 protegerRol(["Profesor"]);
 requerirPermiso($conn, 'consultar_asistencia');
@@ -22,10 +23,39 @@ $cm_id = (int)($_GET['curso_materia_id'] ?? 0);
 if ($cm_id > 0 && !isset($materiasPorId[$cm_id])) {
     $cm_id = 0;
 }
+$fecha_desde_p = trim((string)($_GET['fecha_desde'] ?? ''));
+$fecha_hasta_p = trim((string)($_GET['fecha_hasta'] ?? ''));
+if ($fecha_desde_p !== '' && !esFechaValida($fecha_desde_p)) {
+    $fecha_desde_p = '';
+}
+if ($fecha_hasta_p !== '' && !esFechaValida($fecha_hasta_p)) {
+    $fecha_hasta_p = '';
+}
+if ($fecha_desde_p !== '' && $fecha_hasta_p !== '' && $fecha_hasta_p < $fecha_desde_p) {
+    $fecha_hasta_p = $fecha_desde_p;
+}
+$paginaProf = max(1, (int)($_GET['page'] ?? 1));
+$porPaginaProf = 25;
 
 $resumenAlumnos = [];
 if ($cm_id > 0) {
     $curso_id = (int)$materiasPorId[$cm_id]['curso_id'];
+    $joinFechaSql = "";
+    $typesProf = "i";
+    $paramsProf = [$cm_id];
+    if ($fecha_desde_p !== '') {
+        $joinFechaSql .= " AND a.fecha >= ? ";
+        $typesProf .= "s";
+        $paramsProf[] = $fecha_desde_p;
+    }
+    if ($fecha_hasta_p !== '') {
+        $joinFechaSql .= " AND a.fecha <= ? ";
+        $typesProf .= "s";
+        $paramsProf[] = $fecha_hasta_p;
+    }
+    $typesProf .= "i";
+    $paramsProf[] = $curso_id;
+
     $stmt = mysqli_prepare(
         $conn,
         "SELECT al.legajo, u.apellido, u.nombre,
@@ -36,12 +66,12 @@ if ($cm_id > 0) {
          FROM alumno_curso ac
          INNER JOIN alumnos al ON al.id = ac.alumno_id
          INNER JOIN usuarios u ON u.id = al.usuario_id
-         LEFT JOIN asistencias a ON a.alumno_id = al.id AND a.curso_materia_id = ?
+         LEFT JOIN asistencias a ON a.alumno_id = al.id AND a.curso_materia_id = ? $joinFechaSql
          WHERE ac.curso_id = ? AND ac.es_actual = 1 AND al.estado = 'Activo' AND u.activo = 1
          GROUP BY al.id, al.legajo, u.apellido, u.nombre
          ORDER BY u.apellido ASC, u.nombre ASC"
     );
-    mysqli_stmt_bind_param($stmt, "ii", $cm_id, $curso_id);
+    mysqli_stmt_bind_param($stmt, $typesProf, ...$paramsProf);
     mysqli_stmt_execute($stmt);
     $res = mysqli_stmt_get_result($stmt);
     while ($res && ($row = mysqli_fetch_assoc($res))) {
@@ -49,6 +79,13 @@ if ($cm_id > 0) {
     }
     mysqli_stmt_close($stmt);
 }
+
+$totalAlumnosProf = count($resumenAlumnos);
+$totalPagProf = max(1, (int)ceil($totalAlumnosProf / $porPaginaProf));
+if ($paginaProf > $totalPagProf) {
+    $paginaProf = $totalPagProf;
+}
+$resumenAlumnosPag = array_slice($resumenAlumnos, ($paginaProf - 1) * $porPaginaProf, $porPaginaProf);
 
 $exportProf = strtolower(trim((string)($_GET['export'] ?? '')));
 if (in_array($exportProf, ['xlsx', 'csv'], true) && $cm_id > 0 && isset($materiasPorId[$cm_id])) {
@@ -106,7 +143,7 @@ if (in_array($exportProf, ['xlsx', 'csv'], true) && $cm_id > 0 && isset($materia
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Consultar Asistencia - Profesor - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
 </head>
 <body>
 <div class="container">
@@ -122,7 +159,7 @@ if (in_array($exportProf, ['xlsx', 'csv'], true) && $cm_id > 0 && isset($materia
             <form method="GET" class="filter-grid">
                 <div>
                     <label for="curso_materia_id">Curso y Materia</label>
-                    <select id="curso_materia_id" name="curso_materia_id" onchange="this.form.submit()">
+                    <select id="curso_materia_id" name="curso_materia_id">
                         <option value="0">— Seleccioná un curso y materia —</option>
                         <?php foreach ($materias as $m): ?>
                             <option value="<?php echo (int)$m['curso_materia_id']; ?>" <?php echo (int)$m['curso_materia_id'] === $cm_id ? 'selected' : ''; ?>>
@@ -130,6 +167,20 @@ if (in_array($exportProf, ['xlsx', 'csv'], true) && $cm_id > 0 && isset($materia
                             </option>
                         <?php endforeach; ?>
                     </select>
+                </div>
+                <div>
+                    <label for="profFechaDesde">Desde</label>
+                    <input type="date" id="profFechaDesde" name="fecha_desde" min="<?php echo htmlspecialchars(fechaMinEscolar(), ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars(fechaHoy(), ENT_QUOTES, 'UTF-8'); ?>" value="<?php echo htmlspecialchars($fecha_desde_p, ENT_QUOTES, 'UTF-8'); ?>">
+                </div>
+                <div>
+                    <label for="profFechaHasta">Hasta</label>
+                    <input type="date" id="profFechaHasta" name="fecha_hasta" min="<?php echo htmlspecialchars($fecha_desde_p !== '' ? $fecha_desde_p : fechaMinEscolar(), ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars(fechaHoy(), ENT_QUOTES, 'UTF-8'); ?>" value="<?php echo htmlspecialchars($fecha_hasta_p, ENT_QUOTES, 'UTF-8'); ?>">
+                </div>
+                <div class="filter-buttons">
+                    <button type="submit" class="btn">Consultar</button>
+                    <?php if ($cm_id > 0 || $fecha_desde_p !== '' || $fecha_hasta_p !== ''): ?>
+                        <a href="consultas.php" class="btn-secondary">Ocultar</a>
+                    <?php endif; ?>
                 </div>
             </form>
         </div>
@@ -149,15 +200,22 @@ if (in_array($exportProf, ['xlsx', 'csv'], true) && $cm_id > 0 && isset($materia
                         $mSel = $materiasPorId[$cm_id];
                         $detTurnoC = obtenerDetalleTurno($mSel['turno'] ?? null);
                     ?>
-                        <div style="font-size:13px; color:#64748b; margin-top:4px;">
+                        <div style="font-size:13px; color:var(--muted); margin-top:4px;">
                             <strong>Aula:</strong> <?php echo htmlspecialchars($mSel['aula'] ?: 'Sin asignar', ENT_QUOTES, 'UTF-8'); ?>
                             &nbsp;|&nbsp;
                             <strong>Turno:</strong> <?php echo htmlspecialchars($detTurnoC['nombre'] . ' (' . $detTurnoC['rango'] . ')', ENT_QUOTES, 'UTF-8'); ?>
                         </div>
                     <?php endif; ?>
                 </div>
-                <?php if ($cm_id > 0 && count($resumenAlumnos) > 0): ?>
-                    <a href="?curso_materia_id=<?php echo $cm_id; ?>&export=xlsx" class="btn-secondary" style="padding:8px 14px; font-size:0.84rem;">Exportar Excel (.xlsx)</a>
+                <?php if ($cm_id > 0 && count($resumenAlumnos) > 0):
+                    $profExpQs = http_build_query(array_filter([
+                        'curso_materia_id' => $cm_id,
+                        'fecha_desde' => $fecha_desde_p !== '' ? $fecha_desde_p : null,
+                        'fecha_hasta' => $fecha_hasta_p !== '' ? $fecha_hasta_p : null,
+                        'export' => 'xlsx',
+                    ], static fn($v) => $v !== null));
+                ?>
+                    <a href="?<?php echo htmlspecialchars($profExpQs, ENT_QUOTES, 'UTF-8'); ?>" class="btn-secondary" style="padding:8px 14px; font-size:0.84rem;">Exportar Excel (.xlsx)</a>
                 <?php endif; ?>
             </div>
             <?php if (count($resumenAlumnos) === 0): ?>
@@ -176,7 +234,7 @@ if (in_array($exportProf, ['xlsx', 'csv'], true) && $cm_id > 0 && isset($materia
                             </tr>
                         </thead>
                         <tbody>
-                            <?php foreach ($resumenAlumnos as $r):
+                            <?php foreach ($resumenAlumnosPag as $r):
                                 $pct = (int)$r['total_clases'] > 0 ? round(((int)$r['efectivas'] / (int)$r['total_clases']) * 100, 1) : 100.0;
                             ?>
                                 <tr>
@@ -195,10 +253,47 @@ if (in_array($exportProf, ['xlsx', 'csv'], true) && $cm_id > 0 && isset($materia
                         </tbody>
                     </table>
                 </div>
+                <?php if ($totalPagProf > 1):
+                    $basePQs = array_filter([
+                        'curso_materia_id' => $cm_id,
+                        'fecha_desde' => $fecha_desde_p !== '' ? $fecha_desde_p : null,
+                        'fecha_hasta' => $fecha_hasta_p !== '' ? $fecha_hasta_p : null,
+                    ], static fn($v) => $v !== null);
+                ?>
+                    <div class="ged-pagination">
+                        <span>Página <?php echo $paginaProf; ?> de <?php echo $totalPagProf; ?> (<?php echo $totalAlumnosProf; ?> alumnos)</span>
+                        <div class="ged-pagination-links">
+                            <?php if ($paginaProf > 1): ?>
+                                <a class="ged-page-btn" href="?<?php echo htmlspecialchars(http_build_query($basePQs + ['page' => $paginaProf - 1]), ENT_QUOTES, 'UTF-8'); ?>">← Anterior</a>
+                            <?php endif; ?>
+                            <?php for ($p = max(1, $paginaProf - 2); $p <= min($totalPagProf, $paginaProf + 2); $p++): ?>
+                                <a class="ged-page-btn <?php echo $p === $paginaProf ? 'active' : ''; ?>" href="?<?php echo htmlspecialchars(http_build_query($basePQs + ['page' => $p]), ENT_QUOTES, 'UTF-8'); ?>"><?php echo $p; ?></a>
+                            <?php endfor; ?>
+                            <?php if ($paginaProf < $totalPagProf): ?>
+                                <a class="ged-page-btn" href="?<?php echo htmlspecialchars(http_build_query($basePQs + ['page' => $paginaProf + 1]), ENT_QUOTES, 'UTF-8'); ?>">Siguiente →</a>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
             <?php endif; ?>
         </div>
         <?php endif; ?>
     </div>
 </div>
+<script>
+(function () {
+    var d1 = document.getElementById('profFechaDesde');
+    var d2 = document.getElementById('profFechaHasta');
+    function syncP(desdeCambio) {
+        if (!d1 || !d2) return;
+        d2.setCustomValidity('');
+        d2.min = d1.value || '<?php echo htmlspecialchars(fechaMinEscolar(), ENT_QUOTES, 'UTF-8'); ?>';
+        if (desdeCambio && d1.value && d2.value && d2.value < d1.value) d2.value = d1.value;
+        else if (d1.value && d2.value && d2.value < d1.value) d2.setCustomValidity('La fecha Hasta no puede ser anterior a Desde.');
+    }
+    if (d1) { d1.addEventListener('input', function () { syncP(true); }); d1.addEventListener('change', function () { syncP(true); }); }
+    if (d2) { d2.addEventListener('input', function () { syncP(false); }); d2.addEventListener('change', function () { syncP(false); }); }
+})();
+</script>
 </body>
 </html>

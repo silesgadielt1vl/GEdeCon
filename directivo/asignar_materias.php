@@ -577,6 +577,14 @@ if ($debeCargarCrono) {
         mysqli_stmt_close($stmtAsig);
     }
 }
+$paginaCrono = max(1, (int)($_GET['page'] ?? 1));
+$porPaginaCrono = 15;
+$totalCrono = count($asignacionesAgrupadas);
+$totalPagCrono = max(1, (int)ceil($totalCrono / $porPaginaCrono));
+if ($paginaCrono > $totalPagCrono) {
+    $paginaCrono = $totalPagCrono;
+}
+$asignacionesPagina = array_slice($asignacionesAgrupadas, ($paginaCrono - 1) * $porPaginaCrono, $porPaginaCrono);
 
 // Valores iniciales del formulario (soporta conservar datos si hubo error de POST)
 $cursoFormDef = $cmEditando ? $cmEditando['curso_id'] : (int)($_POST['curso_id'] ?? 0);
@@ -641,7 +649,7 @@ $sidebar = ($rolActual === "Administrador")
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Materias y Horarios - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
     <style>
         .step-block {
             border: 1px solid var(--border, rgba(148,163,184,0.22));
@@ -1012,8 +1020,8 @@ $sidebar = ($rolActual === "Administrador")
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if (count($asignacionesAgrupadas) > 0): ?>
-                            <?php foreach ($asignacionesAgrupadas as $asig):
+                        <?php if (count($asignacionesPagina) > 0): ?>
+                            <?php foreach ($asignacionesPagina as $asig):
                                 $aulasTxt = implode(' ', array_unique(array_map(fn($b) => $b['aula'], $asig['bloques'])));
                                 $searchCrono = mb_strtolower(
                                     formatearCurso($asig['anio'], $asig['division']) . ' ' . $asig['anio'] . '° ' . $asig['division'] . ' ' . $asig['especialidad'] . ' ' .
@@ -1025,14 +1033,14 @@ $sidebar = ($rolActual === "Administrador")
                                 <tr class="crono-row" data-curso-id="<?php echo (int)$asig['curso_id']; ?>" data-search="<?php echo htmlspecialchars($searchCrono, ENT_QUOTES, 'UTF-8'); ?>">
                                     <td>
                                         <strong><?php echo formatearCursoHtml($asig['anio'], $asig['division']); ?></strong><br>
-                                        <span style="font-size:12px; color:#64748b;">
+                                        <span style="font-size:12px; color:var(--muted);">
                                             <?php echo htmlspecialchars($asig['especialidad'] . ' (' . $asig['ciclo_lectivo'] . ')', ENT_QUOTES, 'UTF-8'); ?>
                                         </span>
                                     </td>
                                     <td>
                                         <strong><?php echo htmlspecialchars($asig['materia'], ENT_QUOTES, 'UTF-8'); ?></strong>
                                         <?php if ($asig['materia_abrev'] !== ''): ?>
-                                            <span style="font-size:11px; color:#64748b;">(<?php echo htmlspecialchars($asig['materia_abrev'], ENT_QUOTES, 'UTF-8'); ?>)</span>
+                                            <span style="font-size:11px; color:var(--muted);">(<?php echo htmlspecialchars($asig['materia_abrev'], ENT_QUOTES, 'UTF-8'); ?>)</span>
                                         <?php endif; ?>
                                     </td>
                                     <td><?php echo $asig['profesor_nombre'] !== '' ? htmlspecialchars($asig['profesor_nombre'], ENT_QUOTES, 'UTF-8') : 'Sin asignar'; ?></td>
@@ -1044,12 +1052,12 @@ $sidebar = ($rolActual === "Administrador")
                                                         <span class="horario-chip-dia"><?php echo htmlspecialchars(obtenerNombreDia($b['dia']), ENT_QUOTES, 'UTF-8'); ?></span>
                                                         <span class="horario-chip-turno"><?php echo htmlspecialchars($b['turno'], ENT_QUOTES, 'UTF-8'); ?></span>
                                                         <span><?php echo htmlspecialchars(obtenerRangoBloque($b['hora_inicio'], $b['hora_fin']), ENT_QUOTES, 'UTF-8'); ?></span>
-                                                        <span style="color:#64748b;">· <?php echo htmlspecialchars($b['aula'], ENT_QUOTES, 'UTF-8'); ?></span>
+                                                        <span style="color:var(--muted);">· <?php echo htmlspecialchars($b['aula'], ENT_QUOTES, 'UTF-8'); ?></span>
                                                     </div>
                                                 <?php endforeach; ?>
                                             </div>
                                         <?php else: ?>
-                                            <span style="color:#64748b; font-size:12px;">Sin horarios definidos todavía</span>
+                                            <span style="color:var(--muted); font-size:12px;">Sin horarios definidos todavía</span>
                                         <?php endif; ?>
                                     </td>
                                     <td>
@@ -1059,15 +1067,34 @@ $sidebar = ($rolActual === "Administrador")
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
-                            <tr id="cronoSinResultados" style="display:none;">
-                                <td colspan="5" style="text-align:center; padding:18px; color:var(--text-muted);">No hay materias que coincidan con el curso o búsqueda seleccionada.</td>
-                            </tr>
                         <?php else: ?>
-                            <tr><td colspan="5" style="text-align:center; color:#777;">No se encontraron materias con esos filtros.</td></tr>
+                            <tr><td colspan="5" style="text-align:center; color:var(--muted);">No se encontraron materias con esos filtros.</td></tr>
                         <?php endif; ?>
                     </tbody>
                 </table>
             </div>
+            <?php if ($totalPagCrono > 1):
+                $baseCronoQs = array_filter([
+                    'filtro_curso' => $filtroCursoGet > 0 ? $filtroCursoGet : null,
+                    'buscar_crono' => $buscarCronoGet !== '' ? $buscarCronoGet : null,
+                    'ver_crono' => $verCronoGet ? '1' : null,
+                ], static fn($v) => $v !== null);
+            ?>
+                <div class="ged-pagination">
+                    <span>Página <?php echo $paginaCrono; ?> de <?php echo $totalPagCrono; ?> (<?php echo $totalCrono; ?> materias)</span>
+                    <div class="ged-pagination-links">
+                        <?php if ($paginaCrono > 1): ?>
+                            <a class="ged-page-btn" href="?<?php echo htmlspecialchars(http_build_query($baseCronoQs + ['page' => $paginaCrono - 1]), ENT_QUOTES, 'UTF-8'); ?>#cronograma-actual">← Anterior</a>
+                        <?php endif; ?>
+                        <?php for ($p = max(1, $paginaCrono - 2); $p <= min($totalPagCrono, $paginaCrono + 2); $p++): ?>
+                            <a class="ged-page-btn <?php echo $p === $paginaCrono ? 'active' : ''; ?>" href="?<?php echo htmlspecialchars(http_build_query($baseCronoQs + ['page' => $p]), ENT_QUOTES, 'UTF-8'); ?>#cronograma-actual"><?php echo $p; ?></a>
+                        <?php endfor; ?>
+                        <?php if ($paginaCrono < $totalPagCrono): ?>
+                            <a class="ged-page-btn" href="?<?php echo htmlspecialchars(http_build_query($baseCronoQs + ['page' => $paginaCrono + 1]), ENT_QUOTES, 'UTF-8'); ?>#cronograma-actual">Siguiente →</a>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            <?php endif; ?>
             <?php endif; ?>
         </div>
     </div>
@@ -1219,7 +1246,7 @@ $sidebar = ($rolActual === "Administrador")
                 '<select name="bloque_fin[]" class="f-fin" required></select>' +
             '</div>' +
             '<div>' +
-                '<button type="button" class="btn-quitar-fila" title="Quitar este día">✕</button>' +
+                '<button type="button" class="btn-quitar-fila" title="Quitar este día" aria-label="Quitar este día">✕</button>' +
             '</div>';
 
         const fDia = fila.querySelector('.f-dia');

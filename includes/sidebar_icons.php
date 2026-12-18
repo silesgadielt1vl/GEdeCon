@@ -1,6 +1,6 @@
 <?php
 /**
- * Íconos SVG minimalistas estilo TuTienda (Lucide stroke 1.8) para los menús laterales de GEdeCon.
+ * Íconos SVG minimalistas (Lucide stroke 1.8) para los menús laterales de GEdeCon.
  * Siempre incluyen width="18" height="18" explícitos para evitar desbordes.
  */
 if (!function_exists('gedeconNavIcon')) {

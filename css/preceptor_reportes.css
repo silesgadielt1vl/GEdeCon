@@ -19,16 +19,16 @@
 }
 
 .report-filter-form {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
 }
 
 @media (min-width: 768px) {
     .report-filter-form {
-        flex-direction: row;
-        align-items: flex-end;
-        gap: 20px;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        align-items: end;
+        gap: 16px 18px;
     }
 }
 
@@ -36,7 +36,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    flex: 1;
+    min-width: 0;
 }
 
 .filter-group label {
@@ -195,17 +195,29 @@
     font-weight: 700;
 }
 
-/* Resaltado de filas en colores suaves */
-.row-critical {
-    background-color: rgba(190, 41, 47, 0.04);
+/* Resaltado de filas en colores suaves (override sobre fondo zebra opaco de td) */
+html body .report-table tbody tr.row-critical td {
+    background-color: rgba(200, 30, 30, 0.09);
 }
 
-.row-warning {
-    background-color: rgba(242, 105, 0, 0.04);
+html body .report-table tbody tr.row-warning td {
+    background-color: rgba(180, 83, 9, 0.10);
 }
 
-.row-info {
-    background-color: rgba(241, 196, 15, 0.05);
+html body .report-table tbody tr.row-info td {
+    background-color: rgba(217, 119, 6, 0.08);
+}
+
+html[data-theme="dark"] body .report-table tbody tr.row-critical td {
+    background-color: rgba(239, 68, 68, 0.16);
+}
+
+html[data-theme="dark"] body .report-table tbody tr.row-warning td {
+    background-color: rgba(245, 158, 11, 0.16);
+}
+
+html[data-theme="dark"] body .report-table tbody tr.row-info td {
+    background-color: rgba(245, 158, 11, 0.10);
 }
 
 /* Badges de alertas en reportes */
@@ -323,9 +335,9 @@
         white-space: normal !important;
     }
     
-    .row-critical { background-color: #fff9f9 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .row-warning { background-color: #fffaf5 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .row-info { background-color: #fffff0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    html body .report-table tbody tr.row-critical td { background-color: #fff2f2 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    html body .report-table tbody tr.row-warning td { background-color: #fff7ed !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    html body .report-table tbody tr.row-info td { background-color: #fefce8 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     
     .alert-badge-report {
         border: 1px solid #000;

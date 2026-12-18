@@ -1,5 +1,5 @@
 /**
- * Modo claro / oscuro + barra superior estilo TuTienda + campanita de notificaciones para GEdeCon.
+ * Modo claro / oscuro + barra superior institucional + campanita de notificaciones para GEdeCon.
  * Persiste en localStorage bajo la clave "gedecon_theme" sin parpadeo al recargar.
  */
 (function () {
@@ -42,10 +42,12 @@
   function getSaved() {
     try {
       var v = localStorage.getItem(KEY);
-      return v === 'dark' ? 'dark' : 'light';
-    } catch (e) {
-      return 'light';
+      if (v === 'dark' || v === 'light') return v;
+    } catch (e) {}
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+      return 'dark';
     }
+    return 'light';
   }
 
   function updateThemeColorMeta(isDark) {
@@ -98,28 +100,14 @@
   }
 
   window.gedeconGoBack = function () {
-    var fallback = getDashboardFallbackUrl();
-    try {
-      var ref = document.referrer || '';
-      if (ref && window.history.length > 1) {
-        var refUrl = new URL(ref, window.location.href);
-        var sameOrigin = refUrl.origin === window.location.origin;
-        var isAuthPage = /\/(index|logout|auth)\.php$/i.test(refUrl.pathname) || refUrl.pathname === appBaseUrl;
-        var isSamePage = refUrl.pathname === window.location.pathname && refUrl.search === window.location.search;
-        if (sameOrigin && !isAuthPage && !isSamePage) {
-          window.history.back();
-          return;
-        }
-      }
-    } catch (e) {}
-    window.location.href = fallback;
+    window.location.href = getDashboardFallbackUrl();
   };
 
   window.gedeconBackButtonHtml = function (extraClass) {
     if (isDashboardPage()) return '';
     var cls = 'ged-back-btn' + (extraClass ? ' ' + extraClass : '');
     return (
-      '<button type="button" class="' + cls + '" aria-label="Volver a la pantalla anterior" title="Volver">' +
+      '<button type="button" class="' + cls + '" aria-label="Volver al inicio" title="Volver al inicio">' +
         BACK_ICON_HTML +
         '<span>Volver</span>' +
       '</button>'
@@ -171,7 +159,10 @@
     return m ? (m.getAttribute('content') || '') : '';
   }
 
+  var ultimoNotifData = null;
+
   function renderNotificacionesList(data) {
+    ultimoNotifData = data;
     var badges = document.querySelectorAll('[data-ged-bell-badge]');
     var lists = document.querySelectorAll('[data-ged-notif-list]');
     var count = parseInt(data.notificaciones_no_leidas || 0, 10) || 0;
@@ -226,6 +217,12 @@
   }
 
   window.gedeconFetchNotificaciones = fetchNotificaciones;
+  window.gedeconSyncNotifsUI = function () {
+    bindNotifDelegation();
+    if (ultimoNotifData) {
+      renderNotificacionesList(ultimoNotifData);
+    }
+  };
 
   var notifEventsBound = false;
   function bindNotifDelegation() {
@@ -335,7 +332,7 @@
     var tables = scope.querySelectorAll('table');
     for (var t = 0; t < tables.length; t++) {
       var table = tables[t];
-      if (table.classList.contains('no-mobile-cards')) continue;
+      if (table.classList.contains('no-mobile-cards') || table.closest('.asist-responsive-table')) continue;
 
       var headerRow = table.querySelector('thead tr:last-child') || table.querySelector('tr');
       if (!headerRow) continue;
@@ -442,16 +439,36 @@
     enhancePasswordInputs(document);
     enhanceResponsiveTables(document);
 
-    if (typeof MutationObserver !== 'undefined' && document.body) {
+    var mainScope = document.querySelector('.main') || document.body;
+    if (typeof MutationObserver !== 'undefined' && mainScope) {
       var tableEnhanceTimer = null;
-      var observer = new MutationObserver(function () {
+      var observer = new MutationObserver(function (mutations) {
+        var necesita = false;
+        for (var m = 0; m < mutations.length; m++) {
+          var added = mutations[m].addedNodes;
+          for (var n = 0; n < added.length; n++) {
+            var nd = added[n];
+            if (nd.nodeType !== 1) continue;
+            if (
+              nd.tagName === 'TABLE' ||
+              nd.tagName === 'TR' ||
+              (nd.tagName === 'INPUT' && nd.type === 'password') ||
+              (nd.querySelector && (nd.querySelector('table, input[type="password"]')))
+            ) {
+              necesita = true;
+              break;
+            }
+          }
+          if (necesita) break;
+        }
+        if (!necesita) return;
         if (tableEnhanceTimer) clearTimeout(tableEnhanceTimer);
         tableEnhanceTimer = setTimeout(function () {
-          enhancePasswordInputs(document);
-          enhanceResponsiveTables(document);
+          enhancePasswordInputs(mainScope);
+          enhanceResponsiveTables(mainScope);
         }, 120);
       });
-      observer.observe(document.body, { childList: true, subtree: true });
+      observer.observe(mainScope, { childList: true, subtree: true });
     }
 
     document.addEventListener('click', function (ev) {

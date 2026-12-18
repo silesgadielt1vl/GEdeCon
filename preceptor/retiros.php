@@ -321,9 +321,8 @@ if ($debeCargarRetiros) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Registrar Retiros Anticipados</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
-    <link rel="stylesheet" href="../css/preceptor_sidebar.css">
-    <link rel="stylesheet" href="../css/preceptor_retiros.css">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
+    <link rel="stylesheet" href="../css/preceptor_retiros.css?v=20261218a">
 </head>
 <body>
     <div class="container">
@@ -344,7 +343,7 @@ if ($debeCargarRetiros) {
                 <div class="card form-card">
                     <h2>Registrar Retiro</h2>
 
-                    <form method="POST" id="formRetiro">
+                    <form method="POST" id="formRetiro" onsubmit="return confirm('¿Confirmás registrar este retiro anticipado?');">
                         <?php echo csrfField(); ?>
                         <div class="form-group">
                             <label for="filtro_curso_retiro">Filtrar por Curso:</label>
@@ -394,6 +393,7 @@ if ($debeCargarRetiros) {
                                 max="<?php echo htmlspecialchars($rangoGeneralCursada['max'], ENT_QUOTES, 'UTF-8'); ?>"
                                 required
                             >
+                            <span class="help-text" id="hora-help" style="display:block; margin-top:4px; color:var(--muted); font-size:0.82rem;">Horario habilitado de cursada: <?php echo htmlspecialchars($rangoGeneralCursada['nombre'] . ' (' . $rangoGeneralCursada['rango'] . ')', ENT_QUOTES, 'UTF-8'); ?>.</span>
                         </div>
 
                         <div class="form-group">
@@ -416,7 +416,7 @@ if ($debeCargarRetiros) {
                         </div>
                         <div>
                             <label for="fecha_retiro">Fecha</label>
-                            <input type="date" id="fecha_retiro" name="fecha_retiro" value="<?php echo htmlspecialchars($fechaRetiro, ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars(fechaHoy(), ENT_QUOTES, 'UTF-8'); ?>" style="margin-bottom:0;">
+                            <input type="date" id="fecha_retiro" name="fecha_retiro" value="<?php echo htmlspecialchars($fechaRetiro, ENT_QUOTES, 'UTF-8'); ?>" min="<?php echo htmlspecialchars(fechaMinEscolar(), ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars(fechaHoy(), ENT_QUOTES, 'UTF-8'); ?>" style="margin-bottom:0;">
                         </div>
                         <div class="filter-buttons">
                             <button type="submit" class="btn">Buscar</button>

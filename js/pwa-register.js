@@ -76,8 +76,8 @@
           themeBtnHtml +
         '</div>';
       document.body.insertBefore(topbar, document.body.firstChild);
-      if (typeof window.gedeconFetchNotificaciones === 'function') {
-        window.gedeconFetchNotificaciones();
+      if (typeof window.gedeconSyncNotifsUI === 'function') {
+        window.gedeconSyncNotifsUI();
       }
 
       const overlay = document.createElement('div');
@@ -142,7 +142,9 @@
     document.body.appendChild(banner);
 
     function syncOnlineState() {
-      banner.classList.toggle('visible', !navigator.onLine);
+      const offline = !navigator.onLine;
+      banner.classList.toggle('visible', offline);
+      document.body.classList.toggle('ged-is-offline', offline);
     }
 
     window.addEventListener('online', syncOnlineState);
@@ -170,21 +172,29 @@
       const validarFechaInput = () => {
         const val = (inp.value || '').trim();
         if (!val) {
-          inp.setCustomValidity('');
+          if (inp.dataset.gedDateErr === '1') {
+            inp.setCustomValidity('');
+            delete inp.dataset.gedDateErr;
+          }
           return;
         }
         const match = val.match(/^(\d+)-(\d{2})-(\d{2})/);
         if (!match || match[1].length !== 4) {
+          inp.dataset.gedDateErr = '1';
           inp.setCustomValidity('Ingresá un año válido de 4 dígitos.');
           return;
         }
         const minAttr = inp.getAttribute('min') || '';
         const maxAttr = inp.getAttribute('max') || '';
         if ((minAttr && val < minAttr) || (maxAttr && val > maxAttr)) {
+          inp.dataset.gedDateErr = '1';
           inp.setCustomValidity('La fecha debe estar dentro del rango permitido.');
           return;
         }
-        inp.setCustomValidity('');
+        if (inp.dataset.gedDateErr === '1') {
+          inp.setCustomValidity('');
+          delete inp.dataset.gedDateErr;
+        }
       };
 
       inp.addEventListener('input', validarFechaInput);
@@ -192,19 +202,12 @@
     });
   });
 
-  // 6. Resguardo global de campos numéricos (DNI / teléfono) y nombres (sin números)
+  // 6. Resguardo global de campos numéricos (DNI), teléfonos y nombres (compatible con teclados móviles/IME)
   document.addEventListener('DOMContentLoaded', () => {
-    const soloDigitosSelector = 'input[data-only-digits="1"], input[name="dni"], input[name="dni_tutor"], input[name="telefono"]';
+    const soloDigitosSelector = 'input[data-only-digits="1"], input[name="dni"], input[name="dni_tutor"]';
     document.querySelectorAll(soloDigitosSelector).forEach((inp) => {
+      if (inp.matches('input[data-phone="1"], input[name="telefono"]')) return;
       inp.setAttribute('inputmode', 'numeric');
-      inp.addEventListener('keydown', (e) => {
-        if (e.ctrlKey || e.metaKey || e.altKey) return;
-        const allowed = ['Backspace', 'Delete', 'Tab', 'Escape', 'Enter', 'ArrowLeft', 'ArrowRight', 'Home', 'End'];
-        if (allowed.includes(e.key)) return;
-        if (!/^\d$/.test(e.key)) {
-          e.preventDefault();
-        }
-      });
       inp.addEventListener('input', () => {
         const maxLen = parseInt(inp.getAttribute('maxlength') || '0', 10);
         let cleaned = inp.value.replace(/\D+/g, '');
@@ -217,14 +220,23 @@
       });
     });
 
-    const sinNumerosSelector = 'input[data-no-digits="1"], input[name="nombre"], input[name="apellido"], input[name="nombre_tutor"], input[name="apellido_tutor"]';
-    document.querySelectorAll(sinNumerosSelector).forEach((inp) => {
-      inp.addEventListener('keydown', (e) => {
-        if (e.ctrlKey || e.metaKey || e.altKey) return;
-        if (/^\d$/.test(e.key)) {
-          e.preventDefault();
+    const telefonoSelector = 'input[data-phone="1"], input[name="telefono"]';
+    document.querySelectorAll(telefonoSelector).forEach((inp) => {
+      inp.setAttribute('inputmode', 'tel');
+      inp.addEventListener('input', () => {
+        const maxLen = parseInt(inp.getAttribute('maxlength') || '25', 10);
+        let cleaned = inp.value.replace(/[^0-9+\-\s()]+/g, '');
+        if (maxLen > 0 && cleaned.length > maxLen) {
+          cleaned = cleaned.slice(0, maxLen);
+        }
+        if (inp.value !== cleaned) {
+          inp.value = cleaned;
         }
       });
+    });
+
+    const sinNumerosSelector = 'input[data-no-digits="1"]';
+    document.querySelectorAll(sinNumerosSelector).forEach((inp) => {
       inp.addEventListener('input', () => {
         const cleaned = inp.value.replace(/\d+/g, '');
         if (inp.value !== cleaned) {
@@ -233,11 +245,8 @@
       });
     });
 
-    // Impedir espacios en campos de usuario (username)
+    // Impedir espacios en campos de usuario (username) sin romper IME móvil
     document.querySelectorAll('input[data-username="1"]').forEach((inp) => {
-      inp.addEventListener('keydown', (e) => {
-        if (e.key === ' ') e.preventDefault();
-      });
       inp.addEventListener('input', () => {
         const cleaned = inp.value.replace(/[^A-Za-z0-9._-]+/g, '');
         if (inp.value !== cleaned) {
@@ -251,11 +260,57 @@
       const minVal = parseFloat(inp.getAttribute('min'));
       if (!isNaN(minVal) && minVal >= 0) {
         inp.addEventListener('keydown', (e) => {
+          if (e.isComposing || e.key === 'Unidentified') return;
           if (['-', '+', 'e', 'E'].includes(e.key)) {
             e.preventDefault();
           }
         });
       }
+    });
+
+    // 7. Bloqueo global anti doble-clic en envíos POST (preservando name/value del botón)
+    document.addEventListener('submit', (e) => {
+      const form = e.target;
+      if (!form || form.tagName !== 'FORM') return;
+      if ((form.getAttribute('method') || 'GET').toUpperCase() !== 'POST') return;
+      if (e.defaultPrevented) return;
+      if (form.dataset.gedSubmitting === '1') {
+        e.preventDefault();
+        return;
+      }
+      form.dataset.gedSubmitting = '1';
+      const submitter = e.submitter;
+      if (submitter && submitter.name) {
+        let hidden = form.querySelector('input[type="hidden"][data-ged-submitter="1"]');
+        if (!hidden) {
+          hidden = document.createElement('input');
+          hidden.type = 'hidden';
+          hidden.setAttribute('data-ged-submitter', '1');
+          form.appendChild(hidden);
+        }
+        hidden.name = submitter.name;
+        hidden.value = submitter.value || '1';
+      }
+      const botones = form.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]');
+      botones.forEach((btn) => {
+        if (!btn.disabled) {
+          btn.dataset.gedWasEnabled = '1';
+          btn.disabled = true;
+          btn.style.opacity = '0.72';
+          btn.style.cursor = 'wait';
+        }
+      });
+      setTimeout(() => {
+        delete form.dataset.gedSubmitting;
+        botones.forEach((btn) => {
+          if (btn.dataset.gedWasEnabled === '1') {
+            btn.disabled = false;
+            btn.style.opacity = '';
+            btn.style.cursor = '';
+            delete btn.dataset.gedWasEnabled;
+          }
+        });
+      }, 10000);
     });
   });
 })();

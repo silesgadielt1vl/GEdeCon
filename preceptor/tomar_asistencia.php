@@ -339,9 +339,8 @@ if ($materia_info && $curso_id > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Registrar Asistencia</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
-    <link rel="stylesheet" href="../css/preceptor_sidebar.css">
-    <link rel="stylesheet" href="../css/preceptor_asistencia.css?v=20261214i">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
+    <link rel="stylesheet" href="../css/preceptor_asistencia.css?v=20261218a">
     <style>
         .minutos-input {
             width: 72px !important;
@@ -525,15 +524,18 @@ if ($materia_info && $curso_id > 0) {
                                                     <td class="cell-actions" data-label="Estado de Asistencia (P · T · AP · A)">
                                                         <input type="hidden" name="asistencia[<?php echo $aid; ?>]" id="input-<?php echo $aid; ?>" value="<?php echo htmlspecialchars($estado_cargado, ENT_QUOTES, 'UTF-8'); ?>">
 
-                                                        <div class="btn-group-asistencia" data-alumno-id="<?php echo $aid; ?>">
-                                                            <button type="button" class="btn-status status-presente <?php echo $estado_cargado === 'Presente' ? 'active' : ''; ?>" data-status="Presente" title="Presente (0,00)" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>P</button>
-                                                            <button type="button" class="btn-status status-tarde <?php echo $estado_cargado === 'Llegada Tarde' ? 'active' : ''; ?>" data-status="Llegada Tarde" title="Llegada Tarde hasta <?php echo $tolMin; ?> min (<?php echo $vTardeTxt; ?>)" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>T</button>
-                                                            <button type="button" class="btn-status status-ausente-p <?php echo $estado_cargado === 'Ausente con Presente' ? 'active' : ''; ?>" data-status="Ausente con Presente" title="Ausente con Presente más de <?php echo $tolMin; ?> min (<?php echo $vApTxt; ?>)" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>AP</button>
-                                                            <button type="button" class="btn-status status-ausente <?php echo $estado_cargado === 'Ausente' ? 'active' : ''; ?>" data-status="Ausente" title="Ausente (<?php echo $vAusTxt; ?>)" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>A</button>
+                                                        <div class="btn-group-asistencia" role="group" aria-label="Estado de asistencia de <?php echo htmlspecialchars($al['apellido'] . ', ' . $al['nombre'], ENT_QUOTES, 'UTF-8'); ?>" data-alumno-id="<?php echo $aid; ?>">
+                                                            <button type="button" class="btn-status status-presente <?php echo $estado_cargado === 'Presente' ? 'active' : ''; ?>" data-status="Presente" title="Presente (0,00)" aria-label="Presente" aria-pressed="<?php echo $estado_cargado === 'Presente' ? 'true' : 'false'; ?>" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>P</button>
+                                                            <button type="button" class="btn-status status-tarde <?php echo $estado_cargado === 'Llegada Tarde' ? 'active' : ''; ?>" data-status="Llegada Tarde" title="Llegada Tarde hasta <?php echo $tolMin; ?> min (<?php echo $vTardeTxt; ?>)" aria-label="Llegada Tarde" aria-pressed="<?php echo $estado_cargado === 'Llegada Tarde' ? 'true' : 'false'; ?>" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>T</button>
+                                                            <button type="button" class="btn-status status-ausente-p <?php echo $estado_cargado === 'Ausente con Presente' ? 'active' : ''; ?>" data-status="Ausente con Presente" title="Ausente con Presente más de <?php echo $tolMin; ?> min (<?php echo $vApTxt; ?>)" aria-label="Ausente con Presente" aria-pressed="<?php echo $estado_cargado === 'Ausente con Presente' ? 'true' : 'false'; ?>" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>AP</button>
+                                                            <button type="button" class="btn-status status-ausente <?php echo $estado_cargado === 'Ausente' ? 'active' : ''; ?>" data-status="Ausente" title="Ausente (<?php echo $vAusTxt; ?>)" aria-label="Ausente" aria-pressed="<?php echo $estado_cargado === 'Ausente' ? 'true' : 'false'; ?>" <?php echo !$es_mes_editable ? 'disabled' : ''; ?>>A</button>
                                                         </div>
                                                     </td>
                                                 </tr>
                                         <?php endforeach; ?>
+                                        <tr id="sinResultadosAlumnoPrec" style="display:none;">
+                                            <td colspan="3" class="empty-table">No se encontraron alumnos que coincidan con la búsqueda.</td>
+                                        </tr>
                                 <?php else: ?>
                                         <tr>
                                             <td colspan="3" class="empty-table">No hay alumnos activos inscritos en este curso.</td>
@@ -557,9 +559,9 @@ if ($materia_info && $curso_id > 0) {
     </div>
 
     <?php if ($materia_info): ?>
-    <div class="modal-overlay" id="confirmModal">
+    <div class="modal-overlay" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
         <div class="modal-card">
-            <h3>¿Confirmar registro de asistencia?</h3>
+            <h3 id="confirmModalTitle">¿Confirmar registro de asistencia?</h3>
             <p>Se guardará la asistencia de <strong><?php echo htmlspecialchars($materia_info['materia_nombre'], ENT_QUOTES, 'UTF-8'); ?></strong> para la fecha <strong><?php echo date('d/m/Y', strtotime($fecha)); ?></strong>.</p>
 
             <div class="modal-summary">
@@ -581,18 +583,18 @@ if ($materia_info && $curso_id > 0) {
     function cambiarParametros() {
         const selectMateria = document.getElementById('select-materia');
         const inputFecha = document.getElementById('input-fecha');
-        if (!selectMateria || !selectMateria.value || selectMateria.value === '0') {
-            window.location.href = `tomar_asistencia.php?fecha=${inputFecha.value}`;
+        if (!inputFecha || !inputFecha.value || !/^\d{4}-\d{2}-\d{2}$/.test(inputFecha.value)) {
             return;
         }
-        if (!inputFecha.value || !/^\d{4}-\d{2}-\d{2}$/.test(inputFecha.value)) {
-            return;
-        }
-        if ((inputFecha.min && inputFecha.value < inputFecha.min) || (inputFecha.max && inputFecha.value > inputFecha.max)) {
+        if (!inputFecha.checkValidity() || (inputFecha.min && inputFecha.value < inputFecha.min) || (inputFecha.max && inputFecha.value > inputFecha.max)) {
             inputFecha.reportValidity();
             return;
         }
-        window.location.href = `tomar_asistencia.php?curso_materia_id=${selectMateria.value}&fecha=${inputFecha.value}`;
+        if (!selectMateria || !selectMateria.value || selectMateria.value === '0') {
+            window.location.href = `tomar_asistencia.php?fecha=${encodeURIComponent(inputFecha.value)}`;
+            return;
+        }
+        window.location.href = `tomar_asistencia.php?curso_materia_id=${encodeURIComponent(selectMateria.value)}&fecha=${encodeURIComponent(inputFecha.value)}`;
     }
 
     let formDirty = false;
@@ -614,7 +616,9 @@ if ($materia_info && $curso_id > 0) {
         const group = document.querySelector(`.btn-group-asistencia[data-alumno-id="${alumnoId}"]`);
         if (!group) return;
         group.querySelectorAll('.btn-status').forEach(b => {
-            b.classList.toggle('active', b.getAttribute('data-status') === status);
+            const activo = b.getAttribute('data-status') === status;
+            b.classList.toggle('active', activo);
+            b.setAttribute('aria-pressed', activo ? 'true' : 'false');
         });
         const hiddenInput = document.getElementById(`input-${alumnoId}`);
         if (hiddenInput) hiddenInput.value = status;
@@ -655,13 +659,20 @@ if ($materia_info && $curso_id > 0) {
         });
 
         const searchInput = document.getElementById('alumno-search');
+        const emptyRowPrec = document.getElementById('sinResultadosAlumnoPrec');
         if (searchInput) {
             searchInput.addEventListener('input', function(e) {
-                const query = e.target.value.toLowerCase();
+                const query = e.target.value.trim().toLowerCase();
+                let visibles = 0;
                 document.querySelectorAll('.alumno-row').forEach(row => {
                     const text = row.getAttribute('data-search') || '';
-                    row.style.display = text.includes(query) ? '' : 'none';
+                    const ok = text.includes(query);
+                    row.style.display = ok ? '' : 'none';
+                    if (ok) visibles++;
                 });
+                if (emptyRowPrec) {
+                    emptyRowPrec.style.display = visibles === 0 ? '' : 'none';
+                }
             });
         }
 
@@ -670,6 +681,21 @@ if ($materia_info && $curso_id > 0) {
         const btnModalCancelar = document.getElementById('btnModalCancelar');
         const btnModalConfirmar = document.getElementById('btnModalConfirmar');
         const formAsistencia = document.getElementById('formAsistencia');
+        let enviandoAsistencia = false;
+
+        function abrirConfirmModal() {
+            if (!confirmModal) return;
+            confirmModal.classList.add('active');
+            document.body.classList.add('ged-modal-open');
+            if (btnModalConfirmar) btnModalConfirmar.focus();
+        }
+
+        function cerrarConfirmModal() {
+            if (!confirmModal || enviandoAsistencia) return;
+            confirmModal.classList.remove('active');
+            document.body.classList.remove('ged-modal-open');
+            if (btnConfirmarGuardar) btnConfirmarGuardar.focus();
+        }
 
         if (btnConfirmarGuardar) {
             btnConfirmarGuardar.addEventListener('click', function() {
@@ -678,22 +704,54 @@ if ($materia_info && $curso_id > 0) {
                 document.getElementById('modal-tarde').textContent = document.getElementById('count-tarde').textContent;
                 document.getElementById('modal-ausente-p').textContent = document.getElementById('count-ausente-p').textContent;
                 document.getElementById('modal-ausente').textContent = document.getElementById('count-ausente').textContent;
-                confirmModal.classList.add('active');
+                abrirConfirmModal();
             });
         }
 
         if (btnModalCancelar) {
-            btnModalCancelar.addEventListener('click', () => confirmModal.classList.remove('active'));
+            btnModalCancelar.addEventListener('click', cerrarConfirmModal);
+        }
+
+        if (confirmModal) {
+            confirmModal.addEventListener('click', function(ev) {
+                if (ev.target === confirmModal) cerrarConfirmModal();
+            });
+            confirmModal.addEventListener('keydown', function(ev) {
+                if (ev.key === 'Escape') {
+                    cerrarConfirmModal();
+                } else if (ev.key === 'Tab') {
+                    const focusables = confirmModal.querySelectorAll('button:not(:disabled)');
+                    if (focusables.length >= 2) {
+                        const first = focusables[0];
+                        const last = focusables[focusables.length - 1];
+                        if (ev.shiftKey && document.activeElement === first) {
+                            ev.preventDefault();
+                            last.focus();
+                        } else if (!ev.shiftKey && document.activeElement === last) {
+                            ev.preventDefault();
+                            first.focus();
+                        }
+                    }
+                }
+            });
         }
 
         if (btnModalConfirmar) {
             btnModalConfirmar.addEventListener('click', function() {
+                if (enviandoAsistencia) return;
+                enviandoAsistencia = true;
                 formDirty = false;
-                const hiddenSubmit = document.createElement('input');
-                hiddenSubmit.type = 'hidden';
-                hiddenSubmit.name = 'guardar_asistencia';
+                btnModalConfirmar.disabled = true;
+                btnModalConfirmar.textContent = 'Guardando...';
+                if (btnModalCancelar) btnModalCancelar.disabled = true;
+                let hiddenSubmit = formAsistencia.querySelector('input[name="guardar_asistencia"]');
+                if (!hiddenSubmit) {
+                    hiddenSubmit = document.createElement('input');
+                    hiddenSubmit.type = 'hidden';
+                    hiddenSubmit.name = 'guardar_asistencia';
+                    formAsistencia.appendChild(hiddenSubmit);
+                }
                 hiddenSubmit.value = '1';
-                formAsistencia.appendChild(hiddenSubmit);
                 formAsistencia.submit();
             });
         }

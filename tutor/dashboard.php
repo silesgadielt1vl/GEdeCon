@@ -33,7 +33,7 @@ mysqli_stmt_execute($stmt);
 $resultadoTutor = mysqli_stmt_get_result($stmt);
 
 if (mysqli_num_rows($resultadoTutor) === 0) {
-    die("No se encontró el registro de tutor asociado a este usuario.");
+    gedeconMostrarError('Perfil no encontrado', 'No se encontró el registro de tutor asociado a este usuario.', 404, '../logout.php', 'Cerrar sesión');
 }
 
 $tutor = mysqli_fetch_assoc($resultadoTutor);
@@ -209,7 +209,7 @@ if ($totalAlumnos > 0) {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261216a"
+        href="../css/style.css?v=20261218a"
     >
 
     <style>
@@ -267,6 +267,8 @@ if ($totalAlumnos > 0) {
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
         }
 
         .alumno-header h3 {

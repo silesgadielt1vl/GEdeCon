@@ -2,6 +2,7 @@
 
 require_once("../auth.php");
 require_once("../conexion.php");
+require_once("../includes/fecha_helper.php");
 
 /*
  * Solo los usuarios con rol Tutor pueden acceder.
@@ -12,7 +13,22 @@ $usuario_id = (int)$_SESSION["usuario_id"];
 
 $alumno_seleccionado = (int)($_GET["alumno_id"] ?? 0);
 $filtro_materia = (int)($_GET["materia_id"] ?? 0);
-$verHistorial = ($filtro_materia > 0 || (isset($_GET["ver_historial"]) && $_GET["ver_historial"] === "1"));
+$fecha_desde_tut = trim((string)($_GET["fecha_desde"] ?? ""));
+$fecha_hasta_tut = trim((string)($_GET["fecha_hasta"] ?? ""));
+if ($fecha_desde_tut !== "" && !esFechaValida($fecha_desde_tut)) {
+    $fecha_desde_tut = "";
+}
+if ($fecha_hasta_tut !== "" && !esFechaValida($fecha_hasta_tut)) {
+    $fecha_hasta_tut = "";
+}
+if ($fecha_desde_tut !== "" && $fecha_hasta_tut !== "" && $fecha_hasta_tut < $fecha_desde_tut) {
+    $fecha_hasta_tut = $fecha_desde_tut;
+}
+$paginaTut = max(1, (int)($_GET["page"] ?? 1));
+$porPaginaTut = 25;
+$totalRegTut = 0;
+$totalPagTut = 1;
+$verHistorial = ($filtro_materia > 0 || $fecha_desde_tut !== "" || $fecha_hasta_tut !== "" || isset($_GET["page"]) || (isset($_GET["ver_historial"]) && $_GET["ver_historial"] === "1"));
 
 
 /*
@@ -28,7 +44,7 @@ $stmt = mysqli_prepare(
 );
 
 if (!$stmt) {
-    die("Error al preparar la consulta del tutor.");
+    gedeconMostrarError('Error interno', 'Error al preparar la consulta del tutor.', 500);
 }
 
 mysqli_stmt_bind_param(
@@ -42,10 +58,8 @@ mysqli_stmt_execute($stmt);
 $resultadoTutor = mysqli_stmt_get_result($stmt);
 
 if (mysqli_num_rows($resultadoTutor) === 0) {
-
     mysqli_stmt_close($stmt);
-
-    die("No se encontró el registro de tutor asociado a este usuario.");
+    gedeconMostrarError('Perfil no encontrado', 'No se encontró el registro de tutor asociado a este usuario.', 404);
 }
 
 $tutor = mysqli_fetch_assoc($resultadoTutor);
@@ -82,7 +96,7 @@ $sqlAlumnos = "
 $stmt = mysqli_prepare($conn, $sqlAlumnos);
 
 if (!$stmt) {
-    die("Error al preparar la consulta de alumnos.");
+    gedeconMostrarError('Error interno', 'Error al preparar la consulta de alumnos.', 500);
 }
 
 mysqli_stmt_bind_param(
@@ -160,7 +174,7 @@ if ($alumno_seleccionado > 0) {
     );
 
     if (!$stmt) {
-        die("Error al preparar el resumen de asistencia.");
+        gedeconMostrarError('Error interno', 'Error al preparar el resumen de asistencia.', 500);
     }
 
     mysqli_stmt_bind_param(
@@ -205,9 +219,49 @@ if ($alumno_seleccionado > 0) {
     }
 
     /*
-     * Obtener detalle de asistencias bajo demanda (al filtrar materia o pulsar Ver historial).
+     * Obtener detalle de asistencias bajo demanda con filtros de fecha y paginación.
      */
     if ($verHistorial) {
+        $whereTut = " WHERE a.alumno_id = ? ";
+        $typesTut = "i";
+        $paramsTut = [$alumno_seleccionado];
+        if ($filtro_materia > 0) {
+            $whereTut .= " AND m.id = ? ";
+            $typesTut .= "i";
+            $paramsTut[] = $filtro_materia;
+        }
+        if ($fecha_desde_tut !== "") {
+            $whereTut .= " AND a.fecha >= ? ";
+            $typesTut .= "s";
+            $paramsTut[] = $fecha_desde_tut;
+        }
+        if ($fecha_hasta_tut !== "") {
+            $whereTut .= " AND a.fecha <= ? ";
+            $typesTut .= "s";
+            $paramsTut[] = $fecha_hasta_tut;
+        }
+
+        $stmtCntT = mysqli_prepare(
+            $conn,
+            "SELECT COUNT(*) AS total
+             FROM asistencias a
+             LEFT JOIN curso_materia cm ON cm.id = a.curso_materia_id
+             LEFT JOIN materias m ON m.id = cm.materia_id
+             $whereTut"
+        );
+        if ($stmtCntT) {
+            mysqli_stmt_bind_param($stmtCntT, $typesTut, ...$paramsTut);
+            mysqli_stmt_execute($stmtCntT);
+            $totalRegTut = (int)(mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCntT))['total'] ?? 0);
+            mysqli_stmt_close($stmtCntT);
+        }
+
+        $totalPagTut = max(1, (int)ceil($totalRegTut / $porPaginaTut));
+        if ($paginaTut > $totalPagTut) {
+            $paginaTut = $totalPagTut;
+        }
+        $offsetTut = ($paginaTut - 1) * $porPaginaTut;
+
         $sqlRegistros = "
             SELECT
                 a.fecha,
@@ -230,29 +284,22 @@ if ($alumno_seleccionado > 0) {
             LEFT JOIN materias m
                 ON m.id = cm.materia_id
 
-            WHERE a.alumno_id = ?
-        ";
-        if ($filtro_materia > 0) {
-            $sqlRegistros .= " AND m.id = ? ";
-        }
-        $sqlRegistros .= "
+            $whereTut
             ORDER BY
                 a.fecha DESC,
                 a.hora_catedra DESC
-            LIMIT 60
+            LIMIT ? OFFSET ?
         ";
 
         $stmt = mysqli_prepare($conn, $sqlRegistros);
 
         if (!$stmt) {
-            die("Error al preparar los registros de asistencia.");
+            gedeconMostrarError('Error interno', 'Error al preparar los registros de asistencia.', 500);
         }
 
-        if ($filtro_materia > 0) {
-            mysqli_stmt_bind_param($stmt, "ii", $alumno_seleccionado, $filtro_materia);
-        } else {
-            mysqli_stmt_bind_param($stmt, "i", $alumno_seleccionado);
-        }
+        $typesPagTut = $typesTut . "ii";
+        $paramsPagTut = array_merge($paramsTut, [$porPaginaTut, $offsetTut]);
+        mysqli_stmt_bind_param($stmt, $typesPagTut, ...$paramsPagTut);
 
         mysqli_stmt_execute($stmt);
 
@@ -303,7 +350,7 @@ foreach ($alumnos as $alumno) {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261216a"
+        href="../css/style.css?v=20261218a"
     >
 
     <style>
@@ -660,7 +707,7 @@ foreach ($alumnos as $alumno) {
                         <input type="hidden" name="ver_historial" value="1">
                         <div>
                             <label for="filtroMateriaTutor">Filtrar por materia</label>
-                            <select id="filtroMateriaTutor" name="materia_id" onchange="this.form.submit()" style="margin-bottom:0;">
+                            <select id="filtroMateriaTutor" name="materia_id" style="margin-bottom:0;">
                                 <option value="0">Todas las materias</option>
                                 <?php foreach ($materiasAlumno as $mat): ?>
                                     <option value="<?php echo (int)$mat['id']; ?>" <?php echo $filtro_materia === (int)$mat['id'] ? 'selected' : ''; ?>>
@@ -669,8 +716,16 @@ foreach ($alumnos as $alumno) {
                                 <?php endforeach; ?>
                             </select>
                         </div>
+                        <div>
+                            <label for="tutFechaDesde">Desde</label>
+                            <input type="date" id="tutFechaDesde" name="fecha_desde" min="<?php echo htmlspecialchars(fechaMinEscolar(), ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars(fechaHoy(), ENT_QUOTES, 'UTF-8'); ?>" value="<?php echo htmlspecialchars($fecha_desde_tut, ENT_QUOTES, 'UTF-8'); ?>" style="margin-bottom:0;">
+                        </div>
+                        <div>
+                            <label for="tutFechaHasta">Hasta</label>
+                            <input type="date" id="tutFechaHasta" name="fecha_hasta" min="<?php echo htmlspecialchars($fecha_desde_tut !== '' ? $fecha_desde_tut : fechaMinEscolar(), ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars(fechaHoy(), ENT_QUOTES, 'UTF-8'); ?>" value="<?php echo htmlspecialchars($fecha_hasta_tut, ENT_QUOTES, 'UTF-8'); ?>" style="margin-bottom:0;">
+                        </div>
                         <div class="filter-buttons">
-                            <button type="submit" class="btn">Ver recientes</button>
+                            <button type="submit" class="btn">Filtrar / Ver</button>
                             <?php if ($verHistorial): ?>
                                 <a href="asistencia.php?alumno_id=<?php echo (int)$alumno_seleccionado; ?>" class="btn-secondary">Ocultar</a>
                             <?php endif; ?>
@@ -680,7 +735,7 @@ foreach ($alumnos as $alumno) {
                     <?php if (!$verHistorial): ?>
 
                         <p class="sin-datos" style="padding:18px; box-shadow:none; margin:0;">
-                            Elegí una materia o tocá <strong>Ver recientes</strong> para cargar el historial detallado de asistencias (últimos 60 registros).
+                            Elegí una materia, un rango de fechas o tocá <strong>Filtrar / Ver</strong> para consultar el historial detallado de asistencias.
                         </p>
 
                     <?php elseif (count($registros) === 0): ?>
@@ -837,6 +892,30 @@ foreach ($alumnos as $alumno) {
 
                         </table>
 
+                        <?php if ($totalPagTut > 1):
+                            $baseTutQs = array_filter([
+                                'alumno_id' => $alumno_seleccionado,
+                                'materia_id' => $filtro_materia > 0 ? $filtro_materia : null,
+                                'fecha_desde' => $fecha_desde_tut !== '' ? $fecha_desde_tut : null,
+                                'fecha_hasta' => $fecha_hasta_tut !== '' ? $fecha_hasta_tut : null,
+                                'ver_historial' => '1',
+                            ], static fn($v) => $v !== null);
+                        ?>
+                            <div class="ged-pagination">
+                                <span>Página <?php echo $paginaTut; ?> de <?php echo $totalPagTut; ?> (<?php echo $totalRegTut; ?> registros)</span>
+                                <div class="ged-pagination-links">
+                                    <?php if ($paginaTut > 1): ?>
+                                        <a class="ged-page-btn" href="?<?php echo htmlspecialchars(http_build_query($baseTutQs + ['page' => $paginaTut - 1]), ENT_QUOTES, 'UTF-8'); ?>#historial-asistencia">← Anterior</a>
+                                    <?php endif; ?>
+                                    <?php for ($p = max(1, $paginaTut - 2); $p <= min($totalPagTut, $paginaTut + 2); $p++): ?>
+                                        <a class="ged-page-btn <?php echo $p === $paginaTut ? 'active' : ''; ?>" href="?<?php echo htmlspecialchars(http_build_query($baseTutQs + ['page' => $p]), ENT_QUOTES, 'UTF-8'); ?>#historial-asistencia"><?php echo $p; ?></a>
+                                    <?php endfor; ?>
+                                    <?php if ($paginaTut < $totalPagTut): ?>
+                                        <a class="ged-page-btn" href="?<?php echo htmlspecialchars(http_build_query($baseTutQs + ['page' => $paginaTut + 1]), ENT_QUOTES, 'UTF-8'); ?>#historial-asistencia">Siguiente →</a>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        <?php endif; ?>
 
                     <?php endif; ?>
 
@@ -912,6 +991,22 @@ foreach ($alumnos as $alumno) {
     </div>
 
 </div>
+
+<script>
+(function () {
+    var d1 = document.getElementById('tutFechaDesde');
+    var d2 = document.getElementById('tutFechaHasta');
+    function syncT(desdeCambio) {
+        if (!d1 || !d2) return;
+        d2.setCustomValidity('');
+        d2.min = d1.value || '<?php echo htmlspecialchars(fechaMinEscolar(), ENT_QUOTES, 'UTF-8'); ?>';
+        if (desdeCambio && d1.value && d2.value && d2.value < d1.value) d2.value = d1.value;
+        else if (d1.value && d2.value && d2.value < d1.value) d2.setCustomValidity('La fecha Hasta no puede ser anterior a Desde.');
+    }
+    if (d1) { d1.addEventListener('input', function () { syncT(true); }); d1.addEventListener('change', function () { syncT(true); }); }
+    if (d2) { d2.addEventListener('input', function () { syncT(false); }); d2.addEventListener('change', function () { syncT(false); }); }
+})();
+</script>
 
 </body>
 

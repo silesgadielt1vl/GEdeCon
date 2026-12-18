@@ -85,7 +85,7 @@ if ($debeCargarUsuarios) {
 
     $stmt = mysqli_prepare($conn, $sql);
     if (!$stmt) {
-        die("Error al preparar la consulta.");
+        gedeconMostrarError('Error interno', 'Error al preparar la consulta de usuarios.', 500);
     }
     $paramsPag = array_merge($parametros, [$porPagina, $offset]);
     $tiposPag = $tipos . "ii";
@@ -151,12 +151,12 @@ if (isset($_GET["ok"])) {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261216a"
+        href="../css/style.css?v=20261218a"
     >
 
     <link
         rel="stylesheet"
-        href="../css/usuarios.css"
+        href="../css/usuarios.css?v=20261218a"
     >
 
 </head>
@@ -186,7 +186,15 @@ if (isset($_GET["ok"])) {
 
     <div class="main">
 
-        <h1>Gestión de Usuarios</h1>
+        <div class="page-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+            <div>
+                <h1>Gestión de Usuarios</h1>
+                <p>Buscá y administrá las cuentas del establecimiento.</p>
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <a href="crear_usuario.php" class="btn">+ Crear Usuario</a>
+            </div>
+        </div>
 
 
         <?php if ($mensaje): ?>
@@ -210,21 +218,6 @@ if (isset($_GET["ok"])) {
                 <?php echo htmlspecialchars(trim($_GET['motivo'] ?? 'No se puede dar de baja al usuario porque tiene dependencias activas.'), ENT_QUOTES, 'UTF-8'); ?>
             </div>
         <?php endif; ?>
-
-
-        <br>
-
-
-        <a
-            href="crear_usuario.php"
-            class="btn"
-        >
-            + Crear Usuario
-        </a>
-
-
-        <br>
-        <br>
 
 
         <!--

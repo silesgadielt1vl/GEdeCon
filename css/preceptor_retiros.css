@@ -73,8 +73,8 @@
 .btn-submit {
     width: 100%;
     padding: 12px;
-    background: var(--orange);
-    color: var(--on-accent);
+    background: #B45309;
+    color: #FFFFFF;
     font-size: 15px;
     font-weight: 700;
     border: none;
@@ -85,7 +85,18 @@
 }
 
 .btn-submit:hover {
-    background: var(--warning-text);
+    background: #92400E;
+    color: #FFFFFF;
+}
+
+html[data-theme="dark"] .btn-submit {
+    background: #C2410C;
+    color: #FFFFFF;
+}
+
+html[data-theme="dark"] .btn-submit:hover {
+    background: #9A3412;
+    color: #FFFFFF;
 }
 
 /* Caja de alertas */

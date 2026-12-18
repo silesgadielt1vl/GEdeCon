@@ -309,27 +309,52 @@ mysqli_stmt_close($stmt);
 
 
 /*
- * Obtener todos los mensajes.
+ * Obtener mensajes con carga progresiva (últimos N mensajes).
  */
+$limiteMensajesTut = max(40, min(500, (int)($_GET["limit"] ?? 40)));
+$totalMensajesTut = 0;
+$stmtCntMT = mysqli_prepare(
+    $conn,
+    "SELECT COUNT(*) AS total
+     FROM mensajes m
+     WHERE m.conversacion_id = ?
+       AND NOT EXISTS (
+           SELECT 1
+           FROM mensaje_eliminados_usuario meu
+           WHERE meu.mensaje_id = m.id
+             AND meu.usuario_id = ?
+       )"
+);
+if ($stmtCntMT) {
+    mysqli_stmt_bind_param($stmtCntMT, "ii", $conversacion_id, $usuario_id);
+    mysqli_stmt_execute($stmtCntMT);
+    $totalMensajesTut = (int)(mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCntMT))['total'] ?? 0);
+    mysqli_stmt_close($stmtCntMT);
+}
+
 $sqlMensajes = "
-    SELECT
-        m.id,
-        m.remitente_id,
-        m.contenido,
-        m.fecha_envio,
-        u.nombre,
-        u.apellido
-    FROM mensajes m
-    INNER JOIN usuarios u
-        ON u.id = m.remitente_id
-    WHERE m.conversacion_id = ?
-      AND NOT EXISTS (
-          SELECT 1
-          FROM mensaje_eliminados_usuario meu
-          WHERE meu.mensaje_id = m.id
-            AND meu.usuario_id = ?
-      )
-    ORDER BY m.fecha_envio ASC, m.id ASC
+    SELECT * FROM (
+        SELECT
+            m.id,
+            m.remitente_id,
+            m.contenido,
+            m.fecha_envio,
+            u.nombre,
+            u.apellido
+        FROM mensajes m
+        INNER JOIN usuarios u
+            ON u.id = m.remitente_id
+        WHERE m.conversacion_id = ?
+          AND NOT EXISTS (
+              SELECT 1
+              FROM mensaje_eliminados_usuario meu
+              WHERE meu.mensaje_id = m.id
+                AND meu.usuario_id = ?
+          )
+        ORDER BY m.fecha_envio DESC, m.id DESC
+        LIMIT ?
+    ) AS sub
+    ORDER BY sub.fecha_envio ASC, sub.id ASC
 ";
 
 $stmt = mysqli_prepare(
@@ -339,9 +364,10 @@ $stmt = mysqli_prepare(
 
 mysqli_stmt_bind_param(
     $stmt,
-    "ii",
+    "iii",
     $conversacion_id,
-    $usuario_id
+    $usuario_id,
+    $limiteMensajesTut
 );
 
 mysqli_stmt_execute($stmt);
@@ -379,7 +405,7 @@ mysqli_stmt_close($stmt);
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261216a"
+        href="../css/style.css?v=20261218a"
     >
 </head>
 <body>
@@ -408,7 +434,6 @@ mysqli_stmt_close($stmt);
         <div class="chat-shell">
             <div class="chat-shell-head">
                 <div class="chat-head-left">
-                    <a href="mensajes.php" class="chat-back-btn" title="Volver a Mensajes" aria-label="Volver a Mensajes">←</a>
                     <span class="msg-avatar <?php echo $esGrupalT ? 'is-group' : ''; ?>" aria-hidden="true">
                         <?php echo htmlspecialchars(inicialesChat($asuntoT), ENT_QUOTES, 'UTF-8'); ?>
                     </span>
@@ -420,12 +445,22 @@ mysqli_stmt_close($stmt);
                         </div>
                     </div>
                 </div>
-                <span class="msg-role-tag">
-                    <?php echo (int)$conversacion["activa"] === 1 ? "Activa" : "Cerrada"; ?>
-                </span>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span class="msg-role-tag">
+                        <?php echo (int)$conversacion["activa"] === 1 ? "Activa" : "Cerrada"; ?>
+                    </span>
+                    <a href="mensajes.php" class="btn-small btn-secondary">Bandeja</a>
+                </div>
             </div>
 
             <div class="chat-thread" id="chatThread">
+                <?php if ($totalMensajesTut > count($mensajesTutor)): ?>
+                    <div style="text-align:center; margin-bottom:6px;">
+                        <a href="conversacion.php?id=<?php echo (int)$conversacion_id; ?>&limit=<?php echo $limiteMensajesTut + 40; ?>" class="btn-small btn-secondary">
+                            Cargar mensajes anteriores (<?php echo $totalMensajesTut - count($mensajesTutor); ?> más)
+                        </a>
+                    </div>
+                <?php endif; ?>
                 <?php if (count($mensajesTutor) > 0):
                     $ultimoDiaT = '';
                     foreach ($mensajesTutor as $fila):

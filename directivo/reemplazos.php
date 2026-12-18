@@ -407,7 +407,7 @@ $sidebar = ($rolActual === "Administrador")
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Gestión de Reemplazos - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
     <style>
         .badge-act { background: #E6F4EA; color: #137333; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
         .badge-fin { background: #E2E8F0; color: #475569; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
@@ -466,7 +466,7 @@ $sidebar = ($rolActual === "Administrador")
                         <select name="preceptor_reemplazante_id" id="preceptor_reemplazante_id" required disabled>
                             <option value="">Primero seleccioná un curso...</option>
                         </select>
-                        <small id="reemplazante_help" style="display:block; margin-top:4px; color:#64748b; font-size:12px;">
+                        <small id="reemplazante_help" style="display:block; margin-top:4px; color:var(--muted); font-size:12px;">
                             Solo se muestran preceptores disponibles (nunca el titular ausente ni preceptores ausentes en ese período).
                         </small>
                     </div>
@@ -678,8 +678,14 @@ function actualizarFormularioReemplazo() {
         }
         actualizarFormularioReemplazo();
     };
-    if (fIni) fIni.addEventListener('change', syncFechas);
-    if (fFin) fFin.addEventListener('change', syncFechas);
+    if (fIni) {
+        fIni.addEventListener('input', syncFechas);
+        fIni.addEventListener('change', syncFechas);
+    }
+    if (fFin) {
+        fFin.addEventListener('input', syncFechas);
+        fFin.addEventListener('change', syncFechas);
+    }
     document.addEventListener('DOMContentLoaded', syncFechas);
 })();
 </script>

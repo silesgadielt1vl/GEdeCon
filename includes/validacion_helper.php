@@ -23,7 +23,13 @@ function esDniValido(string $dni): bool
 
 function esTelefonoValido(string $telefono): bool
 {
-    return preg_match('/^\d{8,15}$/', trim($telefono)) === 1;
+    $v = trim($telefono);
+    if ($v === '' || preg_match('/^[0-9+\-\s()]{8,25}$/', $v) !== 1) {
+        return false;
+    }
+    $soloDigitos = preg_replace('/\D+/', '', $v) ?? '';
+    $len = strlen($soloDigitos);
+    return $len >= 8 && $len <= 15;
 }
 
 function esNombrePersonaValido(string $valor): bool

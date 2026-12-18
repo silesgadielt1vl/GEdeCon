@@ -1,13 +1,14 @@
 // Service Worker para GEdeCon PWA (compatible con subcarpetas y hosting)
-const CACHE_NAME = 'gedecon-static-v10';
+const CACHE_NAME = 'gedecon-static-v12';
+const ASSET_VER = '20261218a';
 
 // Solo recursos estáticos seguros (NUNCA cachear endpoints PHP con sesión ni logout.php)
 const STATIC_ASSETS = [
   './offline.html',
-  './css/style.css',
-  './css/tutienda-theme.css',
-  './js/theme.js',
-  './js/pwa-register.js',
+  './css/style.css?v=' + ASSET_VER,
+  './css/tutienda-theme.css?v=' + ASSET_VER,
+  './js/theme.js?v=' + ASSET_VER,
+  './js/pwa-register.js?v=' + ASSET_VER,
   './images/icon-96x96.png',
   './images/icon-192x192.png',
   './images/icon-512x512.png'
@@ -50,16 +51,29 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navegación / páginas PHP: siempre red primero (nunca cachear sesiones)
-  const isPhpOrNav =
-    request.mode === 'navigate' ||
-    url.pathname.endsWith('.php') ||
-    url.pathname.endsWith('/');
+  // Endpoints de chequeo / API: nunca responder offline.html (evita recarga infinita en ping.php)
+  if (url.pathname.endsWith('/ping.php') || url.pathname.indexOf('/api/') !== -1) {
+    event.respondWith(
+      fetch(request).catch(() =>
+        new Response(JSON.stringify({ status: 'offline', ok: false }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json; charset=utf-8' }
+        })
+      )
+    );
+    return;
+  }
 
-  if (isPhpOrNav) {
+  // Navegación principal (HTML/PHP): red primero y fallback offline.html SOLO en navigate
+  if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request).catch(() => caches.match('./offline.html'))
     );
+    return;
+  }
+
+  // Otras peticiones .php (subrecursos): siempre red sin cachear
+  if (url.pathname.endsWith('.php') || url.pathname.endsWith('/')) {
     return;
   }
 
@@ -75,7 +89,7 @@ self.addEventListener('fetch', (event) => {
             }
             return fresh;
           })
-          .catch(() => cached);
+          .catch(() => cached || caches.match(request, { ignoreSearch: true }));
 
         return cached || networkPromise;
       })

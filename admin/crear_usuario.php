@@ -101,8 +101,8 @@ $roles = mysqli_query(
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Crear Usuario - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
-    <link rel="stylesheet" href="../css/crear_usuario.css">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
+    <link rel="stylesheet" href="../css/crear_usuario.css?v=20261218a">
 </head>
 <body>
 <div class="container">
@@ -125,40 +125,40 @@ $roles = mysqli_query(
     <?php echo csrfField(); ?>
                 <div class="form-grid">
                     <div class="form-group">
-                        <label>Usuario</label>
-                        <input type="text" name="username" minlength="3" maxlength="50" pattern="[A-Za-z0-9._-]{3,50}" data-username="1" title="3 a 50 caracteres sin espacios" placeholder="Ej: jperez" required value="<?php echo htmlspecialchars($_POST['username'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                        <label for="admin_username">Usuario</label>
+                        <input type="text" id="admin_username" name="username" minlength="3" maxlength="50" pattern="[A-Za-z0-9._-]{3,50}" data-username="1" title="3 a 50 caracteres sin espacios" placeholder="Ej: jperez" required value="<?php echo htmlspecialchars($_POST['username'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                     </div>
                     <div class="form-group">
-                        <label>Contraseña</label>
-                        <input type="password" name="password" minlength="6" maxlength="100" title="Mínimo 6 caracteres" placeholder="Mínimo 6 caracteres" required>
-                    </div>
-                </div>
-
-                <div class="form-grid">
-                    <div class="form-group">
-                        <label>Nombre</label>
-                        <input type="text" name="nombre" placeholder="Nombre" pattern="[^0-9]+" data-no-digits="1" title="No se permiten números en el nombre" required value="<?php echo htmlspecialchars($_POST['nombre'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
-                    </div>
-                    <div class="form-group">
-                        <label>Apellido</label>
-                        <input type="text" name="apellido" placeholder="Apellido" pattern="[^0-9]+" data-no-digits="1" title="No se permiten números en el apellido" required value="<?php echo htmlspecialchars($_POST['apellido'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                        <label for="admin_password">Contraseña</label>
+                        <input type="password" id="admin_password" name="password" minlength="6" maxlength="100" title="Mínimo 6 caracteres" placeholder="Mínimo 6 caracteres" required>
                     </div>
                 </div>
 
                 <div class="form-grid">
                     <div class="form-group">
-                        <label>Email</label>
-                        <input type="email" name="email" placeholder="correo@ejemplo.com" required value="<?php echo htmlspecialchars($_POST['email'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                        <label for="admin_nombre">Nombre</label>
+                        <input type="text" id="admin_nombre" name="nombre" placeholder="Nombre" pattern="[^0-9]+" data-no-digits="1" title="No se permiten números en el nombre" required value="<?php echo htmlspecialchars($_POST['nombre'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                     </div>
                     <div class="form-group">
-                        <label>DNI</label>
-                        <input type="text" name="dni" placeholder="8 dígitos sin puntos" inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" data-only-digits="1" title="Ingresá exactamente 8 números sin puntos" required value="<?php echo htmlspecialchars($_POST['dni'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                        <label for="admin_apellido">Apellido</label>
+                        <input type="text" id="admin_apellido" name="apellido" placeholder="Apellido" pattern="[^0-9]+" data-no-digits="1" title="No se permiten números en el apellido" required value="<?php echo htmlspecialchars($_POST['apellido'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                    </div>
+                </div>
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="admin_email">Email</label>
+                        <input type="email" id="admin_email" name="email" placeholder="correo@ejemplo.com" required value="<?php echo htmlspecialchars($_POST['email'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                    </div>
+                    <div class="form-group">
+                        <label for="admin_dni">DNI</label>
+                        <input type="text" id="admin_dni" name="dni" placeholder="8 dígitos sin puntos" inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" data-only-digits="1" title="Ingresá exactamente 8 números sin puntos" required value="<?php echo htmlspecialchars($_POST['dni'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                     </div>
                 </div>
 
                 <div class="form-group">
-                    <label>Rol</label>
-                    <select name="rol_id" required>
+                    <label for="admin_rol_id">Rol</label>
+                    <select id="admin_rol_id" name="rol_id" required>
                         <option value="">Seleccionar Rol</option>
                         <?php while ($r = mysqli_fetch_assoc($roles)): ?>
                             <option value="<?php echo (int)$r['id']; ?>" <?php echo ((int)($_POST['rol_id'] ?? 0) === (int)$r['id']) ? 'selected' : ''; ?>>
@@ -168,7 +168,7 @@ $roles = mysqli_query(
                     </select>
                 </div>
 
-                <div style="display:flex; gap:10px; margin-top:8px;">
+                <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px;">
                     <button class="btn" type="submit" name="guardar">Guardar Usuario</button>
                     <a href="usuarios.php" class="btn-secondary">Cancelar</a>
                 </div>

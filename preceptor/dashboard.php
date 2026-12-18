@@ -116,8 +116,8 @@ foreach ($cursos_preceptor as $cp) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Inicio - Preceptor | GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
-    <link rel="stylesheet" href="../css/preceptor.css">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
+    <link rel="stylesheet" href="../css/preceptor.css?v=20261218a">
 </head>
 <body>
 <div class="container">
@@ -125,7 +125,7 @@ foreach ($cursos_preceptor as $cp) {
 
     <div class="main">
         <h1>Hola, <?php echo htmlspecialchars($_SESSION['nombre'], ENT_QUOTES, 'UTF-8'); ?></h1>
-        <p style="color:#666; margin-top:4px; margin-bottom:24px;">Panel de Preceptor</p>
+        <p style="color:var(--muted); margin-top:4px; margin-bottom:24px;">Panel de Preceptor</p>
 
         <div class="stats-grid">
             <div class="stat-card blue">
@@ -177,7 +177,7 @@ foreach ($cursos_preceptor as $cp) {
 
         <div class="section-title">Alertas importantes</div>
         <?php if (count($alertas_lista) === 0): ?>
-            <p style="color:#777; font-size:14px;">Sin alertas activas.</p>
+            <p style="color:var(--muted); font-size:14px;">Sin alertas activas.</p>
         <?php endif; ?>
         <?php
         $cfgPrecDash = obtenerConfigInstitucional($conn);
@@ -189,43 +189,15 @@ foreach ($cursos_preceptor as $cp) {
             <div class="alert-item <?php echo $clase; ?>">
                 <div>
                     <strong><?php echo htmlspecialchars($al['apellido'] . ', ' . $al['nombre'], ENT_QUOTES, 'UTF-8'); ?></strong>
-                    <span style="font-size:13px; color:#666; margin-left:8px;">
+                    <span style="font-size:13px; color:var(--muted); margin-left:8px;">
                         <?php echo htmlspecialchars($al['nivel_alerta'], ENT_QUOTES, 'UTF-8'); ?>
                         (<?php echo number_format($nivel, 2); ?> faltas)
                     </span>
                 </div>
-                <span style="font-size:12px; color:#888;"><?php echo date('d/m/Y', strtotime($al['fecha_generacion'])); ?></span>
+                <span style="font-size:12px; color:var(--muted);"><?php echo date('d/m/Y', strtotime($al['fecha_generacion'])); ?></span>
             </div>
         <?php endforeach; ?>
     </div>
 </div>
-
-<nav class="bottom-nav">
-    <a href="dashboard.php" class="active">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-        Inicio
-    </a>
-    <?php if (usuarioTienePermiso($conn, 'cursos_asistencia')): ?>
-        <a href="cursos.php">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-            Cursos
-        </a>
-    <?php endif; ?>
-    <?php if (usuarioTienePermiso($conn, 'mensajeria')): ?>
-        <a href="mensajeria.php" style="position:relative;">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
-            Mensajes
-            <span class="sidebar-badge <?php echo ($mensajesNoLeidos ?? 0) > 0 ? '' : 'hidden-badge'; ?>" data-unread-messages-badge="1" style="position:absolute; top:2px; right:14%; min-width:18px; height:18px; font-size:10px;">
-                <?php echo ($mensajesNoLeidos ?? 0) > 99 ? '99+' : ($mensajesNoLeidos ?? 0); ?>
-            </span>
-        </a>
-    <?php endif; ?>
-    <?php if (usuarioTienePermiso($conn, 'alertas')): ?>
-        <a href="alertas.php">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/></svg>
-            Alertas
-        </a>
-    <?php endif; ?>
-</nav>
 </body>
 </html>

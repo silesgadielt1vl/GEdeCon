@@ -129,9 +129,8 @@ usort($materias_manana, fn($a, $b) => $a['hora_inicio'] <=> $b['hora_inicio']);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Mis Cursos y Materias</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
-    <link rel="stylesheet" href="../css/preceptor_sidebar.css">
-    <link rel="stylesheet" href="../css/preceptor_cursos.css">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
+    <link rel="stylesheet" href="../css/preceptor_cursos.css?v=20261218a">
     <style>
         .badges-row {
             display: flex;
@@ -174,7 +173,7 @@ usort($materias_manana, fn($a, $b) => $a['hora_inicio'] <=> $b['hora_inicio']);
                 <form method="GET" class="filter-form" id="dateFilterForm">
                     <div class="form-group">
                         <label for="fecha">Fecha para Asistencia:</label>
-                        <input type="date" name="fecha" id="fecha" value="<?php echo htmlspecialchars($fecha_filtro, ENT_QUOTES, 'UTF-8'); ?>" min="<?php echo htmlspecialchars(fechaMinEscolar(), ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars(fechaHoy(), ENT_QUOTES, 'UTF-8'); ?>" onchange="document.getElementById('dateFilterForm').submit();">
+                        <input type="date" name="fecha" id="fecha" value="<?php echo htmlspecialchars($fecha_filtro, ENT_QUOTES, 'UTF-8'); ?>" min="<?php echo htmlspecialchars(fechaMinEscolar(), ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars(fechaHoy(), ENT_QUOTES, 'UTF-8'); ?>" onchange="if (this.checkValidity()) { this.form.submit(); } else { this.reportValidity(); }">
                     </div>
                     <div class="form-group search-group">
                         <label for="search">Buscar:</label>
@@ -184,15 +183,15 @@ usort($materias_manana, fn($a, $b) => $a['hora_inicio'] <=> $b['hora_inicio']);
             </div>
 
             <div class="tabs-container">
-                <div class="tabs-header">
-                    <button type="button" class="tab-btn active" onclick="switchTab(event, 'tab-hoy')">Hoy (<?php echo date('d/m', strtotime($fecha_filtro)); ?>)</button>
-                    <button type="button" class="tab-btn" onclick="switchTab(event, 'tab-manana')">Mañana (<?php echo date('d/m', strtotime($fecha_manana)); ?>)</button>
-                    <button type="button" class="tab-btn" onclick="switchTab(event, 'tab-todos')">Todas mis Materias (<?php echo count($todas_materias); ?>)</button>
+                <div class="tabs-header" role="tablist" aria-label="Vista de cursos y materias">
+                    <button type="button" id="btn-tab-hoy" role="tab" aria-selected="true" aria-controls="tab-hoy" class="tab-btn active" onclick="switchTab(event, 'tab-hoy')">Hoy (<?php echo date('d/m', strtotime($fecha_filtro)); ?>)</button>
+                    <button type="button" id="btn-tab-manana" role="tab" aria-selected="false" aria-controls="tab-manana" class="tab-btn" onclick="switchTab(event, 'tab-manana')">Mañana (<?php echo date('d/m', strtotime($fecha_manana)); ?>)</button>
+                    <button type="button" id="btn-tab-todos" role="tab" aria-selected="false" aria-controls="tab-todos" class="tab-btn" onclick="switchTab(event, 'tab-todos')">Todas mis Materias (<?php echo count($todas_materias); ?>)</button>
                 </div>
 
                 <div class="tabs-content">
                     <!-- Tab Hoy -->
-                    <div id="tab-hoy" class="tab-panel active">
+                    <div id="tab-hoy" class="tab-panel active" role="tabpanel" aria-labelledby="btn-tab-hoy">
                         <?php if (count($materias_hoy) > 0): ?>
                             <div class="courses-grid">
                                 <?php foreach ($materias_hoy as $m): ?>
@@ -234,7 +233,7 @@ usort($materias_manana, fn($a, $b) => $a['hora_inicio'] <=> $b['hora_inicio']);
                     </div>
 
                     <!-- Tab Mañana -->
-                    <div id="tab-manana" class="tab-panel">
+                    <div id="tab-manana" class="tab-panel" role="tabpanel" aria-labelledby="btn-tab-manana">
                         <?php $es_manana_futura = ($fecha_manana > fechaHoy()); ?>
                         <?php if (count($materias_manana) > 0): ?>
                             <div class="courses-grid">
@@ -280,7 +279,7 @@ usort($materias_manana, fn($a, $b) => $a['hora_inicio'] <=> $b['hora_inicio']);
                     </div>
 
                     <!-- Tab Todos -->
-                    <div id="tab-todos" class="tab-panel">
+                    <div id="tab-todos" class="tab-panel" role="tabpanel" aria-labelledby="btn-tab-todos">
                         <?php if (count($todas_materias) > 0): ?>
                             <div class="courses-grid">
                                 <?php foreach ($todas_materias as $m): ?>
@@ -332,9 +331,13 @@ usort($materias_manana, fn($a, $b) => $a['hora_inicio'] <=> $b['hora_inicio']);
     <script>
     function switchTab(evt, tabId) {
         document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(b => {
+            b.classList.remove('active');
+            b.setAttribute('aria-selected', 'false');
+        });
         document.getElementById(tabId).classList.add('active');
         evt.currentTarget.classList.add('active');
+        evt.currentTarget.setAttribute('aria-selected', 'true');
         document.getElementById('search').value = '';
         filterCards('');
     }
@@ -342,11 +345,27 @@ usort($materias_manana, fn($a, $b) => $a['hora_inicio'] <=> $b['hora_inicio']);
     function filterCards(query) {
         const activePanel = document.querySelector('.tab-panel.active');
         if (!activePanel) return;
-        const q = query.toLowerCase();
-        activePanel.querySelectorAll('.course-card, .course-card-static').forEach(card => {
+        const q = query.trim().toLowerCase();
+        const cards = activePanel.querySelectorAll('.course-card, .course-card-static');
+        let visibles = 0;
+        cards.forEach(card => {
             const searchText = card.getAttribute('data-search') || '';
-            card.style.display = searchText.includes(q) ? '' : 'none';
+            const ok = searchText.includes(q);
+            card.style.display = ok ? '' : 'none';
+            if (ok) visibles++;
         });
+        let msgVacio = activePanel.querySelector('.ged-search-empty');
+        if (cards.length > 0 && visibles === 0) {
+            if (!msgVacio) {
+                msgVacio = document.createElement('div');
+                msgVacio.className = 'empty-state ged-search-empty';
+                msgVacio.innerHTML = '<p>No se encontraron cursos o materias que coincidan con tu búsqueda.</p>';
+                activePanel.appendChild(msgVacio);
+            }
+            msgVacio.style.display = '';
+        } else if (msgVacio) {
+            msgVacio.style.display = 'none';
+        }
     }
 
     document.getElementById('search').addEventListener('input', function(e) {

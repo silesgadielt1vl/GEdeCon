@@ -469,84 +469,75 @@ if (isset($_GET["ok"]) && $_GET["ok"] == "1") {
 
 
 /*
- * Obtener alumnos disponibles para vincular (junto a su curso actual para filtrar primero por curso).
+ * Obtener solo el listado liviano de cursos con conteo de alumnos activos (sin volcar todos los alumnos al HTML).
  */
+$cursosFiltroTutor = [];
 if ($rolActual === "Preceptor") {
     if (count($cursoIdsPreceptor) > 0) {
         $phList = implode(',', array_fill(0, count($cursoIdsPreceptor), '?'));
         $tList = str_repeat('i', count($cursoIdsPreceptor));
-        $stmtAlList = mysqli_prepare(
+        $stmtCurList = mysqli_prepare(
             $conn,
-            "SELECT DISTINCT a.id, u.nombre, u.apellido, u.dni,
-                    c.id AS curso_id, c.anio, c.division, c.especialidad, c.ciclo_lectivo
+            "SELECT c.id AS curso_id, c.anio, c.division, c.especialidad, c.ciclo_lectivo,
+                    COUNT(DISTINCT a.id) AS cantidad
              FROM alumnos a
              INNER JOIN usuarios u ON u.id = a.usuario_id
              INNER JOIN alumno_curso ac ON ac.alumno_id = a.id AND ac.es_actual = 1
              INNER JOIN cursos c ON c.id = ac.curso_id
              WHERE a.estado = 'Activo' AND u.activo = 1 AND ac.curso_id IN ($phList)
-             ORDER BY c.anio, c.division, u.apellido, u.nombre"
+             GROUP BY c.id, c.anio, c.division, c.especialidad, c.ciclo_lectivo
+             ORDER BY c.anio, c.division"
         );
-        mysqli_stmt_bind_param($stmtAlList, $tList, ...$cursoIdsPreceptor);
-        mysqli_stmt_execute($stmtAlList);
-        $alumnosRes = mysqli_stmt_get_result($stmtAlList);
-    } else {
-        $alumnosRes = false;
+        if ($stmtCurList) {
+            mysqli_stmt_bind_param($stmtCurList, $tList, ...$cursoIdsPreceptor);
+            mysqli_stmt_execute($stmtCurList);
+            $cursosRes = mysqli_stmt_get_result($stmtCurList);
+            while ($cursosRes && ($row = mysqli_fetch_assoc($cursosRes))) {
+                $cid = (int)$row['curso_id'];
+                $cursosFiltroTutor[$cid] = [
+                    'id' => $cid,
+                    'label' => formatearCurso($row['anio'], $row['division']) . ' - ' . $row['especialidad'] . ' (' . (int)$row['ciclo_lectivo'] . ')',
+                    'cantidad' => (int)$row['cantidad'],
+                ];
+            }
+            mysqli_stmt_close($stmtCurList);
+        }
     }
 } else {
-    $alumnosRes = mysqli_query(
+    $cursosRes = mysqli_query(
         $conn,
         "SELECT
-            a.id,
-            u.nombre,
-            u.apellido,
-            u.dni,
             COALESCE(c.id, 0) AS curso_id,
             c.anio,
             c.division,
             c.especialidad,
-            c.ciclo_lectivo
+            c.ciclo_lectivo,
+            COUNT(DISTINCT a.id) AS cantidad
          FROM alumnos a
          INNER JOIN usuarios u ON u.id = a.usuario_id
          LEFT JOIN alumno_curso ac ON ac.alumno_id = a.id AND ac.es_actual = 1
          LEFT JOIN cursos c ON c.id = ac.curso_id
          WHERE a.estado = 'Activo'
            AND u.activo = 1
-         ORDER BY c.anio, c.division, u.apellido, u.nombre"
+         GROUP BY COALESCE(c.id, 0), c.anio, c.division, c.especialidad, c.ciclo_lectivo
+         ORDER BY c.anio, c.division"
     );
+    while ($cursosRes && ($row = mysqli_fetch_assoc($cursosRes))) {
+        $cid = (int)$row['curso_id'];
+        $cursosFiltroTutor[$cid] = [
+            'id' => $cid,
+            'label' => $cid > 0
+                ? (formatearCurso($row['anio'], $row['division']) . ' - ' . $row['especialidad'] . ' (' . (int)$row['ciclo_lectivo'] . ')')
+                : 'Sin curso asignado',
+            'cantidad' => (int)$row['cantidad'],
+        ];
+    }
 }
 
-$alumnosLista = [];
-$cursosFiltroTutor = [];
 $alumnoSeleccionadoPost = (int)($_POST["alumno_id"] ?? 0);
 $cursoSeleccionadoInicial = (isset($_POST["curso_filtro"]) && $_POST["curso_filtro"] !== "")
     ? (int)$_POST["curso_filtro"]
     : -1;
-
-while ($alumnosRes && ($row = mysqli_fetch_assoc($alumnosRes))) {
-    $cid = (int)$row['curso_id'];
-    $cursoLabel = $cid > 0
-        ? (formatearCurso($row['anio'], $row['division']) . ' - ' . $row['especialidad'] . ' (' . (int)$row['ciclo_lectivo'] . ')')
-        : 'Sin curso asignado';
-
-    if (!isset($cursosFiltroTutor[$cid])) {
-        $cursosFiltroTutor[$cid] = [
-            'id' => $cid,
-            'label' => $cursoLabel,
-            'cantidad' => 0,
-        ];
-    }
-    $cursosFiltroTutor[$cid]['cantidad']++;
-
-    $alumnosLista[] = [
-        'id' => (int)$row['id'],
-        'curso_id' => $cid,
-        'label' => $row['apellido'] . ', ' . $row['nombre'] . ' — DNI ' . $row['dni'],
-    ];
-
-    if ($alumnoSeleccionadoPost > 0 && (int)$row['id'] === $alumnoSeleccionadoPost) {
-        $cursoSeleccionadoInicial = $cid;
-    }
-}
 if ($cursoSeleccionadoInicial === -1 && count($cursosFiltroTutor) === 1) {
     $primero = reset($cursosFiltroTutor);
     $cursoSeleccionadoInicial = (int)$primero['id'];
@@ -589,12 +580,12 @@ if ($rolActual === "Administrador") {
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261216a"
+        href="../css/style.css?v=20261218a"
     >
 
     <link
         rel="stylesheet"
-        href="../css/crear_tutor.css"
+        href="../css/crear_tutor.css?v=20261218a"
     >
 
 </head>
@@ -815,15 +806,15 @@ if ($rolActual === "Administrador") {
                         </label>
 
                         <input
-                            type="text"
+                            type="tel"
                             name="telefono"
-                            placeholder="Solo números (ej: 1145678910)"
-                            inputmode="numeric"
-                            pattern="[0-9]{8,15}"
+                            placeholder="Ej: 11 4567-8910 o +54 11 45678910"
+                            inputmode="tel"
+                            pattern="[0-9+\-\s()]{8,25}"
                             minlength="8"
-                            maxlength="15"
-                            data-only-digits="1"
-                            title="Ingresá solo números (entre 8 y 15 dígitos)"
+                            maxlength="25"
+                            data-phone="1"
+                            title="Ingresá entre 8 y 15 dígitos (se permiten +, -, espacios y paréntesis)"
                             required
                             value="<?php echo htmlspecialchars(
                                 $_POST["telefono"] ?? "",
@@ -895,18 +886,8 @@ if ($rolActual === "Administrador") {
                         </label>
                         <select id="alumno_id_tutor" name="alumno_id" required <?php echo $cursoSeleccionadoInicial < 0 ? 'disabled' : ''; ?>>
                             <option value="">
-                                <?php echo $cursoSeleccionadoInicial < 0 ? 'Primero seleccioná un curso...' : 'Seleccionar alumno...'; ?>
+                                <?php echo $cursoSeleccionadoInicial < 0 ? 'Primero seleccioná un curso...' : 'Cargando alumnos...'; ?>
                             </option>
-                            <?php foreach ($alumnosLista as $alItem): ?>
-                                <?php if ($cursoSeleccionadoInicial >= 0 && (int)$alItem['curso_id'] === $cursoSeleccionadoInicial): ?>
-                                    <option
-                                        value="<?php echo (int)$alItem['id']; ?>"
-                                        <?php echo ($alumnoSeleccionadoPost === (int)$alItem['id']) ? 'selected' : ''; ?>
-                                    >
-                                        <?php echo htmlspecialchars($alItem['label'], ENT_QUOTES, 'UTF-8'); ?>
-                                    </option>
-                                <?php endif; ?>
-                            <?php endforeach; ?>
                         </select>
                     </div>
                 </div>
@@ -1010,10 +991,28 @@ if ($rolActual === "Administrador") {
 
 <script>
 (function () {
-    const alumnosData = <?php echo json_encode($alumnosLista, JSON_UNESCAPED_UNICODE); ?>;
     const cursoSel = document.getElementById('filtro_curso_tutor');
     const alumnoSel = document.getElementById('alumno_id_tutor');
     const alumnoInicial = <?php echo (int)$alumnoSeleccionadoPost; ?>;
+    const cachePorCurso = {};
+
+    function pintarSelectAlumnos(items, preseleccionId) {
+        alumnoSel.innerHTML = '';
+        if (!items || items.length === 0) {
+            alumnoSel.disabled = true;
+            alumnoSel.add(new Option('No hay alumnos activos en este curso', ''));
+            return;
+        }
+        alumnoSel.disabled = false;
+        alumnoSel.add(new Option('Seleccionar alumno...', ''));
+        items.forEach(a => {
+            const opt = new Option(a.label, String(a.id));
+            if (preseleccionId && Number(a.id) === Number(preseleccionId)) {
+                opt.selected = true;
+            }
+            alumnoSel.add(opt);
+        });
+    }
 
     function poblarAlumnosPorCurso(preseleccionId) {
         if (!cursoSel || !alumnoSel) return;
@@ -1026,22 +1025,28 @@ if ($rolActual === "Administrador") {
             return;
         }
 
-        const filtrados = alumnosData.filter(a => String(a.curso_id) === String(cid));
-        if (filtrados.length === 0) {
-            alumnoSel.disabled = true;
-            alumnoSel.add(new Option('No hay alumnos activos en este curso', ''));
+        if (cachePorCurso[cid]) {
+            pintarSelectAlumnos(cachePorCurso[cid], preseleccionId);
             return;
         }
 
-        alumnoSel.disabled = false;
-        alumnoSel.add(new Option('Seleccionar alumno...', ''));
-        filtrados.forEach(a => {
-            const opt = new Option(a.label, String(a.id));
-            if (preseleccionId && Number(a.id) === Number(preseleccionId)) {
-                opt.selected = true;
-            }
-            alumnoSel.add(opt);
-        });
+        alumnoSel.disabled = true;
+        alumnoSel.add(new Option('Cargando alumnos...', ''));
+        const qs = cid === '0' ? 'sin_curso=1&limit=120' : ('curso_id=' + encodeURIComponent(cid) + '&limit=120');
+        fetch('../api/buscar_alumnos.php?' + qs, { credentials: 'same-origin' })
+            .then(r => r.ok ? r.json() : { items: [] })
+            .then(data => {
+                const items = Array.isArray(data.items) ? data.items : [];
+                cachePorCurso[cid] = items;
+                if (cursoSel.value === cid) {
+                    pintarSelectAlumnos(items, preseleccionId);
+                }
+            })
+            .catch(() => {
+                alumnoSel.innerHTML = '';
+                alumnoSel.disabled = true;
+                alumnoSel.add(new Option('Error al cargar alumnos. Reintentá.', ''));
+            });
     }
 
     if (cursoSel) {

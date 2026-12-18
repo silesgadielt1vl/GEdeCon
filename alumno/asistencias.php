@@ -3,6 +3,7 @@ require_once("../auth.php");
 require_once("../conexion.php");
 require_once("../includes/config_institucional_helper.php");
 require_once("../includes/asistencia_helper.php");
+require_once("../includes/fecha_helper.php");
 
 protegerRol(["Alumno"]);
 $cfgInst = obtenerConfigInstitucional($conn);
@@ -19,11 +20,24 @@ $alumno = mysqli_fetch_assoc($resAl);
 mysqli_stmt_close($stmtAl);
 
 if (!$alumno) {
-    die("No se encontró el legajo de alumno asociado a este usuario.");
+    gedeconMostrarError('Perfil no encontrado', 'No se encontró el legajo de alumno asociado a este usuario.', 404);
 }
 
 $alumno_id = (int)$alumno['id'];
 $filtro_materia = (int)($_GET['materia_id'] ?? 0);
+$fecha_desde_al = trim((string)($_GET['fecha_desde'] ?? ''));
+$fecha_hasta_al = trim((string)($_GET['fecha_hasta'] ?? ''));
+if ($fecha_desde_al !== '' && !esFechaValida($fecha_desde_al)) {
+    $fecha_desde_al = '';
+}
+if ($fecha_hasta_al !== '' && !esFechaValida($fecha_hasta_al)) {
+    $fecha_hasta_al = '';
+}
+if ($fecha_desde_al !== '' && $fecha_hasta_al !== '' && $fecha_hasta_al < $fecha_desde_al) {
+    $fecha_hasta_al = $fecha_desde_al;
+}
+$paginaAl = max(1, (int)($_GET['page'] ?? 1));
+$porPaginaAl = 25;
 $faltasAnioActual = obtenerTotalFaltasInjustificadasAnio($conn, $alumno_id, (int)date('Y'));
 $superoLimiteFaltas = ($faltasAnioActual >= $limiteNivel3);
 
@@ -61,30 +75,68 @@ if ($stmtPM) {
     mysqli_stmt_close($stmtPM);
 }
 
-// Detalle de asistencias: carga bajo demanda al elegir materia o pulsar Ver historial
-$verDetalle = ($filtro_materia > 0 || (isset($_GET['ver_historial']) && $_GET['ver_historial'] === '1'));
+// Detalle de asistencias: carga bajo demanda con filtros de fecha y paginación
+$verDetalle = ($filtro_materia > 0 || $fecha_desde_al !== '' || $fecha_hasta_al !== '' || isset($_GET['page']) || (isset($_GET['ver_historial']) && $_GET['ver_historial'] === '1'));
 $registros = [];
+$totalRegAl = 0;
+$totalPagAl = 1;
 if ($verDetalle) {
+    $whereAl = " WHERE a.alumno_id = ? ";
+    $typesAl = "i";
+    $paramsAl = [$alumno_id];
+    if ($filtro_materia > 0) {
+        $whereAl .= " AND m.id = ? ";
+        $typesAl .= "i";
+        $paramsAl[] = $filtro_materia;
+    }
+    if ($fecha_desde_al !== '') {
+        $whereAl .= " AND a.fecha >= ? ";
+        $typesAl .= "s";
+        $paramsAl[] = $fecha_desde_al;
+    }
+    if ($fecha_hasta_al !== '') {
+        $whereAl .= " AND a.fecha <= ? ";
+        $typesAl .= "s";
+        $paramsAl[] = $fecha_hasta_al;
+    }
+
+    $stmtCntAl = mysqli_prepare(
+        $conn,
+        "SELECT COUNT(*) AS total
+         FROM asistencias a
+         LEFT JOIN curso_materia cm ON cm.id = a.curso_materia_id
+         LEFT JOIN materias m ON m.id = cm.materia_id
+         $whereAl"
+    );
+    if ($stmtCntAl) {
+        mysqli_stmt_bind_param($stmtCntAl, $typesAl, ...$paramsAl);
+        mysqli_stmt_execute($stmtCntAl);
+        $totalRegAl = (int)(mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCntAl))['total'] ?? 0);
+        mysqli_stmt_close($stmtCntAl);
+    }
+
+    $totalPagAl = max(1, (int)ceil($totalRegAl / $porPaginaAl));
+    if ($paginaAl > $totalPagAl) {
+        $paginaAl = $totalPagAl;
+    }
+    $offsetAl = ($paginaAl - 1) * $porPaginaAl;
+
     $sqlDet = "
         SELECT a.fecha, a.estado, a.valor_falta, a.minutos_tarde, a.justificada, m.nombre AS materia, c.anio, c.division
         FROM asistencias a
         INNER JOIN cursos c ON c.id = a.curso_id
         LEFT JOIN curso_materia cm ON cm.id = a.curso_materia_id
         LEFT JOIN materias m ON m.id = cm.materia_id
-        WHERE a.alumno_id = ?
+        $whereAl
+        ORDER BY a.fecha DESC, a.id DESC
+        LIMIT ? OFFSET ?
     ";
-    if ($filtro_materia > 0) {
-        $sqlDet .= " AND m.id = ? ";
-    }
-    $sqlDet .= " ORDER BY a.fecha DESC, a.id DESC LIMIT 60";
 
     $stmtDet = mysqli_prepare($conn, $sqlDet);
     if ($stmtDet) {
-        if ($filtro_materia > 0) {
-            mysqli_stmt_bind_param($stmtDet, "ii", $alumno_id, $filtro_materia);
-        } else {
-            mysqli_stmt_bind_param($stmtDet, "i", $alumno_id);
-        }
+        $typesPagAl = $typesAl . "ii";
+        $paramsPagAl = array_merge($paramsAl, [$porPaginaAl, $offsetAl]);
+        mysqli_stmt_bind_param($stmtDet, $typesPagAl, ...$paramsPagAl);
         mysqli_stmt_execute($stmtDet);
         $rDet = mysqli_stmt_get_result($stmtDet);
         while ($row = mysqli_fetch_assoc($rDet)) {
@@ -101,7 +153,7 @@ if ($verDetalle) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Mis Asistencias - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
     <style>
         .badge-ok { background: #E6F4EA; color: #137333; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
         .badge-risk { background: #FCE8E6; color: #C5221F; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
@@ -113,7 +165,7 @@ if ($verDetalle) {
 
     <div class="main">
         <h1>Mis Asistencias</h1>
-        <p style="color:#666; margin-top:4px; margin-bottom:20px;">Seguimiento de asistencia por materia (se requiere al menos <?php echo $pctMinAsist; ?>% por materia para aprobar)</p>
+        <p style="color:var(--muted); margin-top:4px; margin-bottom:20px;">Seguimiento de asistencia por materia (se requiere al menos <?php echo $pctMinAsist; ?>% por materia para aprobar)</p>
 
         <?php if ($superoLimiteFaltas): ?>
             <div class="alert-error" style="margin-bottom:20px;">
@@ -125,7 +177,7 @@ if ($verDetalle) {
         <div class="card">
             <h2 style="margin-bottom:12px;">Estado por materia</h2>
             <?php if (count($por_materia) === 0): ?>
-                <p style="color:#666;">Aún no hay registros agrupados por materia.</p>
+                <p style="color:var(--muted);">Aún no hay registros agrupados por materia.</p>
             <?php else: ?>
                 <div class="table-wrapper">
                     <table>
@@ -165,28 +217,40 @@ if ($verDetalle) {
         </div>
 
         <div class="card" id="historial-detallado">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
-                <h2>Historial detallado</h2>
-                <form method="GET" action="asistencias.php#historial-detallado" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-                    <select name="materia_id" onchange="this.form.submit()" style="width:auto; min-width:220px; margin-bottom:0;">
-                        <option value="0">Elegir materia...</option>
+            <h2 style="margin-bottom:14px;">Historial detallado<?php echo $verDetalle ? ' (' . $totalRegAl . ')' : ''; ?></h2>
+            <form method="GET" action="asistencias.php#historial-detallado" class="filter-grid" style="margin-bottom:16px;">
+                <input type="hidden" name="ver_historial" value="1">
+                <div>
+                    <label for="alMateriaFiltro">Materia</label>
+                    <select id="alMateriaFiltro" name="materia_id" style="max-width:100%; margin-bottom:0;">
+                        <option value="0">Todas las materias</option>
                         <?php foreach ($por_materia as $pm): ?>
                             <option value="<?php echo (int)$pm['materia_id']; ?>" <?php echo $filtro_materia === (int)$pm['materia_id'] ? 'selected' : ''; ?>>
                                 <?php echo htmlspecialchars($pm['materia'], ENT_QUOTES, 'UTF-8'); ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
-                    <a href="asistencias.php?ver_historial=1#historial-detallado" class="btn-secondary">Ver recientes</a>
+                </div>
+                <div>
+                    <label for="alFechaDesde">Desde</label>
+                    <input type="date" id="alFechaDesde" name="fecha_desde" min="<?php echo htmlspecialchars(fechaMinEscolar(), ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars(fechaHoy(), ENT_QUOTES, 'UTF-8'); ?>" value="<?php echo htmlspecialchars($fecha_desde_al, ENT_QUOTES, 'UTF-8'); ?>" style="margin-bottom:0;">
+                </div>
+                <div>
+                    <label for="alFechaHasta">Hasta</label>
+                    <input type="date" id="alFechaHasta" name="fecha_hasta" min="<?php echo htmlspecialchars($fecha_desde_al !== '' ? $fecha_desde_al : fechaMinEscolar(), ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars(fechaHoy(), ENT_QUOTES, 'UTF-8'); ?>" value="<?php echo htmlspecialchars($fecha_hasta_al, ENT_QUOTES, 'UTF-8'); ?>" style="margin-bottom:0;">
+                </div>
+                <div class="filter-buttons">
+                    <button type="submit" class="btn">Filtrar / Ver</button>
                     <?php if ($verDetalle): ?>
                         <a href="asistencias.php" class="btn-secondary">Ocultar</a>
                     <?php endif; ?>
-                </form>
-            </div>
+                </div>
+            </form>
 
             <?php if (!$verDetalle): ?>
-                <p style="color:var(--muted); text-align:center; margin:8px 0 0;">Elegí una materia o tocá <strong>Ver recientes</strong> para consultar el historial detallado.</p>
+                <p style="color:var(--muted); text-align:center; margin:8px 0 0;">Elegí una materia, un rango de fechas o tocá <strong>Filtrar / Ver</strong> para consultar tu historial detallado.</p>
             <?php elseif (count($registros) === 0): ?>
-                <p style="color:#666;">No se encontraron registros de asistencia.</p>
+                <p style="color:var(--muted);">No se encontraron registros de asistencia.</p>
             <?php else: ?>
                 <div class="table-wrapper">
                     <table>
@@ -216,9 +280,47 @@ if ($verDetalle) {
                         </tbody>
                     </table>
                 </div>
+                <?php if ($totalPagAl > 1):
+                    $baseAlQs = array_filter([
+                        'materia_id' => $filtro_materia > 0 ? $filtro_materia : null,
+                        'fecha_desde' => $fecha_desde_al !== '' ? $fecha_desde_al : null,
+                        'fecha_hasta' => $fecha_hasta_al !== '' ? $fecha_hasta_al : null,
+                        'ver_historial' => '1',
+                    ], static fn($v) => $v !== null);
+                ?>
+                    <div class="ged-pagination">
+                        <span>Página <?php echo $paginaAl; ?> de <?php echo $totalPagAl; ?> (<?php echo $totalRegAl; ?> registros)</span>
+                        <div class="ged-pagination-links">
+                            <?php if ($paginaAl > 1): ?>
+                                <a class="ged-page-btn" href="?<?php echo htmlspecialchars(http_build_query($baseAlQs + ['page' => $paginaAl - 1]), ENT_QUOTES, 'UTF-8'); ?>#historial-detallado">← Anterior</a>
+                            <?php endif; ?>
+                            <?php for ($p = max(1, $paginaAl - 2); $p <= min($totalPagAl, $paginaAl + 2); $p++): ?>
+                                <a class="ged-page-btn <?php echo $p === $paginaAl ? 'active' : ''; ?>" href="?<?php echo htmlspecialchars(http_build_query($baseAlQs + ['page' => $p]), ENT_QUOTES, 'UTF-8'); ?>#historial-detallado"><?php echo $p; ?></a>
+                            <?php endfor; ?>
+                            <?php if ($paginaAl < $totalPagAl): ?>
+                                <a class="ged-page-btn" href="?<?php echo htmlspecialchars(http_build_query($baseAlQs + ['page' => $paginaAl + 1]), ENT_QUOTES, 'UTF-8'); ?>#historial-detallado">Siguiente →</a>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
             <?php endif; ?>
         </div>
     </div>
 </div>
+<script>
+(function () {
+    var d1 = document.getElementById('alFechaDesde');
+    var d2 = document.getElementById('alFechaHasta');
+    function syncF(desdeCambio) {
+        if (!d1 || !d2) return;
+        d2.setCustomValidity('');
+        d2.min = d1.value || '<?php echo htmlspecialchars(fechaMinEscolar(), ENT_QUOTES, 'UTF-8'); ?>';
+        if (desdeCambio && d1.value && d2.value && d2.value < d1.value) d2.value = d1.value;
+        else if (d1.value && d2.value && d2.value < d1.value) d2.setCustomValidity('La fecha Hasta no puede ser anterior a Desde.');
+    }
+    if (d1) { d1.addEventListener('input', function () { syncF(true); }); d1.addEventListener('change', function () { syncF(true); }); }
+    if (d2) { d2.addEventListener('input', function () { syncF(false); }); d2.addEventListener('change', function () { syncF(false); }); }
+})();
+</script>
 </body>
 </html>

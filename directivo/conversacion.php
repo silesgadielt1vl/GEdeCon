@@ -24,8 +24,7 @@ $tipo_mensaje = "";
  */
 
 if ($conversacion_id <= 0) {
-
-    die("Conversación no válida.");
+    gedeconMostrarError('Conversación no válida', 'El identificador de conversación solicitado no es válido.', 400, 'mensajes.php', 'Volver a Mensajes');
 }
 
 
@@ -63,10 +62,8 @@ mysqli_stmt_execute($stmt);
 $resultadoConversacion = mysqli_stmt_get_result($stmt);
 
 if (mysqli_num_rows($resultadoConversacion) === 0) {
-
     mysqli_stmt_close($stmt);
-
-    die("No tiene permiso para acceder a esta conversación.");
+    gedeconMostrarError('Acceso denegado', 'No tenés permiso para acceder a esta conversación.', 403, 'mensajes.php', 'Volver a Mensajes');
 }
 
 $conversacion = mysqli_fetch_assoc($resultadoConversacion);
@@ -339,36 +336,62 @@ mysqli_stmt_close($stmt);
  * ---------------------------------------------------------
  */
 
-$stmt = mysqli_prepare(
+$limiteMensajesDir = max(40, min(500, (int)($_GET["limit"] ?? 40)));
+$totalMensajesDir = 0;
+$stmtCntMD = mysqli_prepare(
     $conn,
-    "SELECT
-        m.id,
-        m.remitente_id,
-        m.contenido,
-        m.fecha_envio,
-        u.nombre,
-        u.apellido,
-        r.nombre AS rol
+    "SELECT COUNT(*) AS total
      FROM mensajes m
-     INNER JOIN usuarios u
-        ON u.id = m.remitente_id
-     INNER JOIN roles r
-        ON r.id = u.rol_id
      WHERE m.conversacion_id = ?
        AND NOT EXISTS (
            SELECT 1
            FROM mensaje_eliminados_usuario meu
            WHERE meu.mensaje_id = m.id
              AND meu.usuario_id = ?
-       )
-     ORDER BY m.fecha_envio ASC, m.id ASC"
+       )"
+);
+if ($stmtCntMD) {
+    mysqli_stmt_bind_param($stmtCntMD, "ii", $conversacion_id, $usuario_id);
+    mysqli_stmt_execute($stmtCntMD);
+    $totalMensajesDir = (int)(mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCntMD))['total'] ?? 0);
+    mysqli_stmt_close($stmtCntMD);
+}
+
+$stmt = mysqli_prepare(
+    $conn,
+    "SELECT * FROM (
+         SELECT
+             m.id,
+             m.remitente_id,
+             m.contenido,
+             m.fecha_envio,
+             u.nombre,
+             u.apellido,
+             r.nombre AS rol
+          FROM mensajes m
+          INNER JOIN usuarios u
+             ON u.id = m.remitente_id
+          INNER JOIN roles r
+             ON r.id = u.rol_id
+          WHERE m.conversacion_id = ?
+            AND NOT EXISTS (
+                SELECT 1
+                FROM mensaje_eliminados_usuario meu
+                WHERE meu.mensaje_id = m.id
+                  AND meu.usuario_id = ?
+            )
+          ORDER BY m.fecha_envio DESC, m.id DESC
+          LIMIT ?
+     ) AS sub
+     ORDER BY sub.fecha_envio ASC, sub.id ASC"
 );
 
 mysqli_stmt_bind_param(
     $stmt,
-    "ii",
+    "iii",
     $conversacion_id,
-    $usuario_id
+    $usuario_id,
+    $limiteMensajesDir
 );
 
 mysqli_stmt_execute($stmt);
@@ -399,7 +422,7 @@ $resultadoMensajes =
 
     <link
         rel="stylesheet"
-        href="../css/style.css?v=20261216a"
+        href="../css/style.css?v=20261218a"
     >
 </head>
 <body>
@@ -432,19 +455,28 @@ $resultadoMensajes =
         <div class="chat-shell">
             <div class="chat-shell-head">
                 <div class="chat-head-left">
-                    <a href="mensajes.php" class="chat-back-btn" title="Volver a Mensajes" aria-label="Volver a Mensajes">←</a>
                     <span class="msg-avatar" aria-hidden="true"><?php echo htmlspecialchars(inicialesChat($tituloChat), ENT_QUOTES, 'UTF-8'); ?></span>
                     <div class="chat-head-info">
                         <h2><?php echo htmlspecialchars($tituloChat, ENT_QUOTES, 'UTF-8'); ?></h2>
                         <div class="chat-head-sub"><?php echo htmlspecialchars($subtituloChat, ENT_QUOTES, 'UTF-8'); ?></div>
                     </div>
                 </div>
-                <span class="msg-role-tag">
-                    <?php echo $conversacion["activa"] ? "Activa" : "Cerrada"; ?>
-                </span>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span class="msg-role-tag">
+                        <?php echo $conversacion["activa"] ? "Activa" : "Cerrada"; ?>
+                    </span>
+                    <a href="mensajes.php" class="btn-small btn-secondary">Bandeja</a>
+                </div>
             </div>
 
             <div class="chat-thread" id="chatThread">
+                <?php if ($totalMensajesDir > count($mensajesLista)): ?>
+                    <div style="text-align:center; margin-bottom:6px;">
+                        <a href="conversacion.php?id=<?php echo (int)$conversacion_id; ?>&limit=<?php echo $limiteMensajesDir + 40; ?>" class="btn-small btn-secondary">
+                            Cargar mensajes anteriores (<?php echo $totalMensajesDir - count($mensajesLista); ?> más)
+                        </a>
+                    </div>
+                <?php endif; ?>
                 <?php if (count($mensajesLista) > 0):
                     $ultimoDia = '';
                     foreach ($mensajesLista as $m):

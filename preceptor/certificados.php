@@ -264,7 +264,7 @@ if ($debeCargarCert && count($curso_ids) > 0) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Validación de Certificados - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
     <style>
         .cert-reject-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
         .cert-reject-input { min-height: 34px; padding: 6px 10px; margin-bottom: 0; width: 185px; font-size: 13px; }
@@ -317,19 +317,25 @@ if ($debeCargarCert && count($curso_ids) > 0) {
                         <option value="personalizado" <?php echo $filtro_periodo === 'personalizado' ? 'selected' : ''; ?>>Rango personalizado</option>
                     </select>
                 </div>
+                <?php
+                $minFechaCert = fechaMinEscolar();
+                $valDesdeCert = ($filtro_periodo === 'personalizado' ? $fecha_desde : $rangoDesde);
+                $valHastaCert = ($filtro_periodo === 'personalizado' ? $fecha_hasta : $rangoHasta);
+                $minHastaCert = ($valDesdeCert !== '' && $valDesdeCert >= $minFechaCert) ? $valDesdeCert : $minFechaCert;
+                ?>
                 <div>
                     <label for="fecha_desde">Desde</label>
                     <input type="date" id="fecha_desde" name="fecha_desde"
+                           min="<?php echo htmlspecialchars($minFechaCert, ENT_QUOTES, 'UTF-8'); ?>"
                            max="<?php echo htmlspecialchars($hoyStr, ENT_QUOTES, 'UTF-8'); ?>"
-                           value="<?php echo htmlspecialchars($filtro_periodo === 'personalizado' ? $fecha_desde : $rangoDesde, ENT_QUOTES, 'UTF-8'); ?>"
-                           onchange="document.getElementById('periodo').value='personalizado';">
+                           value="<?php echo htmlspecialchars($valDesdeCert, ENT_QUOTES, 'UTF-8'); ?>">
                 </div>
                 <div>
                     <label for="fecha_hasta">Hasta</label>
                     <input type="date" id="fecha_hasta" name="fecha_hasta"
+                           min="<?php echo htmlspecialchars($minHastaCert, ENT_QUOTES, 'UTF-8'); ?>"
                            max="<?php echo htmlspecialchars($hoyStr, ENT_QUOTES, 'UTF-8'); ?>"
-                           value="<?php echo htmlspecialchars($filtro_periodo === 'personalizado' ? $fecha_hasta : $rangoHasta, ENT_QUOTES, 'UTF-8'); ?>"
-                           onchange="document.getElementById('periodo').value='personalizado';">
+                           value="<?php echo htmlspecialchars($valHastaCert, ENT_QUOTES, 'UTF-8'); ?>">
                 </div>
                 <div class="filter-buttons">
                     <button type="submit" class="btn">Buscar / Filtrar</button>
@@ -400,12 +406,12 @@ if ($debeCargarCert && count($curso_ids) > 0) {
                                     </td>
                                     <td>
                                         <?php if ($c['estado'] === 'Pendiente'): ?>
-                                            <form method="POST" style="display:inline-block; margin-bottom:6px;">
+                                            <form method="POST" style="display:inline-block; margin-bottom:6px;" onsubmit="return confirm('¿Confirmás aprobar este certificado y justificar la inasistencia?');">
                                                 <?php echo csrfField(); ?>
                                                 <input type="hidden" name="certificado_id" value="<?php echo (int)$c['id']; ?>">
                                                 <button type="submit" name="accion_certificado" value="aprobar" class="btn-small" style="background:var(--success);">Aprobar</button>
                                             </form>
-                                            <form method="POST" class="cert-reject-form">
+                                            <form method="POST" class="cert-reject-form" onsubmit="return confirm('¿Confirmás rechazar este certificado?');">
                                                 <?php echo csrfField(); ?>
                                                 <input type="hidden" name="certificado_id" value="<?php echo (int)$c['id']; ?>">
                                                 <input type="text" name="motivo_rechazo" maxlength="255" placeholder="Motivo del rechazo..." required class="cert-reject-input">
@@ -426,6 +432,27 @@ if ($debeCargarCert && count($curso_ids) > 0) {
     </div>
 </div>
 <script>
+const CERT_MIN_BASE = <?php echo json_encode($minFechaCert); ?>;
+const CERT_MAX_HOY = <?php echo json_encode($hoyStr); ?>;
+
+function sincronizarRangoCertificados(desdeCambio) {
+    const desde = document.getElementById('fecha_desde');
+    const hasta = document.getElementById('fecha_hasta');
+    if (!desde || !hasta) return;
+    desde.setCustomValidity('');
+    hasta.setCustomValidity('');
+    desde.min = CERT_MIN_BASE;
+    desde.max = CERT_MAX_HOY;
+    hasta.max = CERT_MAX_HOY;
+    const minHasta = (desde.value && desde.value >= CERT_MIN_BASE) ? desde.value : CERT_MIN_BASE;
+    hasta.min = minHasta;
+    if (desdeCambio && desde.value && hasta.value && hasta.value < desde.value) {
+        hasta.value = desde.value <= CERT_MAX_HOY ? desde.value : CERT_MAX_HOY;
+    } else if (desde.value && hasta.value && hasta.value < desde.value) {
+        hasta.setCustomValidity('La fecha Hasta no puede ser anterior a la fecha Desde.');
+    }
+}
+
 function sincronizarFechasPeriodo() {
     const periodo = document.getElementById('periodo');
     const desde = document.getElementById('fecha_desde');
@@ -435,7 +462,43 @@ function sincronizarFechasPeriodo() {
         desde.value = '';
         hasta.value = '';
     }
+    sincronizarRangoCertificados(false);
 }
+
+(function () {
+    const desde = document.getElementById('fecha_desde');
+    const hasta = document.getElementById('fecha_hasta');
+    const periodo = document.getElementById('periodo');
+    const form = document.getElementById('formFiltrosCertificados');
+
+    if (desde) {
+        const onDesde = () => {
+            if (periodo && desde.value) periodo.value = 'personalizado';
+            sincronizarRangoCertificados(true);
+        };
+        desde.addEventListener('input', onDesde);
+        desde.addEventListener('change', onDesde);
+    }
+    if (hasta) {
+        const onHasta = () => {
+            if (periodo && hasta.value) periodo.value = 'personalizado';
+            sincronizarRangoCertificados(false);
+        };
+        hasta.addEventListener('input', onHasta);
+        hasta.addEventListener('change', onHasta);
+    }
+    if (form) {
+        form.addEventListener('submit', (ev) => {
+            sincronizarRangoCertificados(false);
+            if (desde && hasta && desde.value && hasta.value && hasta.value < desde.value) {
+                ev.preventDefault();
+                hasta.setCustomValidity('La fecha Hasta no puede ser anterior a la fecha Desde.');
+                hasta.reportValidity();
+            }
+        });
+    }
+    sincronizarRangoCertificados(false);
+})();
 </script>
 </body>
 </html>

@@ -188,7 +188,7 @@ $sidebar = ($rolActual === "Administrador")
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Alertas y Reglas Institucionales - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
     <style>
         .cfg-section {
             border: 1px solid var(--border, rgba(148,163,184,0.22));
@@ -226,9 +226,10 @@ $sidebar = ($rolActual === "Administrador")
             border-radius: 999px;
             margin-bottom: 10px;
         }
-        .pill-n1 { background: rgba(245, 158, 11, 0.18); color: #f59e0b; }
-        .pill-n2 { background: rgba(249, 115, 22, 0.18); color: #f97316; }
-        .pill-n3 { background: rgba(239, 68, 68, 0.18); color: #ef4444; }
+        .pill-n1 { background: var(--warning-bg, #fef3c7); color: var(--warning-text, #92400e); }
+        .pill-n2 { background: rgba(234, 88, 12, 0.16); color: #c2410c; }
+        .pill-n3 { background: var(--danger-bg, #fee2e2); color: var(--danger-text, #991b1b); }
+        html[data-theme="dark"] .pill-n2 { background: rgba(249, 115, 22, 0.22); color: #fdba74; }
         .switch-row {
             display: flex;
             flex-direction: column;
@@ -341,7 +342,7 @@ $sidebar = ($rolActual === "Administrador")
                             <span class="nivel-pill pill-n2">Nivel 2 · Alerta alta</span>
                             <div class="form-group">
                                 <label for="alerta_nivel_2_faltas">Cantidad de faltas *</label>
-                                <input type="number" id="alerta_nivel_2_faltas" name="alerta_nivel_2_faltas" min="2" max="99" step="0.5" value="<?php echo htmlspecialchars(formatearNumeroFalta((float)$cfg['alerta_nivel_2_faltas']), ENT_QUOTES, 'UTF-8'); ?>" required>
+                                <input type="number" id="alerta_nivel_2_faltas" name="alerta_nivel_2_faltas" min="1.5" max="99.5" step="0.5" value="<?php echo htmlspecialchars(formatearNumeroFalta((float)$cfg['alerta_nivel_2_faltas']), ENT_QUOTES, 'UTF-8'); ?>" required>
                             </div>
                             <div class="form-group" style="margin-bottom:0;">
                                 <label for="alerta_nivel_2_etiqueta">Nombre / Acción *</label>
@@ -353,7 +354,7 @@ $sidebar = ($rolActual === "Administrador")
                             <span class="nivel-pill pill-n3">Nivel 3 · Crítico / Límite</span>
                             <div class="form-group">
                                 <label for="alerta_nivel_3_faltas">Cantidad de faltas *</label>
-                                <input type="number" id="alerta_nivel_3_faltas" name="alerta_nivel_3_faltas" min="3" max="100" step="0.5" value="<?php echo htmlspecialchars(formatearNumeroFalta((float)$cfg['alerta_nivel_3_faltas']), ENT_QUOTES, 'UTF-8'); ?>" required>
+                                <input type="number" id="alerta_nivel_3_faltas" name="alerta_nivel_3_faltas" min="2" max="100" step="0.5" value="<?php echo htmlspecialchars(formatearNumeroFalta((float)$cfg['alerta_nivel_3_faltas']), ENT_QUOTES, 'UTF-8'); ?>" required>
                             </div>
                             <div class="form-group" style="margin-bottom:0;">
                                 <label for="alerta_nivel_3_etiqueta">Nombre / Acción *</label>
@@ -407,6 +408,8 @@ $sidebar = ($rolActual === "Administrador")
                     </label>
                 </div>
 
+                <div class="preview-reglas" id="previewReglas" aria-live="polite"></div>
+
                 <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
                     <button type="submit" name="guardar_config" class="btn">Guardar Configuración</button>
                     <button type="submit" name="restaurar_defaults" class="btn-secondary" formnovalidate onclick="return confirm('¿Restaurar las alertas y reglas a los valores por defecto (10 / 20 / 28 faltas · 15 min · 75%)?');">
@@ -425,7 +428,7 @@ $sidebar = ($rolActual === "Administrador")
         'alerta_nivel_2_faltas', 'alerta_nivel_2_etiqueta',
         'alerta_nivel_3_faltas', 'alerta_nivel_3_etiqueta',
         'minutos_tolerancia_tarde', 'porcentaje_asistencia_minimo',
-        'valor_falta_tarde', 'valor_falta_ausente_presente', 'valor_falta_ausente'
+        'valor_falta_tarde', 'valor_falta_ausente_presente', 'valor_falta_media_jornada', 'valor_falta_ausente'
     ];
     const preview = document.getElementById('previewReglas');
     const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -445,6 +448,19 @@ $sidebar = ($rolActual === "Administrador")
         const n3Inp = document.getElementById('alerta_nivel_3_faltas');
         n2Inp.setCustomValidity(n2 <= n1 ? 'El Nivel 2 debe ser mayor al Nivel 1.' : '');
         n3Inp.setCustomValidity(n3 <= n2 ? 'El Nivel 3 debe ser mayor al Nivel 2.' : '');
+
+        const vTardeInp = document.getElementById('valor_falta_tarde');
+        const vApInp = document.getElementById('valor_falta_ausente_presente');
+        const vMedInp = document.getElementById('valor_falta_media_jornada');
+        const vAusInp = document.getElementById('valor_falta_ausente');
+        const vTarde = parseFloat(vTardeInp.value);
+        const vAp = parseFloat(vApInp.value);
+        const vMed = parseFloat(vMedInp.value);
+        const vAus = parseFloat(vAusInp.value);
+
+        vApInp.setCustomValidity((!isNaN(vTarde) && !isNaN(vAp) && vTarde > vAp) ? 'Debe ser mayor o igual al valor de Llegada Tarde.' : '');
+        vMedInp.setCustomValidity((!isNaN(vMed) && !isNaN(vAus) && vMed > vAus) ? 'No puede superar al valor de Ausente completo.' : '');
+        vAusInp.setCustomValidity((!isNaN(vAp) && !isNaN(vAus) && vAp > vAus) ? 'Debe ser mayor o igual a Ausente con Presente.' : '');
 
         if (preview) {
             preview.innerHTML =

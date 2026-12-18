@@ -157,46 +157,9 @@
     color: var(--on-accent);
 }
 
-.bottom-nav {
-    display: none;
-}
-
-@media (max-width: 767px) {
+@media (max-width: 768px) {
     .stats-grid {
         grid-template-columns: repeat(2, 1fr);
-    }
-
-    .bottom-nav {
-        display: flex;
-        position: fixed;
-        bottom: 0;
-        left: 0;
-        right: 0;
-        background: var(--surface);
-        border-top: 1px solid var(--border);
-        justify-content: space-around;
-        padding: 8px 0;
-        z-index: 990;
-    }
-
-    .bottom-nav a {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        font-size: 11px;
-        color: var(--muted);
-        text-decoration: none;
-        gap: 4px;
-    }
-
-    .bottom-nav a.active {
-        color: var(--color-navy);
-        font-weight: 700;
-    }
-
-    .bottom-nav svg {
-        width: 22px;
-        height: 22px;
     }
 }
 

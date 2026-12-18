@@ -40,7 +40,7 @@ if ($stmtH) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>Panel de Profesor - GEdeCon</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
 </head>
 <body>
 <div class="container">
@@ -95,7 +95,7 @@ if ($stmtH) {
                                     <td><?php echo htmlspecialchars($m['aula'] ?: 'Sin asignar', ENT_QUOTES, 'UTF-8'); ?></td>
                                     <td>
                                         <strong><?php echo htmlspecialchars($detTurno['nombre'], ENT_QUOTES, 'UTF-8'); ?></strong>
-                                        <div style="font-size:12px; color:#64748b;"><?php echo htmlspecialchars($detTurno['rango'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                        <div style="font-size:12px; color:var(--muted);"><?php echo htmlspecialchars($detTurno['rango'], ENT_QUOTES, 'UTF-8'); ?></div>
                                     </td>
                                     <td>
                                         <?php

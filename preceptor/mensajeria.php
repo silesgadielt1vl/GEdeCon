@@ -274,14 +274,16 @@ $stmtConvs = mysqli_prepare(
 );
 
 $todas_conversaciones = [];
-$totalNoLeidosPrec = 0;
+$convsNoLeidasPrec = 0;
 if ($stmtConvs) {
     mysqli_stmt_bind_param($stmtConvs, "iiiiiii", $preceptor_id, $preceptor_id, $preceptor_id, $preceptor_id, $preceptor_id, $preceptor_id, $preceptor_id);
     mysqli_stmt_execute($stmtConvs);
     $resConvs = mysqli_stmt_get_result($stmtConvs);
     while ($row = mysqli_fetch_assoc($resConvs)) {
         $todas_conversaciones[] = $row;
-        $totalNoLeidosPrec += (int)($row['no_leidos'] ?? 0);
+        if ((int)($row['no_leidos'] ?? 0) > 0) {
+            $convsNoLeidasPrec++;
+        }
         if ($row['curso_id'] !== null) {
             $conversaciones_grupales[] = $row;
         } else {
@@ -302,9 +304,8 @@ $usuarios = obtenerDestinatariosMensajeria($conn, $preceptor_id);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include("../includes/pwa-meta.php"); ?>
     <title>GEdeCon - Mensajería</title>
-    <link rel="stylesheet" href="../css/style.css?v=20261216a">
-    <link rel="stylesheet" href="../css/preceptor_sidebar.css">
-    <link rel="stylesheet" href="../css/preceptor_mensajeria.css">
+    <link rel="stylesheet" href="../css/style.css?v=20261218a">
+    <link rel="stylesheet" href="../css/preceptor_mensajeria.css?v=20261218a">
 </head>
 <body>
     <div class="container">
@@ -332,7 +333,7 @@ $usuarios = obtenerDestinatariosMensajeria($conn, $preceptor_id);
             <div class="msg-inbox-shell">
                 <div class="msg-inbox-toolbar">
                     <div class="msg-search-wrap">
-                        <input type="text" id="buscarChatInput" placeholder="Buscar conversación, persona, curso o asunto..." autocomplete="off">
+                        <input type="text" id="buscarChatInput" aria-label="Buscar conversación" placeholder="Buscar conversación, persona, curso o asunto..." autocomplete="off">
                     </div>
                     <div class="msg-filter-pills">
                         <button type="button" class="msg-pill-btn active" data-chat-filter="all">
@@ -345,7 +346,7 @@ $usuarios = obtenerDestinatariosMensajeria($conn, $preceptor_id);
                             Cursos (<?php echo count($conversaciones_grupales); ?>)
                         </button>
                         <button type="button" class="msg-pill-btn" data-chat-filter="unread">
-                            No leídos (<?php echo $totalNoLeidosPrec; ?>)
+                            No leídos (<?php echo $convsNoLeidasPrec; ?>)
                         </button>
                     </div>
                 </div>
@@ -391,6 +392,12 @@ $usuarios = obtenerDestinatariosMensajeria($conn, $preceptor_id);
                                 </div>
                             </a>
                         <?php endforeach; ?>
+                        <div class="msg-empty-inbox" id="sinCoincidenciasChats" style="display:none;">
+                            <p style="margin:0;">No se encontraron conversaciones que coincidan con el filtro.</p>
+                        </div>
+                        <div id="wrapMasChats" style="display:none; text-align:center; padding:14px; border-top:1px solid var(--border);">
+                            <button type="button" id="btnMasChats" class="btn-secondary">Cargar más conversaciones</button>
+                        </div>
                     <?php else: ?>
                         <div class="msg-empty-inbox">
                             <h3 style="margin-bottom:6px;">Todavía no tenés conversaciones</h3>
@@ -504,19 +511,53 @@ $usuarios = obtenerDestinatariosMensajeria($conn, $preceptor_id);
         const btnAbrir = document.getElementById('btnAbrirNuevoMensaje');
         const btnCerrar = document.getElementById('btnCerrarModalMensaje');
         const btnCancelar = document.getElementById('btnCancelarModalMensaje');
-        const cerrar = () => modal && modal.classList.remove('open');
+        const abrir = () => {
+            if (!modal) return;
+            modal.classList.add('open');
+            document.body.classList.add('ged-modal-open');
+            const firstCtrl = modal.querySelector('select, input, textarea, button');
+            if (firstCtrl) firstCtrl.focus();
+        };
+        const cerrar = () => {
+            if (!modal) return;
+            modal.classList.remove('open');
+            document.body.classList.remove('ged-modal-open');
+            if (btnAbrir) btnAbrir.focus();
+        };
 
-        if (btnAbrir) btnAbrir.addEventListener('click', () => modal && modal.classList.add('open'));
+        if (modal && modal.classList.contains('open')) {
+            document.body.classList.add('ged-modal-open');
+        }
+        if (btnAbrir) btnAbrir.addEventListener('click', abrir);
         if (btnCerrar) btnCerrar.addEventListener('click', cerrar);
         if (btnCancelar) btnCancelar.addEventListener('click', cerrar);
-        if (modal) modal.addEventListener('click', (e) => { if (e.target === modal) cerrar(); });
-        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrar(); });
+        if (modal) {
+            modal.addEventListener('click', (e) => { if (e.target === modal) cerrar(); });
+            modal.addEventListener('keydown', (e) => {
+                if (e.key === 'Tab') {
+                    const focusables = modal.querySelectorAll('a, button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)');
+                    if (focusables.length >= 2) {
+                        const first = focusables[0];
+                        const last = focusables[focusables.length - 1];
+                        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+                        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+                    }
+                }
+            });
+        }
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && modal && modal.classList.contains('open')) cerrar(); });
 
         let filtroActual = 'all';
+        let limiteChats = 20;
         const inputBuscar = document.getElementById('buscarChatInput');
+        const emptyChats = document.getElementById('sinCoincidenciasChats');
+        const wrapMas = document.getElementById('wrapMasChats');
+        const btnMas = document.getElementById('btnMasChats');
         function aplicarFiltros() {
             const q = inputBuscar ? inputBuscar.value.trim().toLowerCase() : '';
-            document.querySelectorAll('#listaChats .msg-conv-row').forEach((row) => {
+            const rows = document.querySelectorAll('#listaChats .msg-conv-row');
+            let coincidencias = 0;
+            rows.forEach((row) => {
                 const okTxt = (row.getAttribute('data-search') || '').includes(q);
                 const kind = row.getAttribute('data-kind');
                 const unread = row.getAttribute('data-unread') === '1';
@@ -524,18 +565,35 @@ $usuarios = obtenerDestinatariosMensajeria($conn, $preceptor_id);
                 if (filtroActual === 'privada') okFilter = (kind === 'privada');
                 else if (filtroActual === 'grupal') okFilter = (kind === 'grupal');
                 else if (filtroActual === 'unread') okFilter = unread;
-                row.style.display = (okTxt && okFilter) ? '' : 'none';
+                const ok = okTxt && okFilter;
+                if (ok) {
+                    coincidencias++;
+                    row.style.display = (coincidencias <= limiteChats) ? '' : 'none';
+                } else {
+                    row.style.display = 'none';
+                }
             });
+            if (emptyChats && rows.length > 0) {
+                emptyChats.style.display = coincidencias === 0 ? '' : 'none';
+            }
+            if (wrapMas && btnMas) {
+                const restantes = Math.max(0, coincidencias - limiteChats);
+                wrapMas.style.display = restantes > 0 ? '' : 'none';
+                btnMas.textContent = 'Cargar más conversaciones (' + restantes + ' más)';
+            }
         }
-        if (inputBuscar) inputBuscar.addEventListener('input', aplicarFiltros);
+        if (btnMas) btnMas.addEventListener('click', () => { limiteChats += 20; aplicarFiltros(); });
+        if (inputBuscar) inputBuscar.addEventListener('input', () => { limiteChats = 20; aplicarFiltros(); });
         document.querySelectorAll('[data-chat-filter]').forEach((btn) => {
             btn.addEventListener('click', () => {
                 document.querySelectorAll('[data-chat-filter]').forEach((b) => b.classList.remove('active'));
                 btn.classList.add('active');
                 filtroActual = btn.getAttribute('data-chat-filter') || 'all';
+                limiteChats = 20;
                 aplicarFiltros();
             });
         });
+        aplicarFiltros();
     });
     </script>
 </body>
