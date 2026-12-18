@@ -140,3 +140,30 @@ Se levantó una instancia aislada de MariaDB 10.4.32 y el servidor PHP sirviendo
 - Se sumaron badges por conversación en `directivo/mensajes.php` y se centralizaron las reglas de destinatarios en `includes/mensajeria_helper.php`: únicamente los roles con módulo de mensajería activos (`Administrador`, `Directivo`, `Preceptor` y `Tutor` / Padre-Tutor) figuran como destinatarios y pueden recibir mensajes (excluyendo explícitamente `Profesor`, `Alumno`, cuentas inactivas/bloqueadas y el auto-envío al usuario actual; en `tutor/mensajes.php` se mantiene restringido a Preceptores de sus hijos y Directivos activos).
 - **Resultado de revalidación:** **60/60 archivos `.php` sin errores de sintaxis** y **65/65 pruebas E2E aprobadas** (incluyendo validación de `401` sin sesión en `api/notificaciones.php`, aparición del badge antes de entrar al módulo y descuento inmediato al leer la conversación).
 
+
+---
+
+## 7. Evolución Funcional, Auditoría QA, Responsive y Reglas Académicas (Diciembre 2026)
+
+### 7.1. Nuevos módulos y reglas de negocio
+- **Permisos granulares (`admin/permisos.php`, `includes/permisos_helper.php`, tabla `usuario_permisos`):** El Administrador puede habilitar o restringir módulos individuales para cuentas de `Directivo`, `Preceptor` y `Profesor` con validación en cada vista (`requerirPermiso()`) y filtrado dinámico del menú lateral.
+- **Alertas y Reglas Institucionales (`directivo/configuracion_alertas.php`, `includes/config_institucional_helper.php`, tabla `configuracion_institucional`):** Umbrales de faltas (Nivel 1, 2 y 3), etiquetas, tolerancia de llegada tarde, porcentaje mínimo de asistencia (75%) y ponderación decimal editables desde el sistema.
+- **Eliminación del bloqueo automático por faltas:** Al superar el límite configurado (por defecto 28 faltas), el alumno **no es deshabilitado ni bloqueado**; el sistema emite alertas y notificaciones automáticas al alumno y a sus padres/tutores informando que adeuda todas las materias con menos del 75% de asistencia. Se retiró también el filtro obsoleto `Bloqueados` de las vistas de usuarios.
+- **Gestión de Cursos, Divisiones genéricas y Reglas de Ciclo (`directivo/gestion_cursos.php`, `includes/curso_helper.php`):**
+  - Columna `cursos.division` migrada a `VARCHAR(20)` (acepta `1`, `2`, `A`, `B`, `C`, `Única`).
+  - **Ciclo Básico (`1°` a `3°` año):** especialidad bloqueada/normalizada en `Ciclo Básico` y turnos restringidos a `Mañana`, `Tarde` y `Mañana y Tarde` (prohíbe `Vespertino` y `Tarde y Noche`) tanto en UI como en servidor.
+  - **Ciclo Superior (`4°` a `7°` año):** todos los turnos habilitados y especialidad técnica obligatoria (rechaza `Ciclo Básico`).
+  - **Pase de Año consecutivo alumno por alumno:** `1°`–`5°` solo promueve al año siguiente (o `Sin cambios`), `6°` permite promover a `7°` o marcar `Egresado` (secundaria común) y `7°` marca `Egresado` (escuela técnica).
+- **Materias y Horarios coherentes (`directivo/asignar_materias.php`):**
+  - Clasificación por `ciclo` (`Todos`, `Ciclo Básico`, `Ciclo Superior`) y `especialidad_objetivo` (ej. `Inglés Técnico` bloqueado en Ciclo Básico, `Inglés` habilitado en Ciclo Básico).
+  - Coherencia al crear materias nuevas (`Ciclo Básico` sin especialidad técnica; una especialidad técnica exige `Ciclo Superior`).
+  - Restricción estricta de bloques horarios al **turno del curso** (en JS y PHP, tanto en alta como en edición), además de control anti-superposición por curso, profesor y aula.
+- **Reportes individuales y exportación Excel (`.xlsx`) (`directivo/reportes.php`, `preceptor/reportes.php`, `includes/reporte_alumno_helper.php`, `includes/excel_helper.php`):** Reporte individual de un alumno con buscador bajo demanda (`api/buscar_alumnos.php`), presets de tiempo (7 días, 30 días, ciclo completo) sin desfasaje UTC y exportación en Excel estructurado con formato.
+
+### 7.2. Optimización UX, Carga bajo demanda, Responsive, Modo Oscuro, Accesibilidad y PWA
+- **Carga bajo demanda y botón `Ocultar`:** Todos los listados masivos (`usuarios`, `permisos`, `auditoría`, `cursos`, `cronograma`, `reemplazos`, `alertas`, `certificados`, `retiros`, combobox de alumnos) cargan únicamente tras buscar o elegir un filtro rápido, con paginación estándar `.ged-pagination`, botón unificado **`Ocultar`** y sin botones redundantes en los cuadros vacíos.
+- **Toma de asistencia unificada:** Los 3 roles habilitados (`Directivo`, `Preceptor`, `Profesor`) usan botones directos **`P` / `T` / `AP` / `A`** posicionados en la columna derecha (sin desplegables), diseño móvil adaptado sin colisión CSS, protección anti doble clic y modal accesible (`role="dialog"`, `Escape`, trap de foco). Se incorporó el acceso a `Tomar Asistencia` en `sidebar_admin.php`.
+- **Panel Padre / Tutor sin redundancia:** Se quitó el listado duplicado de alumnos en `tutor/dashboard.php` (reemplazado por `Accesos rápidos`) y se unificaron los datos personales, métricas de faltas y botones directos en `tutor/alumnos.php`.
+- **Validaciones y patrón PRG:** Se corrigieron rangos de fechas sin bloqueo mutuo en reportes y certificados, preservación de datos ante error en formularios (`alta_alumno.php`, `crear_usuario.php`), botón ver/ocultar contraseña en login (`index.php`), y resguardo de `$_GET['ok']` en 10 pantallas `POST` para que un error nunca quede tapado por un cartel verde previo.
+- **Modo oscuro, contraste, accesibilidad y PWA `v12`:** Contraste corregido en `.btn-submit:hover` (retiros), `:focus` restaurado en inputs, `.alert-info` y `.badge-reemplazo` definidos, impresión en modo oscuro reparada (`comprobante_retiro.php`), `prefers-color-scheme: dark` en `theme.js`, bucle infinito offline eliminado en `offline.html` y `service-worker.js` (`gedecon-static-v12`, `ASSET_VER = 20261218a`), `manifest.json` con `orientation: "any"`, polling único en `pwa-register.js` y eliminación de 4 archivos CSS/JS sin uso.
+- **Verificación integral:** `85/85` archivos `.php` con `php -l` sin errores, `node --check` sin errores en scripts JS, `9/9` pruebas unitarias de coherencia académica aprobadas y auditoría de BD con `0` cursos inválidos, `0` materias incompatibles y `0` horarios fuera de turno.
